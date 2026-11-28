@@ -26,7 +26,10 @@ export const mcpOpSchema = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('add_node'),
     type: flowNodeTypeSchema.optional(),
-    label: z.string().min(1),
+    title: z.string().min(1).optional().describe('节点简洁精准业务标题（推荐优先使用）'),
+    label: z.string().min(1).optional().describe('兼容展示文本（推荐优先使用 title）'),
+    content: z.string().max(10000).optional().describe('节点详细业务逻辑或代码路径说明（交互点击时按需展示）'),
+    description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
     id: z.string().min(1).optional(),
     laneId: z.string().min(1).optional(),
     role: z.enum(['main', 'branch', 'annotation']).optional(),
@@ -37,7 +40,10 @@ export const mcpOpSchema = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('update_node'),
     id: z.string().min(1),
+    title: z.string().min(1).optional(),
     label: z.string().min(1).optional(),
+    content: z.string().max(10000).optional(),
+    description: z.string().optional(),
     earlyExit: z.boolean().optional(),
     style: styleSchema.optional(),
   }),
@@ -96,7 +102,10 @@ export const mcpOpSchema = z.discriminatedUnion('op', [
     node: z.object({
       id: z.string().min(1).optional(),
       type: flowNodeTypeSchema.optional(),
-      label: z.string().min(1),
+      title: z.string().min(1).optional(),
+      label: z.string().min(1).optional(),
+      content: z.string().max(10000).optional(),
+      description: z.string().optional(),
       laneId: z.string().min(1).optional(),
       style: styleSchema.optional(),
     }),
@@ -114,6 +123,15 @@ export const applyOpsInputSchema = z.object({
   agentName: z.string().optional(),
   atomic: z.boolean().optional().default(false),
   ops: z.array(mcpOpSchema).min(1, 'ops 不能为空').max(100, '单次 ops 数量不能超过 100'),
+}).superRefine((val, ctx) => {
+  val.ops.forEach((op, idx) => {
+    if (op.op === 'add_node' && !op.title?.trim() && !op.label?.trim()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ops', idx], message: 'add_node 必须提供非空 title 或 label' });
+    }
+    if (op.op === 'insert_between' && !op.node.title?.trim() && !op.node.label?.trim()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ops', idx, 'node'], message: 'insert_between.node 必须提供非空 title 或 label' });
+    }
+  });
 });
 
 export const scaffoldDiagramInputSchema = z.object({

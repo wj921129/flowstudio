@@ -6,6 +6,7 @@ import {
   type FlowNode,
   inferBestSides,
   parseBorderAnchorHandle,
+  resolveNodeTitle,
   resolveNodeWorldBoxes,
 } from '@flowstudio/shared';
 import { getMapDimensions } from './swimlane-geometry.js';
@@ -31,7 +32,7 @@ export function inspectDiagramSemantics(
     if (type === 'pool' && typeof data.orientation === 'string') {
       poolOrientation = data.orientation;
     }
-    const label = ((data.label as string) || id).trim();
+    const label = resolveNodeTitle(data).trim() || id;
     const parentId = nodeMap.get('parentId') as string | undefined;
     labelById.set(id, label);
     flowNodes.push({

@@ -18,13 +18,17 @@ const specNodeTypeSchema = z.enum(
 
 export const specNodeSchema = z.object({
   id: z.string().min(1),
-  label: z.string().min(1),
+  title: z.string().min(1).optional().describe('节点精准简洁业务标题（建议 4~14 字，防图元文本溢出）'),
+  label: z.string().min(1).optional().describe('兼容显示文本字段（推荐优先使用 title）'),
   type: specNodeTypeSchema.optional(),
   role: z.enum(['main', 'branch', 'annotation']).optional().describe('语义角色：main 主干 / branch 分支 / annotation 附注（circuit-flow 可省略）'),
   laneId: z.string().min(1).optional().describe('swimlane 所属泳道 ID'),
   attachTo: z.string().min(1).optional().describe('附注宿主业务节点 ID'),
-  description: z.string().optional(),
+  content: z.string().max(10000).optional().describe('节点详细业务逻辑、条件或代码路径说明（交互点击时按需展示）'),
+  description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
   earlyExit: z.boolean().optional().describe('是否中途 throw/return 提前结束（不汇入主流程）'),
+}).refine((n) => Boolean(n.title?.trim() || n.label?.trim()), {
+  message: '节点必须提供非空 title 或 label',
 });
 
 export const specEdgeSchema = z.object({

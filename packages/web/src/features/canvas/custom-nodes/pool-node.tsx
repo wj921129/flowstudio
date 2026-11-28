@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
 import { NodeResizer } from '@xyflow/react';
-import type { FlowNodeData } from '@flowstudio/shared';
+import { resolveNodeTitle, type FlowNodeData } from '@flowstudio/shared';
 import { Columns3, Rows3, Plus, ArrowLeftRight } from 'lucide-react';
 import { BaseNodeWrapper } from './base-node-wrapper';
 import { InlineTextEditor } from './inline-text-editor';
@@ -24,14 +24,15 @@ export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPanOrLocked = isSpacePanning || isReadOnly || activeTool === 'pan';
 
+  const titleText = resolveNodeTitle(data) || '泳道池';
   const [isEditing, setIsEditing] = useState(false);
-  const [labelValue, setLabelValue] = useState(data.label || '泳道池');
+  const [labelValue, setLabelValue] = useState(titleText);
 
   useEffect(() => {
     if (!isEditing) {
-      setLabelValue(data.label || '泳道池');
+      setLabelValue(titleText);
     }
-  }, [data.label, isEditing]);
+  }, [titleText, isEditing]);
 
   const handleHeaderDoubleClick = (e: React.MouseEvent) => {
     if (isPanOrLocked) return;
@@ -43,8 +44,8 @@ export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
     if (!isEditing) return;
     setIsEditing(false);
     const trimmed = labelValue.trim();
-    if (trimmed && trimmed !== data.label) {
-      useFlowStore.getState().updateNodeData(id, { label: trimmed });
+    if (trimmed && trimmed !== titleText) {
+      useFlowStore.getState().updateNodeData(id, { title: trimmed, label: trimmed });
     }
   };
 
@@ -178,14 +179,14 @@ export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
               onCommit={handleSave}
               onCancel={() => {
                 setIsEditing(false);
-                setLabelValue(data.label || '泳道池');
+                setLabelValue(titleText);
               }}
               wrapperClassName="min-w-16 rounded ring-1 ring-[var(--fs-selection-ring)]/60"
               className="text-xs font-semibold text-[var(--fs-text)] tracking-wide"
             />
           ) : (
             <span className="text-xs font-semibold text-[var(--fs-text)] tracking-wide truncate">
-              {data.label || '泳道池'}
+              {titleText}
             </span>
           )}
 

@@ -67,6 +67,7 @@ export function createNodeFromType(
     },
     data: {
       label,
+      title: label,
       type,
       ...(type !== 'group' && type !== 'lane'
         ? { style: { ...computed, isManualCustom: false } }

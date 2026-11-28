@@ -7,7 +7,7 @@
 
 import * as Y from 'yjs';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import type { DiagramSpec, EdgeStrokeStyle } from '@flowstudio/shared';
+import { type DiagramSpec, type EdgeStrokeStyle, resolveNodeContent, resolveNodeTitle } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
 import { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import { DocumentWriter } from '../collaboration/document-writer.js';
@@ -96,19 +96,22 @@ export class AiCollaborator {
       const pos = (nodeMap.get('position') as { x: number; y: number }) || { x: 0, y: 0 };
       const data = (nodeMap.get('data') as Record<string, unknown>) || {};
       const parentId = nodeMap.get('parentId') as string | undefined;
-      const label = (data.label as string) || (data.laneTitle as string) || id;
+      const resolvedTitle = resolveNodeTitle(data) || id;
+      const resolvedContent = resolveNodeContent(data);
 
       if (type === 'pool') {
         if (!orientation) {
           orientation = data.orientation === 'vertical' ? 'vertical' : 'horizontal';
         }
       } else if (type === 'lane') {
-        lanes.push({ id, label });
+        lanes.push({ id, label: resolvedTitle });
       } else {
         nodes.push({
           id,
           type,
-          label,
+          title: resolvedTitle,
+          label: resolvedTitle,
+          ...(resolvedContent ? { content: resolvedContent } : {}),
           laneId: parentId,
           role: data.role as CompactDiagram['nodes'][number]['role'],
           attachTo: data.attachTo as string | undefined,
@@ -348,7 +351,15 @@ export class AiCollaborator {
       .filter((n) => {
         if (input.laneId && n.laneId !== input.laneId) return false;
         if (input.type && n.type !== input.type) return false;
-        if (q && !n.label.toLowerCase().includes(q) && !n.id.toLowerCase().includes(q)) return false;
+        if (
+          q &&
+          !n.label.toLowerCase().includes(q) &&
+          !(n.title ?? '').toLowerCase().includes(q) &&
+          !(n.content ?? '').toLowerCase().includes(q) &&
+          !n.id.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
         return true;
       })
       .slice(0, limit);

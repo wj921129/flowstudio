@@ -1,4 +1,4 @@
-import { getDefaultNodeSize } from '../node-registry.js';
+import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
 import { TIER_GAP, TIER_VGAP } from './constants.js';
@@ -53,7 +53,7 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
     for (const id of ids) {
       const f = ctx.fixed.get(id);
       const s = sizeOf(id);
-      pos.set(id, f ? { x: f.position.x, y: f.position.y, width: f.width, height: f.height } : { x, y: cursor, width: s.width, height: s.height });
+      pos.set(id, f ? { x: f.position.x, y: f.position.y, width: f.width, height: f.height } : { x, y: cursor + (rowH - s.height) / 2, width: s.width, height: s.height });
       x += s.width + TIER_GAP;
     }
     cursor += rowH + TIER_VGAP;
@@ -62,7 +62,7 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
   for (const [id, p] of pos) {
     const src = nodeOf(id);
     const type: FlowNodeType = src.type ?? 'process';
-    nodes.push({ id: eid(id), type, position: { x: p.x, y: p.y }, width: p.width, height: p.height, data: { label: src.label, type, role: src.role } });
+    nodes.push({ id: eid(id), type, position: { x: p.x, y: p.y }, width: p.width, height: p.height, data: { ...toNodeTextFields(src), type, role: src.role } });
   }
   const edges: FlowEdge[] = n.edges.map((e) => ({
     id: `${ctx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,

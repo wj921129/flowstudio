@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
 import type { FlowNodeData, RichCardStatus } from '@flowstudio/shared';
+import { resolveNodeTitle } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 import { useFlowStore } from '../../../stores/flow-store';
 import { usePresentationStore } from '../../presentation';
@@ -131,7 +132,7 @@ export const RichCardNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => 
                 {owner.slice(0, 1).toUpperCase()}
               </span>
             ) : null}
-            <span className="text-[10px] font-medium text-[var(--fs-text-muted)] truncate">{owner || props.data.label}</span>
+            <span className="text-[10px] font-medium text-[var(--fs-text-muted)] truncate">{owner || resolveNodeTitle(props.data)}</span>
           </div>
           <span className={`px-1.5 py-px rounded-full text-[9px] font-bold border leading-3.5 shrink-0 ${STATUS_META[status].cls}`}>
             {STATUS_META[status].label}

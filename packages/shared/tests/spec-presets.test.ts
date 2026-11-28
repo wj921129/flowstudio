@@ -35,8 +35,12 @@ describe('renderSpec 入口与范式预设', () => {
     expect(mains[1].position.y - (mains[0].position.y + mains[0].height!)).toBe(50);
     const d1 = byId(r, 'dec-status');
     const d2 = byId(r, 'dec-retry');
-    expect(d2.position.y).toBe(d1.position.y + d1.height! + 50);
+    expect(Math.round(d2.position.y + d2.height! / 2)).toBe(Math.round(d1.position.y + d1.height! / 2));
     expect(d2.position.x).toBeGreaterThan(d1.position.x + d1.width!);
+    const retryBranch = r.edges.find((e) => e.source === 'dec-status' && e.target === 'dec-retry')!;
+    expect(retryBranch.sourceHandle).toBe('right');
+    expect(retryBranch.targetHandle).toBe('left');
+    expect(retryBranch.type).toBe('straight');
     const loop = r.edges.find((e) => e.data!.kind === 'loop')!;
     const maxMainRight = Math.max(...mains.map((n) => n.position.x + n.width!));
     expect(loop.data!.waypoints!.every((p) => p.x > maxMainRight)).toBe(true);

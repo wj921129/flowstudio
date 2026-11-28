@@ -4,7 +4,7 @@
  */
 
 import type { FlowNode, FlowEdge, XYPosition } from '@flowstudio/shared';
-import { flowNodeSchema, flowEdgeSchema, getBorderAnchorWorldPoint, getEdgeDashArray, parseBorderAnchorHandle } from '@flowstudio/shared';
+import { flowNodeSchema, flowEdgeSchema, getBorderAnchorWorldPoint, getEdgeDashArray, parseBorderAnchorHandle, resolveNodeTitle } from '@flowstudio/shared';
 import { resolveStaticEdgePoints } from '../features/canvas/custom-edges/waypoint-path-utils.js';
 import { getNodeDimensions } from '../features/canvas/utils/group-calculator.js';
 import { getNodeWorldPosition } from '../features/canvas/utils/split-insert-manager.js';
@@ -207,7 +207,7 @@ export function generateDiagramSvg(nodes: FlowNode[], edges: FlowEdge[], title: 
     const wp = worldPosMap.get(node.id)!;
     const x = wp.x;
     const y = wp.y;
-    const label = node.data?.label || '';
+    const label = resolveNodeTitle(node.data);
     const safeNodeId = escapeXml(node.id).replace(/--/g, '__');
 
     const styleData = node.data?.style || {};

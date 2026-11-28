@@ -19,7 +19,7 @@ export interface NormalizedSpec {
   edgeRouting: SpecEdgeRouting;
   title?: string;
   lanes: Array<{ id: string; label: string }>;
-  nodes: Array<SpecNode & { role: SpecRole }>;
+  nodes: Array<SpecNode & { role: SpecRole; title: string; label: string }>;
   edges: Array<SpecEdge & { kind: SpecEdgeKind }>;
   mainOrder: string[];
   warnings: string[];
@@ -63,9 +63,11 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       ...s.nodes.filter((n) => n.attachTo).map((n) => n.id),
       ...edges.filter((e) => e.kind === 'annotate').map((e) => e.to),
     ]);
-    const nodes: Array<SpecNode & { role: SpecRole }> = s.nodes.map((n) => {
+    const nodes: Array<SpecNode & { role: SpecRole; title: string; label: string }> = s.nodes.map((n) => {
       const role: SpecRole = annIds.has(n.id) ? 'annotation' : n.role ?? 'main';
-      return { ...n, role };
+      const title = n.title?.trim() || n.label!.trim();
+      const content = n.content !== undefined ? n.content : n.description;
+      return { ...n, role, title, label: title, ...(content !== undefined ? { content } : {}) };
     });
     const byId = new Map(nodes.map((n) => [n.id, n]));
     for (const e of edges.filter((x) => x.kind === 'annotate')) {
@@ -103,13 +105,15 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
     ...edges.filter((e) => e.kind === 'annotate').map((e) => e.to),
   ]);
   const branchIds = new Set(edges.filter((e) => e.kind === 'branch').map((e) => e.to));
-  const nodes: Array<SpecNode & { role: SpecRole }> = s.nodes.map((n) => {
+  const nodes: Array<SpecNode & { role: SpecRole; title: string; label: string }> = s.nodes.map((n) => {
     const isAnn = annIds.has(n.id);
     const isBranch = branchIds.has(n.id);
     if (isAnn && isBranch) throw new SpecError(`节点 ${n.id} 同时被推断为附注与分支`);
     const role: SpecRole = isAnn ? 'annotation' : isBranch ? 'branch' : 'main';
     if (n.role && n.role !== role) throw new SpecError(`节点 ${n.id} 显式 role 与推断冲突`);
-    return { ...n, role };
+    const title = n.title?.trim() || n.label!.trim();
+    const content = n.content !== undefined ? n.content : n.description;
+    return { ...n, role, title, label: title, ...(content !== undefined ? { content } : {}) };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const explicit = new Map(s.nodes.map((n) => [n.id, n.role]));

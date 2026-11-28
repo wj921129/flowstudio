@@ -58,7 +58,13 @@ export function diffRendered(
     if (same(ex.height) !== same(height)) patch.height = height;
     if (same(ex.parentId) !== same(rn.parentId)) patch.parentId = rn.parentId;
     if (same(ex.extent) !== same(rn.extent)) patch.extent = rn.extent;
-    const data = { ...(ex.data as object), ...(rn.data as object) };
+    const exData = (ex.data as Record<string, unknown> | undefined) ?? {};
+    const rnData = (rn.data as Record<string, unknown> | undefined) ?? {};
+    const data: Record<string, unknown> = { ...exData, ...rnData };
+    if (!('content' in rnData) && !('description' in rnData)) {
+      delete data.content;
+      delete data.description;
+    }
     if (same(ex.data) !== same(data)) patch.data = data as FlowNode['data'];
     patchById.set(rn.id, patch);
   }

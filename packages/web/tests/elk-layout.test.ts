@@ -179,4 +179,28 @@ describe('elk-layout: Flowchart & Swimlane Auto-Layout Engine', () => {
     expect(treeRes.edges.every((e) => !e.data?.waypoints)).toBe(true);
     expect(treeRes.edges[0].sourceHandle).toContain('bottom');
   });
+
+  it('circuit 模式将单早退识别为水平直连 right->left 并居中对齐，支持仅 title 字段节点', async () => {
+    const cNodes: FlowNode[] = [
+      { id: 's', type: 'start-end', position: { x: 0, y: 0 }, width: 140, height: 60, data: { title: '请求入口', label: '请求入口', type: 'start-end' } },
+      { id: 'd', type: 'decision', position: { x: 0, y: 0 }, width: 140, height: 100, data: { title: '网关鉴权', label: '网关鉴权', type: 'decision' } },
+      { id: 'err', type: 'start-end', position: { x: 0, y: 0 }, width: 140, height: 60, data: { title: 'return 401', label: 'return 401', type: 'start-end' } },
+      { id: 'ok', type: 'process', position: { x: 0, y: 0 }, width: 160, height: 80, data: { title: '继续转发', label: '继续转发', type: 'process' } },
+    ];
+    const cEdges: FlowEdge[] = [
+      { id: 'e1', source: 's', target: 'd' },
+      { id: 'e2', source: 'd', target: 'err', label: '失败', type: 'orthogonal', data: { kind: 'branch', routingType: 'orthogonal', waypoints: [{ x: 10, y: 10 }] } },
+      { id: 'e3', source: 'd', target: 'ok', label: '成功' },
+    ];
+    const res = await layoutDiagram(cNodes, cEdges, { mode: 'circuit' });
+    const d = res.nodes.find((n) => n.id === 'd')!;
+    const err = res.nodes.find((n) => n.id === 'err')!;
+    const e2 = res.edges.find((e) => e.id === 'e2')!;
+    expect(Math.round(err.position.y + (err.height ?? 60) / 2)).toBe(Math.round(d.position.y + (d.height ?? 100) / 2));
+    expect(err.position.x).toBeGreaterThan(d.position.x + (d.width ?? 140));
+    expect(e2.type).toBe('straight');
+    expect(e2.sourceHandle).toBe('right');
+    expect(e2.targetHandle).toBe('left');
+    expect(e2.data?.waypoints).toBeUndefined();
+  });
 });

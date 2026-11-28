@@ -17,6 +17,8 @@ export const nodeLockModeSchema = z.enum(['none', 'position', 'full']);
 
 export const flowNodeDataSchema = z.object({
   label: z.string(),
+  title: z.string().optional(),
+  content: z.string().max(10000).optional(),
   type: flowNodeTypeSchema,
   lockMode: nodeLockModeSchema.optional(),
   parentId: z.string().optional(),

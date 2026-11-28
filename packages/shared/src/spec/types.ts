@@ -8,11 +8,13 @@ export type SpecEdgeKind = 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 't
 
 export interface SpecNode {
   id: string;
-  label: string;
+  title?: string;
+  label?: string;
   type?: FlowNodeType;
   role?: SpecRole;
   laneId?: string;
   attachTo?: string;
+  content?: string;
   description?: string;
   earlyExit?: boolean;
 }

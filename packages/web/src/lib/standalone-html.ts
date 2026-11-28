@@ -1,5 +1,5 @@
 import type { FlowEdge, FlowNode, FlowNodeType } from '@flowstudio/shared';
-import { getEdgeDashArray, getNodeRegistryEntry } from '@flowstudio/shared';
+import { getEdgeDashArray, getNodeRegistryEntry, resolveNodeTitle } from '@flowstudio/shared';
 import { resolveStaticEdgePoints } from '../features/canvas/custom-edges/waypoint-path-utils.js';
 
 const esc = (s: unknown): string =>
@@ -62,7 +62,7 @@ const renderNode = (n: FlowNode): string => {
   const w = n.width ?? getNodeRegistryEntry(n.type)?.defaultSize.width ?? 160;
   const h = n.height ?? getNodeRegistryEntry(n.type)?.defaultSize.height ?? 80;
   const c = SHAPE_COLORS[n.type] ?? SHAPE_COLORS.process;
-  const label = n.data.label ?? '';
+  const label = resolveNodeTitle(n.data);
   const cx = x + w / 2;
   const cy = y + h / 2;
   const textLines = wrapText(label, Math.max(6, Math.floor(w / 13)), n.type === 'rich-card' ? 2 : 3);

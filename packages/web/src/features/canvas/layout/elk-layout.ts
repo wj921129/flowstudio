@@ -6,6 +6,7 @@ import {
   isStraightEdge,
   layoutCircuitFlowGraph,
   layoutTreeGraph,
+  resolveNodeTitle,
   type FlowEdge,
   type FlowNode,
   type XYPosition,
@@ -31,12 +32,29 @@ const defaultOptions: Required<Omit<LayoutOptions, 'mode' | 'edgeRouting'>> & { 
 
 const elkInstance = new ELK();
 
-function inferDiagramEdgeRouting(edges: FlowEdge[], explicit?: 'orthogonal' | 'straight'): 'orthogonal' | 'straight' {
+function inferDiagramEdgeRouting(
+  edges: FlowEdge[],
+  explicit?: 'orthogonal' | 'straight',
+  nodes?: FlowNode[],
+): 'orthogonal' | 'straight' {
   if (explicit) return explicit;
   const biz = edges.filter((e) => e.data?.kind !== 'loop' && e.data?.kind !== 'annotate');
   if (biz.length === 0) return 'orthogonal';
-  const straightCount = biz.filter((e) => isStraightEdge(e)).length;
-  return straightCount / biz.length > 0.5 ? 'straight' : 'orthogonal';
+  const earlyIds = new Set(
+    (nodes ?? [])
+      .filter(
+        (n) =>
+          n.data?.earlyExit === true ||
+          /失败|异常|驳回|报错|拒绝|拦截|超时|非法|跳过|缺口|终止|熔断|降级|限额|退出|不通过|未授权|不足|throw|error|fail|reject|abort|denied|invalid/i.test(
+            resolveNodeTitle(n.data),
+          ),
+      )
+      .map((n) => n.id),
+  );
+  const mainBiz = biz.filter((e) => !earlyIds.has(e.target));
+  const pool = mainBiz.length > 0 ? mainBiz : biz;
+  const straightCount = pool.filter((e) => isStraightEdge(e)).length;
+  return straightCount / pool.length > 0.5 ? 'straight' : 'orthogonal';
 }
 
 function refreshLayoutEdgePorts(
@@ -45,6 +63,7 @@ function refreshLayoutEdgePorts(
   opts?: {
     treeBackKeys?: Set<string>;
     isTreeMode?: boolean;
+    isCircuitMode?: boolean;
     circuitPlans?: Map<string, CircuitEdgePlan>;
     flowDirection?: 'DOWN' | 'RIGHT';
     explicitEdgeRouting?: 'orthogonal' | 'straight';
@@ -105,6 +124,8 @@ function refreshLayoutEdgePorts(
     const prevRouting = edge.data?.routingType ?? (edge.type as 'orthogonal' | 'straight' | undefined);
     const targetRouting = opts?.explicitEdgeRouting
       ? plan?.routingType ?? opts.explicitEdgeRouting
+      : opts?.isCircuitMode && plan?.routingType === 'straight'
+      ? 'straight'
       : plan?.routingType === 'orthogonal' && opts?.inferredRouting === 'straight'
       ? 'orthogonal'
       : prevRouting === 'straight' || prevRouting === 'orthogonal'
@@ -153,7 +174,7 @@ function layoutCircuitDiagram(
   direction: 'DOWN' | 'RIGHT',
   explicitEdgeRouting?: 'orthogonal' | 'straight',
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
-  const inferredRouting = inferDiagramEdgeRouting(edges, explicitEdgeRouting);
+  const inferredRouting = inferDiagramEdgeRouting(edges, explicitEdgeRouting, nodes);
   const circuitRes = layoutCircuitFlowGraph(
     nodes.map((n) => {
       const w = n.width ?? (n.style?.width as number) ?? 160;
@@ -166,7 +187,7 @@ function layoutCircuitDiagram(
         width: nw,
         height: nh,
         type: n.type,
-        label: n.data?.label,
+        label: resolveNodeTitle(n.data),
         role: typeof n.data?.role === 'string' ? n.data.role : undefined,
         attachTo: typeof n.data?.attachTo === 'string' ? n.data.attachTo : undefined,
         earlyExit: typeof n.data?.earlyExit === 'boolean' ? n.data.earlyExit : undefined,
@@ -190,6 +211,7 @@ function layoutCircuitDiagram(
   });
 
   const nextEdges = refreshLayoutEdgePorts(nextNodes, edges, {
+    isCircuitMode: true,
     circuitPlans: circuitRes.edgePlans,
     flowDirection: direction,
     explicitEdgeRouting,

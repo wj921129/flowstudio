@@ -38,10 +38,21 @@ describe('circuit-flow 电路式控制流引擎与树状加固', () => {
     expect(new Set([cxOf(entry), cxOf(d1), cxOf(d2), cxOf(exit)]).size).toBe(1);
     const err1 = byId(r, 'err1');
     const err2 = byId(r, 'err2');
-    expect(err1.position.y).toBe(d2.position.y);
-    expect(err2.position.y).toBe(exit.position.y);
+    expect(cyOf(err1)).toBe(cyOf(d1));
+    expect(cyOf(err2)).toBe(cyOf(d2));
     expect(err1.position.x).toBeGreaterThan(d1.position.x + d1.width!);
     expect(err2.position.x).toBeGreaterThan(d2.position.x + d2.width!);
+    const eExit1 = r.edges.find((e) => e.source === 'd1' && e.target === 'err1')!;
+    const eExit2 = r.edges.find((e) => e.source === 'd2' && e.target === 'err2')!;
+    const eMain = r.edges.find((e) => e.source === 'd1' && e.target === 'd2')!;
+    expect(eExit1.sourceHandle).toBe('right');
+    expect(eExit1.targetHandle).toBe('left');
+    expect(eExit1.type).toBe('straight');
+    expect(eExit2.sourceHandle).toBe('right');
+    expect(eExit2.targetHandle).toBe('left');
+    expect(eExit2.type).toBe('straight');
+    expect(eMain.sourceHandle).toBe('bottom');
+    expect(eMain.targetHandle).toBe('top');
   });
 
   it('方式 A：平级多路分支起点水平齐平，嵌套含早退不破坏外层汇合点对齐最复杂分支底部', () => {
@@ -282,5 +293,140 @@ describe('circuit-flow 电路式控制流引擎与树状加固', () => {
       data: { label: id, type: 'process' as const },
     }));
     expect(noOverlap(nodes)).toBe(true);
+  });
+
+  it('单决策多早退按 1右/2左/3+右外延 水平直线展开且主流程保持底出顶入', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 's', label: '入口', type: 'start-end' },
+        { id: 'd', label: '请求校验？', type: 'decision' },
+        { id: 'e1', label: 'return 401', type: 'start-end', earlyExit: true },
+        { id: 'e2', label: 'return 403', type: 'start-end', earlyExit: true },
+        { id: 'e3', label: 'return 429', type: 'start-end', earlyExit: true },
+        { id: 'ok', label: '正常处理' },
+      ],
+      edges: [
+        { from: 's', to: 'd' },
+        { from: 'd', to: 'e1', kind: 'branch', label: '未登录' },
+        { from: 'd', to: 'e2', kind: 'branch', label: '无权限' },
+        { from: 'd', to: 'e3', kind: 'branch', label: '限流' },
+        { from: 'd', to: 'ok', label: '通过' },
+      ],
+    };
+    const r = renderSpec(spec);
+    expect(noOverlap(r.nodes)).toBe(true);
+    const d = byId(r, 'd');
+    const e1 = byId(r, 'e1');
+    const e2 = byId(r, 'e2');
+    const e3 = byId(r, 'e3');
+    const ok = byId(r, 'ok');
+    expect(e1.position.x).toBeGreaterThan(d.position.x + d.width!);
+    expect(e2.position.x + e2.width!).toBeLessThan(d.position.x);
+    expect(e3.position.x).toBeGreaterThan(e1.position.x + e1.width!);
+    expect(cyOf(e1)).toBe(cyOf(d));
+    expect(cyOf(e2)).toBe(cyOf(d));
+    expect(cyOf(e3)).toBe(cyOf(d));
+    expect(ok.position.y).toBeGreaterThan(d.position.y + d.height!);
+    const edge1 = r.edges.find((e) => e.target === 'e1')!;
+    const edge2 = r.edges.find((e) => e.target === 'e2')!;
+    const edgeMain = r.edges.find((e) => e.target === 'ok')!;
+    expect(edge1.type).toBe('straight');
+    expect(edge1.sourceHandle).toBe('right');
+    expect(edge1.targetHandle).toBe('left');
+    expect(edge2.type).toBe('straight');
+    expect(edge2.sourceHandle).toBe('left');
+    expect(edge2.targetHandle).toBe('right');
+    expect(edgeMain.sourceHandle).toBe('bottom');
+    expect(edgeMain.targetHandle).toBe('top');
+  });
+
+  it('形态2并行分叉同时支持早退水平直连且不等高同级兄弟中心线齐平', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 's', title: '入口', type: 'start-end' },
+        { id: 'd', title: '策略分发', type: 'decision' },
+        { id: 'err', title: '非法请求早退', type: 'start-end', earlyExit: true },
+        { id: 'b1', title: '短分支', type: 'start-end', width: 140, height: 60 },
+        { id: 'b2', title: '高分支', type: 'decision', width: 160, height: 120 },
+        { id: 'm', title: '汇总' },
+      ],
+      edges: [
+        { from: 's', to: 'd' },
+        { from: 'd', to: 'err', kind: 'branch', label: '异常' },
+        { from: 'd', to: 'b1', kind: 'branch', label: 'A' },
+        { from: 'd', to: 'b2', kind: 'branch', label: 'B' },
+        { from: 'b1', to: 'm' },
+        { from: 'b2', to: 'm' },
+      ],
+    };
+    const r = renderSpec(spec);
+    expect(noOverlap(r.nodes)).toBe(true);
+    const d = byId(r, 'd');
+    const err = byId(r, 'err');
+    const b1 = byId(r, 'b1');
+    const b2 = byId(r, 'b2');
+    expect(cyOf(err)).toBe(cyOf(d));
+    expect(err.position.x).toBeGreaterThan(d.position.x + d.width!);
+    expect(cyOf(b1)).toBe(cyOf(b2));
+    expect(r.edges.find((e) => e.target === 'err')!.type).toBe('straight');
+  });
+
+  it('横向 circuit-flow 对称转置：主链右进左出、早退上下直线垂直对齐且同类回边避让同行节点', () => {
+    const hSpec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      orientation: 'horizontal',
+      nodes: [
+        { id: 's', title: '入口', type: 'start-end' },
+        { id: 'd', title: '检验？', type: 'decision' },
+        { id: 'err1', title: '报错返回', type: 'start-end', earlyExit: true },
+        { id: 'err2', title: '降级返回', type: 'start-end', earlyExit: true },
+        { id: 'end', title: '成功', type: 'start-end' },
+      ],
+      edges: [
+        { from: 's', to: 'd' },
+        { from: 'd', to: 'err1', kind: 'branch', label: '失败' },
+        { from: 'd', to: 'err2', kind: 'branch', label: '超时' },
+        { from: 'd', to: 'end', label: '通过' },
+      ],
+    };
+    const hr = renderSpec(hSpec);
+    expect(noOverlap(hr.nodes)).toBe(true);
+    const hd = byId(hr, 'd');
+    const herr1 = byId(hr, 'err1');
+    const herr2 = byId(hr, 'err2');
+    expect(cxOf(herr1)).toBe(cxOf(hd));
+    expect(cxOf(herr2)).toBe(cxOf(hd));
+    expect(herr1.position.y).toBeGreaterThan(hd.position.y + hd.height!);
+    expect(herr2.position.y + herr2.height!).toBeLessThan(hd.position.y);
+    const hEdge1 = hr.edges.find((e) => e.target === 'err1')!;
+    expect(hEdge1.type).toBe('straight');
+    expect(hEdge1.sourceHandle).toBe('bottom');
+    expect(hEdge1.targetHandle).toBe('top');
+
+    const retrySpec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 's', title: '开始', type: 'start-end' },
+        { id: 'd', title: '状态判断', type: 'decision' },
+        { id: 'retry', title: '退避重试' },
+        { id: 'end', title: '结束', type: 'start-end' },
+      ],
+      edges: [
+        { from: 's', to: 'd' },
+        { from: 'd', to: 'retry', kind: 'branch', label: '重试' },
+        { from: 'retry', to: 'd', kind: 'loop', label: '重查' },
+        { from: 'd', to: 'end', label: '成功' },
+      ],
+    };
+    const rr = renderSpec(retrySpec);
+    const rd = byId(rr, 'd');
+    const rretry = byId(rr, 'retry');
+    expect(cyOf(rretry)).toBe(cyOf(rd));
+    const loopEdge = rr.edges.find((e) => e.data!.kind === 'loop')!;
+    expect(loopEdge.sourceHandle).toMatch(/^top(@|$)/);
+    expect(loopEdge.targetHandle).toMatch(/^top(@|$)/);
+    expect(loopEdge.data!.waypoints!.every((p) => p.y < rd.position.y)).toBe(true);
   });
 });

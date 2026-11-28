@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import type { NodeProps, Node } from '@xyflow/react';
 import { NodeResizer } from '@xyflow/react';
 import type { FlowNodeData } from '@flowstudio/shared';
+import { resolveNodeTitle } from '@flowstudio/shared';
 import { Trash2, AlertTriangle } from 'lucide-react';
 import { BaseNodeWrapper } from './base-node-wrapper';
 import { InlineTextEditor } from './inline-text-editor';
@@ -27,8 +28,9 @@ export const LaneNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
     return (parentPool?.data?.orientation ?? 'horizontal') === 'horizontal';
   });
 
+  const titleText = data.laneTitle || resolveNodeTitle(data) || '泳道';
   const [isEditing, setIsEditing] = useState(false);
-  const [titleValue, setTitleValue] = useState(data.laneTitle || data.label || '泳道');
+  const [titleValue, setTitleValue] = useState(titleText);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [confirmChildCount, setConfirmChildCount] = useState(0);
 
@@ -49,9 +51,9 @@ export const LaneNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
 
   useEffect(() => {
     if (!isEditing) {
-      setTitleValue(data.laneTitle || data.label || '泳道');
+      setTitleValue(titleText);
     }
-  }, [data.laneTitle, data.label, isEditing]);
+  }, [titleText, isEditing]);
 
   const handleHeaderDoubleClick = (e: React.MouseEvent) => {
     if (isPanOrLocked) return;
@@ -65,6 +67,7 @@ export const LaneNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
     const trimmed = titleValue.trim();
     if (trimmed && (trimmed !== data.laneTitle || trimmed !== data.label)) {
       useFlowStore.getState().updateNodeData(id, {
+        title: trimmed,
         label: trimmed,
         laneTitle: trimmed,
       });

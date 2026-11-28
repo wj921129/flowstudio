@@ -23,6 +23,7 @@ import {
   diffMermaidToOps,
   parseDrawioXml,
   parseBpmnXml,
+  resolveNodeContent,
 } from '@flowstudio/shared';
 import { generateUniqueId, createNodeFromType } from '../../lib/node-utils';
 import { useFlowStore } from '../../stores/flow-store';
@@ -51,6 +52,7 @@ import { useSidebarStore } from '../sidebar/sidebar-store';
 import { getThemePreset } from '../sidebar/styles/theme-presets';
 import { WatermarkLayer, PresentationControls, usePresentationStore } from '../presentation';
 import { SnapshotDiffOverlay, SnapshotDiffSidebar } from '../snapshot';
+import { NodeContentPopover } from './node-content-popover';
 
 
 const CURSOR_BROADCAST_INTERVAL_MS = 40;
@@ -702,7 +704,22 @@ export const FlowCanvas: React.FC = () => {
    */
   const handleNodeClick = useCallback(
     (event: React.MouseEvent, node: { id: string }) => {
-      if (isReadOnly || isSpacePanning || activeTool === 'pan') return;
+      if (isSpacePanning || activeTool === 'pan') return;
+      const store = useFlowStore.getState();
+      if (isReadOnly) {
+        const fullNode = store.nodes.find((n) => n.id === node.id);
+        const hasContent = Boolean(fullNode && !CONTAINER_NODE_TYPE_SET.has(fullNode.type ?? '') && resolveNodeContent(fullNode.data).trim());
+        if (!isPresenting) {
+          setSelectedEdge(null);
+          setSelectedNodes([node.id]);
+        }
+        if (hasContent) {
+          store.openContentPopover(node.id);
+        } else {
+          store.openContentPopover(null);
+        }
+        return;
+      }
       setSelectedEdge(null);
 
       if (event.altKey) {
@@ -732,10 +749,14 @@ export const FlowCanvas: React.FC = () => {
         }
       } else {
         setSelectedNodes([node.id]);
+        if (store.contentPopoverDismissedNodeId === node.id) {
+          store.openContentPopover(node.id);
+        }
       }
     },
     [
       isReadOnly,
+      isPresenting,
       isSpacePanning,
       activeTool,
       connectSourceNodeId,
@@ -804,9 +825,11 @@ export const FlowCanvas: React.FC = () => {
    */
   const handlePaneClick = useCallback(() => {
     if (isSpacePanning || activeTool === 'pan') return;
+    const store = useFlowStore.getState();
+    store.openContentPopover(null);
     setSelectedNodes([]);
     setSelectedEdge(null);
-    useFlowStore.getState().setSelectedEdgeLabelId(null);
+    store.setSelectedEdgeLabelId(null);
     setConnectSourceNodeId(null);
     setHoveredEdgeForInsert(null);
     if (spotlightTargetId) {
@@ -1279,7 +1302,7 @@ export const FlowCanvas: React.FC = () => {
         panOnDrag={effectivePanMode ? [0, 1, 2] : [1, 2]}
         panOnScroll={effectivePanMode}
         nodesDraggable={!isSpacePanning && !isReadOnly && activeTool === 'select'}
-        elementsSelectable={!isSpacePanning && activeTool === 'select'}
+        elementsSelectable={!isSpacePanning && !isPresenting && activeTool === 'select'}
         nodesConnectable={!isSpacePanning && !isReadOnly && activeTool !== 'pan'}
         connectionRadius={35}
         selectionMode={SelectionMode.Partial}
@@ -1357,6 +1380,9 @@ export const FlowCanvas: React.FC = () => {
 
       {/* 历史版本 Visual Diff 差异清单侧边栏 */}
       {!isPresenting && <SnapshotDiffSidebar />}
+
+      {/* 节点详细说明浮层 */}
+      <NodeContentPopover containerRef={canvasContainerRef} />
 
       {/* 动态安全防泄密水印图层 */}
       <WatermarkLayer />

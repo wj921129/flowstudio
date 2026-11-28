@@ -10,6 +10,7 @@ import {
   isAutoManagedPort,
   layoutCircuitFlowGraph,
   layoutTreeGraph,
+  resolveNodeTitle,
   resolveNodeWorldBoxes,
 } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
@@ -129,7 +130,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           children.push({
             id,
             type,
-            label: typeof data.label === 'string' ? data.label : id,
+            label: resolveNodeTitle(data) || id,
             parentId: nodeMap.get('parentId') as string | undefined,
             position: (nodeMap.get('position') as LayoutPoint | undefined) ?? { x: 0, y: 0 },
             width: size.width,
@@ -194,11 +195,18 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           : 'RIGHT');
 
       const bizEdges = graph.elkEdges.filter((e) => e.kind !== 'loop' && e.kind !== 'annotate');
-      const straightCount = bizEdges.filter((e) => e.routing === 'straight').length;
+      const earlyIds = new Set(
+        graph.children
+          .filter((c) => c.earlyExit === true || /失败|异常|驳回|报错|拒绝|拦截|超时|非法|跳过|缺口|终止|熔断|降级|限额|退出|不通过|未授权|不足|throw|error|fail|reject|abort|denied|invalid/i.test(c.label))
+          .map((c) => c.id),
+      );
+      const mainBizEdges = bizEdges.filter((e) => !earlyIds.has(e.targets[0]));
+      const routingPool = mainBizEdges.length > 0 ? mainBizEdges : bizEdges;
+      const straightCount = routingPool.filter((e) => e.routing === 'straight').length;
       const inferredRouting: 'orthogonal' | 'straight' =
         graph.metaEdgeRouting === 'straight' || graph.metaEdgeRouting === 'orthogonal'
           ? graph.metaEdgeRouting
-          : bizEdges.length > 0 && straightCount / bizEdges.length > 0.5
+          : routingPool.length > 0 && straightCount / routingPool.length > 0.5
           ? 'straight'
           : 'orthogonal';
       const effectiveEdgeRouting = input.edgeRouting ?? inferredRouting;
@@ -655,6 +663,8 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           const targetRouting =
             input.edgeRouting
               ? plan?.routingType ?? input.edgeRouting
+              : plan?.routingType === 'straight' && activeMode === 'circuit'
+              ? 'straight'
               : plan?.routingType === 'orthogonal' && effectiveEdgeRouting === 'straight'
               ? 'orthogonal'
               : prevRouting === 'straight' || prevRouting === 'orthogonal'

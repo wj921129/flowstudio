@@ -1,4 +1,4 @@
-import { getDefaultNodeSize } from '../node-registry.js';
+import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { SpecNode } from '../spec/types.js';
 import type { FlowEdge, FlowNode, FlowNodeType, XYPosition } from '../types.js';
@@ -147,10 +147,9 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
       width: p.width,
       height: p.height,
       data: {
-        label: src.label,
+        ...toNodeTextFields(src),
         type,
         role: src.role,
-        ...(src.description ? { description: src.description } : {}),
         ...(src.attachTo ? { attachTo: eid(src.attachTo) } : {}),
       },
     });

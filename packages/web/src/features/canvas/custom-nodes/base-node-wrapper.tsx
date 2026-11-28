@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Handle, Position, NodeResizer, useConnection, useUpdateNodeInternals } from '@xyflow/react';
+import { FileText } from 'lucide-react';
 import type { FlowNodeData, FlowNodeType, HandlePosition, BorderSide } from '@flowstudio/shared';
 import {
   getNodeRegistryEntry,
@@ -13,6 +14,8 @@ import {
   formatBorderAnchorHandle,
   projectPointToNodeBorder,
   getShapeBorderNormalizedPoint,
+  resolveNodeTitle,
+  resolveNodeContent,
 } from '@flowstudio/shared';
 import {
   useFlowStore,
@@ -131,8 +134,10 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
   customContent = false,
   customHandles,
 }) => {
+  const titleText = resolveNodeTitle(data);
+  const hasDetailContent = Boolean(resolveNodeContent(data).trim());
   const [isEditing, setIsEditing] = useState(false);
-  const [labelValue, setLabelValue] = useState(data.label || '');
+  const [labelValue, setLabelValue] = useState(titleText);
   const remoteSelector = useRemoteNodeSelector(id);
   const defaultSize = getDefaultNodeSize(data.type);
   const resolvedWidth = width ?? defaultSize.width;
@@ -162,7 +167,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
   const isReconnectingEdge = useFlowStore((s) => s.isReconnectingEdge);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPanOrLocked = isSpacePanning || isReadOnly || activeTool === 'pan';
-  const semanticRole = useFlowStore((s) => selectNodeSemanticRole(s.edges, id, data.type, data.label));
+  const semanticRole = useFlowStore((s) => selectNodeSemanticRole(s.edges, id, data.type, titleText));
   const showHandles = !isPanOrLocked && (isConnecting || isReconnectingEdge || activeTool === 'connect' || selected);
   const showResize = selected && activeTool === 'select' && !isPanOrLocked && !CONTAINER_NODE_TYPES.includes(data.type);
 
@@ -174,9 +179,9 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
 
   useEffect(() => {
     if (!isEditing) {
-      setLabelValue(data.label || '');
+      setLabelValue(titleText);
     }
-  }, [data.label, isEditing]);
+  }, [titleText, isEditing]);
 
   const isLocked = Boolean(data.lockMode && data.lockMode !== 'none');
   const isFullLocked = data.lockMode === 'full';
@@ -196,14 +201,14 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
     if (!isEditing) return;
     setIsEditing(false);
     const trimmed = labelValue.trim();
-    if (trimmed !== data.label) {
-      useFlowStore.getState().updateNodeData(id, { label: trimmed });
+    if (trimmed !== titleText) {
+      useFlowStore.getState().updateNodeData(id, { title: trimmed, label: trimmed });
     }
   };
 
   const handleCancel = () => {
     setIsEditing(false);
-    setLabelValue(data.label || '');
+    setLabelValue(titleText);
   };
 
   // 获取该节点类型预定义的 handles
@@ -359,6 +364,30 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
         >
           {remoteSelector.nickname}
         </div>
+      )}
+
+      {/* 节点详细说明角标 */}
+      {hasDetailContent && !isContainer && (
+        <button
+          type="button"
+          data-testid={`node-content-badge-${id}`}
+          aria-label="查看节点详细说明"
+          title="查看节点详细说明"
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            if (isSpacePanning || activeTool === 'pan') return;
+            e.stopPropagation();
+            useFlowStore.getState().openContentPopover(id);
+          }}
+          className={`nodrag nopan absolute -top-2 ${
+            isLocked ? 'right-4' : '-right-2'
+          } z-40 flex items-center justify-center w-5 h-5 rounded-full bg-[var(--fs-surface)] border border-[var(--fs-primary)]/70 text-[var(--fs-primary)] shadow-sm hover:bg-[var(--fs-primary)] hover:text-white transition-colors ${
+            isSpacePanning || activeTool === 'pan' ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'
+          }`}
+        >
+          <FileText className="w-2.5 h-2.5" />
+        </button>
       )}
 
       {/* 节点锚定锁精致微型徽章 */}
@@ -535,7 +564,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
             />
           ) : (
             <span className="block whitespace-pre-wrap break-words line-clamp-3 text-sm font-medium leading-snug">
-              {data.label || ''}
+              {titleText}
             </span>
           )}
         </div>

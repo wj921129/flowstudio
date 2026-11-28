@@ -1,4 +1,4 @@
-import { getDefaultNodeSize } from '../node-registry.js';
+import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
 import { layoutCircuitFlowGraph } from './circuit-flow-layout.js';
@@ -17,7 +17,7 @@ export function renderCircuitFlow(n: NormalizedSpec, ctx: RenderContext): Render
         width: f?.width ?? s.width,
         height: f?.height ?? s.height,
         type: x.type ?? (x.role === 'annotation' ? 'comment' : 'process'),
-        label: x.label,
+        label: x.title ?? x.label,
         role: x.role,
         attachTo: x.attachTo,
         earlyExit: x.earlyExit,
@@ -48,10 +48,9 @@ export function renderCircuitFlow(n: NormalizedSpec, ctx: RenderContext): Render
       width: p.width,
       height: p.height,
       data: {
-        label: src.label,
+        ...toNodeTextFields(src),
         type,
         role: src.role,
-        ...(src.description ? { description: src.description } : {}),
         ...(src.attachTo ? { attachTo: eid(src.attachTo) } : {}),
         ...(src.earlyExit !== undefined ? { earlyExit: src.earlyExit } : {}),
       },

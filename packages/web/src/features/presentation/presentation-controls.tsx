@@ -12,7 +12,7 @@ import {
 import { usePresentationStore } from './presentation-store';
 import { useFlowStore } from '../../stores/flow-store';
 import { getNodeWorldPosition } from '../canvas/utils/split-insert-manager';
-import type { FlowNode } from '@flowstudio/shared';
+import { resolveNodeTitle, type FlowNode } from '@flowstudio/shared';
 
 export const PresentationControls: React.FC = () => {
   const isPresenting = usePresentationStore((s) => s.isPresenting);
@@ -34,7 +34,7 @@ export const PresentationControls: React.FC = () => {
   const currentNodeId = storyboardNodeIds[presentationIndex];
   const currentNode = nodes.find((n) => n.id === currentNodeId);
   const currentLabel = currentNode
-    ? String((currentNode.data as any)?.label || currentNode.id)
+    ? resolveNodeTitle(currentNode.data) || currentNode.id
     : '全貌总览';
 
   const focusCurrentStep = useCallback(

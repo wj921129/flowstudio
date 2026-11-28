@@ -292,3 +292,35 @@ export function getDefaultNodeSize(type: FlowNodeType): Dimensions {
   }
   return { width: 160, height: 80 };
 }
+
+export function resolveNodeTitle(data?: { title?: string; label?: string; laneTitle?: string } | null): string {
+  if (typeof data?.title === 'string' && data.title.trim().length > 0) return data.title;
+  if (typeof data?.label === 'string' && data.label.length > 0) return data.label;
+  return typeof data?.laneTitle === 'string' ? data.laneTitle : '';
+}
+
+export function resolveNodeContent(data?: { content?: string; description?: string } | null): string {
+  if (typeof data?.content === 'string' && data.content.length > 0) return data.content;
+  return typeof data?.description === 'string' ? data.description : '';
+}
+
+export function toNodeTextFields(src: {
+  title?: string;
+  label?: string;
+  content?: string;
+  description?: string;
+}): {
+  label: string;
+  title: string;
+  content?: string;
+  description?: string;
+} {
+  const title = src.title?.trim() || src.label?.trim() || '';
+  const content = src.content !== undefined ? src.content : src.description;
+  return {
+    label: title,
+    title,
+    ...(content ? { content } : {}),
+    ...(src.description ? { description: src.description } : {}),
+  };
+}

@@ -168,7 +168,7 @@ describe('swimlane 横向主干范式（主干同泳道）', () => {
     expect(m2.position.x).toBeGreaterThan(m1.position.x);
     expect(m3.position.x).toBeGreaterThan(m2.position.x);
     expect(m4.position.x).toBeGreaterThan(m3.position.x);
-    expect(new Set([m1.position.y, m2.position.y, m3.position.y, m4.position.y]).size).toBe(1);
+    expect(new Set([m1, m2, m3, m4].map((m) => Math.round(m.position.y + m.height! / 2))).size).toBe(1);
     const trunk = r.edges.find((e) => e.source === 'm1' && e.target === 'm2')!;
     expect(trunk.sourceHandle).toBe('right');
     expect(trunk.targetHandle).toBe('left');
@@ -202,5 +202,59 @@ describe('swimlane 横向主干范式（主干同泳道）', () => {
     });
     expect(noOverlap(world.filter((n) => !['pool', 'lane'].includes(n.type)))).toBe(true);
     expect(laneContainsAllChildren(r)).toBe(true);
+  });
+
+  it('跨泳道同层不等高/不等宽节点按推进正交中线居中对齐', () => {
+    const verticalSpec: DiagramSpec = {
+      paradigm: 'swimlane',
+      orientation: 'vertical',
+      lanes: [
+        { id: 'l1', label: '端1' },
+        { id: 'l2', label: '端2' },
+      ],
+      nodes: [
+        { id: 'a', title: '入口', type: 'start-end', laneId: 'l1' },
+        { id: 'b', title: '短节点', type: 'start-end', laneId: 'l1', width: 140, height: 60 },
+        { id: 'c', title: '高节点', type: 'decision', laneId: 'l2', width: 140, height: 120 },
+      ],
+      edges: [
+        { from: 'a', to: 'b' },
+        { from: 'a', to: 'c' },
+      ],
+    };
+    const vRes = renderSwimlane(normalizeSpec(verticalSpec), ctx);
+    const vLane1 = vRes.nodes.find((l) => l.id === 'l1')!;
+    const vLane2 = vRes.nodes.find((l) => l.id === 'l2')!;
+    const vB = byId(vRes, 'b');
+    const vC = byId(vRes, 'c');
+    expect(Math.round(vLane1.position.y + vB.position.y + vB.height! / 2)).toBe(
+      Math.round(vLane2.position.y + vC.position.y + vC.height! / 2)
+    );
+
+    const hLayerSpec: DiagramSpec = {
+      paradigm: 'swimlane',
+      orientation: 'horizontal',
+      lanes: [
+        { id: 'l1', label: '端1' },
+        { id: 'l2', label: '端2' },
+      ],
+      nodes: [
+        { id: 'a', title: '入口', type: 'start-end', laneId: 'l1' },
+        { id: 'b', title: '窄节点', type: 'start-end', laneId: 'l1', width: 120, height: 60 },
+        { id: 'c', title: '宽节点', type: 'process', laneId: 'l2', width: 220, height: 80 },
+      ],
+      edges: [
+        { from: 'a', to: 'b' },
+        { from: 'a', to: 'c' },
+      ],
+    };
+    const hRes = renderSwimlane(normalizeSpec(hLayerSpec), ctx);
+    const hLane1 = hRes.nodes.find((l) => l.id === 'l1')!;
+    const hLane2 = hRes.nodes.find((l) => l.id === 'l2')!;
+    const hB = byId(hRes, 'b');
+    const hC = byId(hRes, 'c');
+    expect(Math.round(hLane1.position.x + hB.position.x + hB.width! / 2)).toBe(
+      Math.round(hLane2.position.x + hC.position.x + hC.width! / 2)
+    );
   });
 });

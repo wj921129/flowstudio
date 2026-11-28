@@ -8,6 +8,7 @@ import {
   hasExplicitBorderOffset,
   pickEdgePortsForConnect,
   resolveNodeWorldBoxes,
+  toNodeTextFields,
   type XYPosition,
 } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
@@ -166,7 +167,10 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
         const createNodeMap = (spec: {
           id: string;
           type: string;
-          label: string;
+          title?: string;
+          label?: string;
+          content?: string;
+          description?: string;
           position: { x: number; y: number };
           laneId?: string;
           role?: 'main' | 'branch' | 'annotation';
@@ -185,7 +189,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
             nodeMap.set('extent', 'parent');
           }
           nodeMap.set('data', {
-            label: spec.label,
+            ...toNodeTextFields(spec),
             type: spec.type || 'process',
             ...(spec.role ? { role: spec.role } : {}),
             ...(spec.attachTo ? { attachTo: spec.attachTo } : {}),
@@ -501,7 +505,10 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               createNodeMap({
                 id: nodeId,
                 type: op.type || 'process',
+                title: op.title,
                 label: op.label,
+                content: op.content,
+                description: op.description,
                 position: findAddNodePosition(resolvedLaneId),
                 laneId: resolvedLaneId,
                 role: op.role,
@@ -529,7 +536,23 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               const before = snapshotMap(nodeMap);
               const data = (nodeMap.get('data') as Record<string, unknown>) || {};
               const nextData = { ...data };
-              if (op.label !== undefined) nextData.label = op.label;
+              if (op.title !== undefined || op.label !== undefined) {
+                const nextTitle = (op.title?.trim() || op.label?.trim() || '');
+                if (nextTitle) {
+                  nextData.title = nextTitle;
+                  nextData.label = nextTitle;
+                }
+              }
+              if (op.content !== undefined || op.description !== undefined) {
+                const nextContent = op.content !== undefined ? op.content : op.description;
+                if (nextContent === '') {
+                  delete nextData.content;
+                  delete nextData.description;
+                } else if (nextContent !== undefined) {
+                  nextData.content = nextContent;
+                  if (op.description !== undefined) nextData.description = op.description;
+                }
+              }
               if (op.earlyExit !== undefined) nextData.earlyExit = op.earlyExit;
               if (op.style) {
                 nextData.style = {
@@ -933,7 +956,10 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               createNodeMap({
                 id: nodeId,
                 type: op.node.type || 'process',
+                title: op.node.title,
                 label: op.node.label,
+                content: op.node.content,
+                description: op.node.description,
                 position: newNodePos,
                 laneId,
                 style: op.node.style,

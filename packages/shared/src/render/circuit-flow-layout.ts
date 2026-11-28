@@ -386,9 +386,10 @@ export function layoutCircuitFlowGraph(
       const placements = new Map<string, CircuitLayoutBox>();
       const axis = 0;
       let curY = 0;
-      let sideRightBottom = -Infinity;
-      let sideRightX = 0;
       let curId: string | null = startId;
+
+      type WingRef = { ids: string[]; box: CircuitLayoutBox; side: 'left' | 'right' };
+      const wingRefs: WingRef[] = [];
 
       const placeSingle = (id: string, cx: number, y: number): CircuitLayoutBox => {
         const s = nodeById.get(id)!;
@@ -398,11 +399,120 @@ export function layoutCircuitFlowGraph(
         return box;
       };
 
+      const entryCyOf = (box: LayoutBox, entryIds: string[]): number => {
+        let maxCy = 0;
+        for (const eid of entryIds) {
+          const b = box.placements.get(eid);
+          if (b) maxCy = Math.max(maxCy, b.y + b.height / 2);
+        }
+        return maxCy || box.height / 2;
+      };
+
+      const collidesInBand = (cand: CircuitLayoutBox): boolean => {
+        for (const p of placements.values()) {
+          if (
+            cand.x < p.x + p.width + sideGap &&
+            p.x < cand.x + cand.width + sideGap &&
+            cand.y < p.y + p.height + mainGap &&
+            p.y < cand.y + cand.height + mainGap
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const shiftWingGroup = (wr: WingRef, dx: number) => {
+        if (Math.abs(dx) < 0.01) return;
+        for (const nid of wr.ids) {
+          const b = placements.get(nid);
+          if (b) b.x += dx;
+        }
+        wr.box = { ...wr.box, x: wr.box.x + dx };
+      };
+
+      const pushWingsClearOfMain = (minMainX: number, maxMainX: number, minMainY: number, maxMainY: number) => {
+        for (const wr of wingRefs) {
+          if (wr.box.y + wr.box.height + mainGap <= minMainY || maxMainY + mainGap <= wr.box.y) continue;
+          if (wr.side === 'right' && wr.box.x < maxMainX + sideGap) {
+            shiftWingGroup(wr, maxMainX + sideGap - wr.box.x);
+          } else if (wr.side === 'left' && wr.box.x + wr.box.width > minMainX - sideGap) {
+            shiftWingGroup(wr, minMainX - sideGap - (wr.box.x + wr.box.width));
+          }
+        }
+      };
+
+      const placeSideWings = (
+        uBox: CircuitLayoutBox,
+        sideTargets: string[],
+        bounds: { minRightX: number; maxLeftX: number; contMinX?: number; contMaxX?: number; branchStartY: number },
+      ): { rightBottom: number; leftBottom: number; minLeft: number; maxRight: number } => {
+        const uCenterY = uBox.y + uBox.height / 2;
+        let rightBottom = uBox.y + uBox.height;
+        let leftBottom = uBox.y + uBox.height;
+        let minLeft = uBox.x;
+        let maxRight = uBox.x + uBox.width;
+        const targetsWithBox = sideTargets
+          .map((st) => ({ st, box: buildBox(st, null) }))
+          .filter((item) => item.box.placements.size > 0);
+
+        targetsWithBox.forEach(({ st, box: sb }, idx) => {
+          const headBox = sb.placements.get(st);
+          const headCy = headBox ? headBox.y + headBox.height / 2 : sb.height / 2;
+          const dy = uCenterY - headCy;
+          const invadesContBand = dy + sb.height + mainGap > bounds.branchStartY;
+          const useLeft = idx === 1;
+          let sx: number;
+          if (useLeft) {
+            const baseMaxRight =
+              invadesContBand && bounds.contMinX !== undefined ? Math.min(bounds.maxLeftX, bounds.contMinX - sideGap) : bounds.maxLeftX;
+            sx = baseMaxRight - sb.width;
+            let guard = 0;
+            while (guard++ < 100) {
+              const cand = { x: sx, y: dy, width: sb.width, height: sb.height };
+              if (!collidesInBand(cand)) break;
+              sx -= sb.width + sideGap;
+            }
+            leftBottom = Math.max(leftBottom, dy + sb.height);
+            minLeft = Math.min(minLeft, sx);
+          } else {
+            const baseMinX =
+              invadesContBand && bounds.contMaxX !== undefined ? Math.max(bounds.minRightX, bounds.contMaxX + sideGap) : bounds.minRightX;
+            sx = baseMinX;
+            let guard = 0;
+            while (guard++ < 100) {
+              const cand = { x: sx, y: dy, width: sb.width, height: sb.height };
+              if (!collidesInBand(cand)) break;
+              sx += sideGap;
+              for (const p of placements.values()) {
+                if (
+                  cand.x < p.x + p.width + sideGap &&
+                  p.x < cand.x + cand.width + sideGap &&
+                  cand.y < p.y + p.height + mainGap &&
+                  p.y < cand.y + cand.height + mainGap
+                ) {
+                  sx = Math.max(sx, p.x + p.width + sideGap);
+                }
+              }
+            }
+            rightBottom = Math.max(rightBottom, dy + sb.height);
+            maxRight = Math.max(maxRight, sx + sb.width);
+          }
+          mergeBoxPlacements(placements, sb, sx, dy);
+          wingRefs.push({
+            ids: [...sb.placements.keys()],
+            box: { x: sx, y: dy, width: sb.width, height: sb.height },
+            side: useLeft ? 'left' : 'right',
+          });
+        });
+        return { rightBottom, leftBottom, minLeft, maxRight };
+      };
+
       let guard = 0;
       while (curId && curId !== stopId && !globalPlaced.has(curId) && guard++ < 500) {
         const curKey: string = curId;
-        const uNode = nodeById.get(curKey)!;
         const uBox = placeSingle(curKey, axis, curY);
+        pushWingsClearOfMain(uBox.x, uBox.x + uBox.width, uBox.y, uBox.y + uBox.height);
         const succs: string[] = (cfAdj.get(curKey) ?? []).filter((t) => !globalPlaced.has(t) || t === stopId);
 
         if (succs.length === 0) break;
@@ -435,29 +545,24 @@ export function layoutCircuitFlowGraph(
 
         if (mainTargets.length + directToMerge.length === 1 && sideTargets.length >= 1) {
           const continuation: string = mainTargets[0] ?? directToMerge[0];
-          const sideBoxes: LayoutBox[] = sideTargets.map((st) => buildBox(st, null)).filter((b) => b.placements.size > 0);
           if (continuation === stopId && directToMerge.length === 1) {
-            let sx = Math.max(uBox.x + uBox.width + sideGap, curY < sideRightBottom + mainGap ? sideRightX + sideGap : -Infinity);
-            let maxSideBottom = uBox.y + uBox.height;
-            for (const sb of sideBoxes) {
-              mergeBoxPlacements(placements, sb, sx, branchStartY);
-              sx += sb.width + sideGap;
-              maxSideBottom = Math.max(maxSideBottom, branchStartY + sb.height);
-            }
-            sideRightBottom = Math.max(sideRightBottom, maxSideBottom);
-            if (sideBoxes.length > 0) sideRightX = Math.max(sideRightX, sx - sideGap);
+            placeSideWings(uBox, sideTargets, {
+              minRightX: uBox.x + uBox.width + sideGap,
+              maxLeftX: uBox.x - sideGap,
+              branchStartY,
+            });
             break;
           }
           if (directToMerge.length === 1 || !mergeId || mergeId === stopId || (cfAdj.get(continuation)?.length ?? 0) === 0) {
-            let sx = Math.max(uBox.x + uBox.width + sideGap, curY < sideRightBottom + mainGap ? sideRightX + sideGap : -Infinity);
-            let maxSideBottom = uBox.y + uBox.height;
-            for (const sb of sideBoxes) {
-              mergeBoxPlacements(placements, sb, sx, branchStartY);
-              sx += sb.width + sideGap;
-              maxSideBottom = Math.max(maxSideBottom, branchStartY + sb.height);
-            }
-            sideRightBottom = Math.max(sideRightBottom, maxSideBottom);
-            if (sideBoxes.length > 0) sideRightX = Math.max(sideRightX, sx - sideGap);
+            const contNode = nodeById.get(continuation);
+            const contHalf = (contNode?.width ?? uBox.width) / 2;
+            placeSideWings(uBox, sideTargets, {
+              minRightX: uBox.x + uBox.width + sideGap,
+              maxLeftX: uBox.x - sideGap,
+              contMinX: axis - contHalf,
+              contMaxX: axis + contHalf,
+              branchStartY,
+            });
             curY = branchStartY;
             curId = continuation;
             continue;
@@ -466,20 +571,26 @@ export function layoutCircuitFlowGraph(
           const mbShift = mb.placements.has(continuation)
             ? axis - (mb.placements.get(continuation)!.x + mb.placements.get(continuation)!.width / 2)
             : axis - mb.axisOffset;
-          const mainEndX = Math.max(uBox.x + uBox.width, mb.placements.size > 0 ? mbShift + mb.width : axis);
+          const mbLeft = mb.placements.size > 0 ? mbShift : axis - uBox.width / 2;
+          const mbRight = mb.placements.size > 0 ? mbShift + mb.width : axis + uBox.width / 2;
           mergeBoxPlacements(placements, mb, mbShift, branchStartY);
+          pushWingsClearOfMain(mbLeft, mbRight, branchStartY, branchStartY + mb.height);
           const maxContBottom = Math.max(uBox.y + uBox.height, branchStartY + mb.height);
-          let sx = Math.max(mainEndX + sideGap, curY < sideRightBottom + mainGap ? sideRightX + sideGap : -Infinity);
-          let maxSideBottom = maxContBottom;
-          for (const sb of sideBoxes) {
-            mergeBoxPlacements(placements, sb, sx, branchStartY);
-            sx += sb.width + sideGap;
-            maxSideBottom = Math.max(maxSideBottom, branchStartY + sb.height);
-          }
-          sideRightBottom = Math.max(sideRightBottom, maxSideBottom);
-          if (sideBoxes.length > 0) sideRightX = Math.max(sideRightX, sx - sideGap);
+          const wings = placeSideWings(uBox, sideTargets, {
+            minRightX: uBox.x + uBox.width + sideGap,
+            maxLeftX: uBox.x - sideGap,
+            contMinX: mbLeft,
+            contMaxX: mbRight,
+            branchStartY,
+          });
           if (!globalPlaced.has(mergeId)) {
-            curY = maxContBottom + mainGap;
+            const mergeNode = nodeById.get(mergeId)!;
+            const mergeLeft = axis - mergeNode.width / 2;
+            const mergeRight = axis + mergeNode.width / 2;
+            const rightInvades = wings.maxRight > uBox.x + uBox.width && mergeRight > Math.max(uBox.x + uBox.width, mbRight) + sideGap - 4;
+            const leftInvades = wings.minLeft < uBox.x && mergeLeft < Math.min(uBox.x, mbLeft) - sideGap + 4;
+            const wingBottom = Math.max(rightInvades ? wings.rightBottom : 0, leftInvades ? wings.leftBottom : 0);
+            curY = Math.max(maxContBottom, wingBottom) + mainGap;
             curId = mergeId;
             continue;
           }
@@ -488,11 +599,9 @@ export function layoutCircuitFlowGraph(
 
         if (mainTargets.length === 1 && directToMerge.length >= 1 && sideTargets.length === 0) {
           const optBox = buildBox(mainTargets[0], mergeId);
-          const optRight = optBox.placements.size > 0 ? Math.max(...[...optBox.placements.values()].map((p) => p.x + p.width)) : 0;
           const optX = Math.max(uBox.x + uBox.width + sideGap, axis + 80);
           mergeBoxPlacements(placements, optBox, optX, branchStartY);
-          sideRightX = Math.max(sideRightX, optX + optRight);
-          sideRightBottom = Math.max(sideRightBottom, branchStartY + optBox.height);
+          pushWingsClearOfMain(optX, optX + optBox.width, branchStartY, branchStartY + optBox.height);
           if (mergeId && mergeId !== stopId && !globalPlaced.has(mergeId)) {
             curY = Math.max(uBox.y + uBox.height, branchStartY + optBox.height) + mainGap;
             curId = mergeId;
@@ -502,8 +611,8 @@ export function layoutCircuitFlowGraph(
         }
 
         type BranchItem =
-          | { kind: 'single'; target: string; box: LayoutBox }
-          | { kind: 'group'; targets: string[]; box: LayoutBox };
+          | { kind: 'single'; target: string; box: LayoutBox; entryIds: string[] }
+          | { kind: 'group'; targets: string[]; box: LayoutBox; entryIds: string[] };
 
         const reachByBranch = new Map<string, Set<string>>();
         for (const bt of mainTargets) {
@@ -527,28 +636,30 @@ export function layoutCircuitFlowGraph(
         const groupedTargets = new Set<string>();
         for (const [sharedNode, owners] of partialShared) {
           if (owners.some((o) => groupedTargets.has(o)) || globalPlaced.has(sharedNode)) continue;
-          const subBoxes = owners.map((o) => buildBox(o, sharedNode));
-          const subTotalW = subBoxes.reduce((s, b) => s + b.width, 0) + sideGap * Math.max(0, subBoxes.length - 1);
+          const subEntries = owners.map((o) => ({ id: o, box: buildBox(o, sharedNode) }));
+          const maxSubHeadCy = Math.max(...subEntries.map((sb) => entryCyOf(sb.box, [sb.id])));
+          const subTotalW = subEntries.reduce((s, b) => s + b.box.width, 0) + sideGap * Math.max(0, subEntries.length - 1);
           const subPlacements = new Map<string, CircuitLayoutBox>();
           let bx = 0;
           let subMaxH = 0;
-          for (const sb of subBoxes) {
-            mergeBoxPlacements(subPlacements, sb, bx, 0);
-            bx += sb.width + sideGap;
-            subMaxH = Math.max(subMaxH, sb.height);
+          for (const sb of subEntries) {
+            const dy = maxSubHeadCy - entryCyOf(sb.box, [sb.id]);
+            mergeBoxPlacements(subPlacements, sb.box, bx, dy);
+            bx += sb.box.width + sideGap;
+            subMaxH = Math.max(subMaxH, dy + sb.box.height);
           }
           const tailBox = buildBox(sharedNode, mergeId);
           const tailY = subMaxH + mainGap;
           const tailDx = subTotalW / 2 - tailBox.axisOffset;
           mergeBoxPlacements(subPlacements, tailBox, tailDx, tailY);
           const groupBox = normalizeBox(subPlacements, subTotalW / 2);
-          items.push({ kind: 'group', targets: owners, box: groupBox });
+          items.push({ kind: 'group', targets: owners, box: groupBox, entryIds: owners });
           for (const o of owners) groupedTargets.add(o);
         }
 
         for (const bt of mainTargets) {
           if (groupedTargets.has(bt)) continue;
-          items.push({ kind: 'single', target: bt, box: buildBox(bt, mergeId) });
+          items.push({ kind: 'single', target: bt, box: buildBox(bt, mergeId), entryIds: [bt] });
         }
 
         let orderedItems = items.filter((it) => it.box.placements.size > 0);
@@ -569,33 +680,41 @@ export function layoutCircuitFlowGraph(
 
         const totalMainW =
           orderedItems.reduce((s, it) => s + it.box.width, 0) + sideGap * Math.max(0, orderedItems.length - 1);
+        const maxHeadCy = orderedItems.length > 0 ? Math.max(...orderedItems.map((it) => entryCyOf(it.box, it.entryIds))) : 0;
         let bx = axis - totalMainW / 2;
         let maxMainBottom = uBox.y + uBox.height;
         for (const it of orderedItems) {
           const itemDx = orderedItems.length === 1 ? axis - it.box.axisOffset : bx;
-          mergeBoxPlacements(placements, it.box, itemDx, branchStartY);
+          const itemDy = branchStartY + (maxHeadCy - entryCyOf(it.box, it.entryIds));
+          mergeBoxPlacements(placements, it.box, itemDx, itemDy);
           bx += it.box.width + sideGap;
-          maxMainBottom = Math.max(maxMainBottom, branchStartY + it.box.height);
+          maxMainBottom = Math.max(maxMainBottom, itemDy + it.box.height);
         }
 
-        const maxMovedMainRight = axis + totalMainW / 2;
-        const sideBoxes: LayoutBox[] = sideTargets.map((st) => buildBox(st, null)).filter((b) => b.placements.size > 0);
-        let sx = Math.max(maxMovedMainRight + sideGap, curY < sideRightBottom + mainGap ? sideRightX + sideGap : -Infinity);
-        let maxSideBottom = maxMainBottom;
-        for (const sb of sideBoxes) {
-          mergeBoxPlacements(placements, sb, sx, branchStartY);
-          sx += sb.width + sideGap;
-          maxSideBottom = Math.max(maxSideBottom, branchStartY + sb.height);
-        }
-        sideRightBottom = Math.max(sideRightBottom, maxSideBottom);
-        if (sideBoxes.length > 0) sideRightX = Math.max(sideRightX, sx - sideGap);
+        const minMovedMainLeft = orderedItems.length === 1 ? axis - orderedItems[0].box.axisOffset : axis - totalMainW / 2;
+        const maxMovedMainRight =
+          orderedItems.length === 1 ? minMovedMainLeft + orderedItems[0].box.width : axis + totalMainW / 2;
+        pushWingsClearOfMain(minMovedMainLeft, maxMovedMainRight, branchStartY, maxMainBottom);
+
+        const wings =
+          sideTargets.length > 0
+            ? placeSideWings(uBox, sideTargets, {
+                minRightX: Math.max(uBox.x + uBox.width, maxMovedMainRight) + sideGap,
+                maxLeftX: Math.min(uBox.x, minMovedMainLeft) - sideGap,
+                contMinX: minMovedMainLeft,
+                contMaxX: maxMovedMainRight,
+                branchStartY,
+              })
+            : { rightBottom: 0, leftBottom: 0, minLeft: minMovedMainLeft, maxRight: maxMovedMainRight };
 
         if (mergeId && mergeId !== stopId && !globalPlaced.has(mergeId)) {
           const mergeNode = nodeById.get(mergeId)!;
           const mergeLeft = axis - mergeNode.width / 2;
           const mergeRight = axis + mergeNode.width / 2;
-          const sideInvadesMerge = sideBoxes.length > 0 && maxMovedMainRight + sideGap < mergeRight && mergeLeft < sx;
-          curY = (sideInvadesMerge ? Math.max(maxMainBottom, maxSideBottom) : maxMainBottom) + mainGap;
+          const rightInvades = sideTargets.length > 0 && maxMovedMainRight + sideGap < mergeRight;
+          const leftInvades = sideTargets.length > 0 && mergeLeft < minMovedMainLeft - sideGap;
+          const wingBottom = Math.max(rightInvades ? wings.rightBottom : 0, leftInvades ? wings.leftBottom : 0);
+          curY = Math.max(maxMainBottom, wingBottom) + mainGap;
           curId = mergeId;
           continue;
         }
@@ -732,6 +851,18 @@ export function layoutCircuitFlowGraph(
     return false;
   };
 
+  const hasHorizObstacleBetween = (a: CircuitLayoutBox, b: CircuitLayoutBox, sourceId: string, targetId: string): boolean => {
+    const cy = a.y + a.height / 2;
+    const xLeft = Math.min(a.x + a.width, b.x + b.width);
+    const xRight = Math.max(a.x, b.x);
+    if (xRight <= xLeft + 4) return false;
+    for (const [id, box] of positions) {
+      if (id === sourceId || id === targetId) continue;
+      if (cy > box.y - 4 && cy < box.y + box.height + 4 && box.x + box.width > xLeft && box.x < xRight) return true;
+    }
+    return false;
+  };
+
   for (const e of edges) {
     const kind = e.kind ?? 'next';
     const key = `${e.from}|${e.to}|${kind}`;
@@ -742,6 +873,11 @@ export function layoutCircuitFlowGraph(
     let plan: CircuitEdgePlan;
     const isBack = kind === 'loop' || topo.backEdgeKeys.has(key);
     const isBypass = bypassEdgeKeys.has(key);
+    const scx = a.x + a.width / 2;
+    const scy = a.y + a.height / 2;
+    const tcx = b.x + b.width / 2;
+    const tcy = b.y + b.height / 2;
+    const sameHorizRow = Math.abs(scy - tcy) <= 2 && (b.x >= a.x + a.width - 1 || b.x + b.width <= a.x + 1);
 
     if (kind === 'annotate') {
       const toLeft = b.x + b.width <= a.x + a.width / 2;
@@ -762,25 +898,37 @@ export function layoutCircuitFlowGraph(
         };
       }
     } else if (isBack) {
-      const yMin = Math.min(a.y, b.y) - 20;
-      const yMax = Math.max(a.y + a.height, b.y + b.height) + 20;
-      let localMaxRight = Math.max(a.x + a.width, b.x + b.width);
-      for (const p of allPos) {
-        if (p.y + p.height >= yMin && p.y <= yMax) localMaxRight = Math.max(localMaxRight, p.x + p.width);
+      const sameBand = a.y < b.y + b.height && b.y < a.y + a.height && a.x > b.x;
+      if (sameBand) {
+        const riseY = Math.min(a.y, b.y) - Math.round(mainGap * 0.45);
+        plan = {
+          sourceHandle: 'top',
+          targetHandle: 'top',
+          routingType: 'orthogonal',
+          waypoints: [
+            { x: scx, y: riseY },
+            { x: tcx, y: riseY },
+          ],
+        };
+      } else {
+        const yMin = Math.min(a.y, b.y) - 20;
+        const yMax = Math.max(a.y + a.height, b.y + b.height) + 20;
+        let localMaxRight = Math.max(a.x + a.width, b.x + b.width);
+        for (const p of allPos) {
+          if (p.y + p.height >= yMin && p.y <= yMax) localMaxRight = Math.max(localMaxRight, p.x + p.width);
+        }
+        const corridorX = localMaxRight + LOOP_SIDE + loopIdx++ * REG_LANE_STEP;
+        plan = {
+          sourceHandle: 'right',
+          targetHandle: 'right',
+          routingType: 'orthogonal',
+          waypoints: [
+            { x: corridorX, y: a.y + a.height / 2 },
+            { x: corridorX, y: b.y + b.height / 2 },
+          ],
+        };
       }
-      const corridorX = localMaxRight + LOOP_SIDE + loopIdx++ * REG_LANE_STEP;
-      plan = {
-        sourceHandle: 'right',
-        targetHandle: 'right',
-        routingType: 'orthogonal',
-        waypoints: [
-          { x: corridorX, y: a.y + a.height / 2 },
-          { x: corridorX, y: b.y + b.height / 2 },
-        ],
-      };
     } else if (isBypass) {
-      const scx = a.x + a.width / 2;
-      const tcx = b.x + b.width / 2;
       const blockedStraight = Math.abs(scx - tcx) < 24 && hasObstacleBetween(a, b, e.from, e.to);
       if (routingMode === 'straight' && !blockedStraight) {
         plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: 'straight' };
@@ -796,11 +944,33 @@ export function layoutCircuitFlowGraph(
           ],
         };
       }
+    } else if (sameHorizRow) {
+      const toRight = b.x >= a.x + a.width - 1;
+      if (hasHorizObstacleBetween(a, b, e.from, e.to)) {
+        const riseY = Math.min(a.y, b.y) - Math.round(mainGap * 0.45);
+        plan = {
+          sourceHandle: 'top',
+          targetHandle: 'top',
+          routingType: routingMode === 'straight' ? 'straight' : 'orthogonal',
+          ...(routingMode === 'straight'
+            ? {}
+            : {
+                waypoints: [
+                  { x: scx, y: riseY },
+                  { x: tcx, y: riseY },
+                ],
+              }),
+        };
+      } else {
+        plan = {
+          sourceHandle: toRight ? 'right' : 'left',
+          targetHandle: toRight ? 'left' : 'right',
+          routingType: 'straight',
+        };
+      }
     } else if (routingMode === 'straight') {
       plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: 'straight' };
     } else {
-      const scx = a.x + a.width / 2;
-      const tcx = b.x + b.width / 2;
       const outDeg = (cfAdj.get(e.from) ?? []).length;
       const inDeg = (cfParents.get(e.to) ?? []).length;
       if (Math.abs(scx - tcx) <= 2 && b.y >= a.y + a.height) {

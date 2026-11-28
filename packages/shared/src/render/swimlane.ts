@@ -1,4 +1,4 @@
-import { getDefaultNodeSize } from '../node-registry.js';
+import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { SpecNode } from '../spec/types.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
@@ -56,13 +56,12 @@ function renderHorizontalTrunk(n: NormalizedSpec, ctx: RenderContext): RenderRes
   const mainTop = LANE_PAD + topBand;
 
   let cursor = LANE_PAD;
-  let mainHeight = 0;
+  const mainHeight = Math.max(0, ...mains.map((m) => boxOf(m.id).height));
   for (const m of mains) {
     const f = fixedOf(m.id);
     const box = boxOf(m.id);
     const x = f ? f.x : cursor;
-    pos.set(m.id, { x, y: f ? f.y : mainTop, width: box.width, height: box.height });
-    mainHeight = Math.max(mainHeight, box.height);
+    pos.set(m.id, { x, y: f ? f.y : mainTop + (mainHeight - box.height) / 2, width: box.width, height: box.height });
     cursor = x + box.width + MAIN_GAP;
   }
   const mainBottom = mainTop + mainHeight;
@@ -173,10 +172,9 @@ function renderHorizontalTrunk(n: NormalizedSpec, ctx: RenderContext): RenderRes
         width: p.width,
         height: p.height,
         data: {
-          label: m.label,
+          ...toNodeTextFields(m),
           type,
           role: m.role,
-          ...(m.description ? { description: m.description } : {}),
           ...(m.attachTo ? { attachTo: eid(m.attachTo) } : {}),
         },
       });
@@ -335,12 +333,15 @@ function renderCrossLaneDirectional(n: NormalizedSpec, ctx: RenderContext): Rend
       const span = bucket.items.reduce((acc, it) => acc + (isHoriz ? it.box.height : it.box.width), 0) + crossGap * (bucket.items.length - 1);
       let crossCursor = Math.max(LANE_PAD, Math.round((baseCross - span) / 2));
       const mStart = layerStart.get(bucket.layer)!;
+      const layerSpan = layerMaxMain.get(bucket.layer) ?? 0;
       for (const it of bucket.items) {
         const w = it.box.width;
         const h = it.box.height;
+        const itemSpan = isHoriz ? w : h;
+        const alignedMain = mStart + Math.max(0, (layerSpan - itemSpan) / 2);
         const placed = isHoriz
-          ? { x: mStart, y: crossCursor, width: w, height: h }
-          : { x: crossCursor, y: mStart, width: w, height: h };
+          ? { x: alignedMain, y: crossCursor, width: w, height: h }
+          : { x: crossCursor, y: alignedMain, width: w, height: h };
         pos.set(it.id, placed);
         taken.push(placed);
         crossCursor += (isHoriz ? h : w) + crossGap;
@@ -439,10 +440,9 @@ function renderCrossLaneDirectional(n: NormalizedSpec, ctx: RenderContext): Rend
         width: p.width,
         height: p.height,
         data: {
-          label: m.label,
+          ...toNodeTextFields(m),
           type,
           role: m.role,
-          ...(m.description ? { description: m.description } : {}),
           ...(m.attachTo ? { attachTo: eid(m.attachTo) } : {}),
         },
       });

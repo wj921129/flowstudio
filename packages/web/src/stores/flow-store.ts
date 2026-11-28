@@ -138,6 +138,8 @@ interface FlowStoreInternalState extends FlowStoreState {
   copilotOpen: boolean;
   isReconnectingEdge: boolean;
   spacingScale: number;
+  contentPopoverNodeId: string | null;
+  contentPopoverDismissedNodeId: string | null;
   /** 全局浮动轻提示消息 */
   toastMessage: string | null;
 }
@@ -238,6 +240,8 @@ export interface FlowStoreActions {
   previewDiagramSpacing: (scale: number) => void;
   commitDiagramSpacing: () => void;
   resetDiagramSpacing: () => void;
+  openContentPopover: (id: string | null) => void;
+  dismissContentPopover: (nodeId?: string | null) => void;
   /** 应用 Mermaid 增量融合产生的操作集合 */
   applyMermaidOps: (ops: MermaidBridgeOp[]) => { addedNodes: number; addedEdges: number };
   /** 弹出全局轻提示 Toast */
@@ -269,7 +273,28 @@ let spacingBaseline: DiagramSnapshot | null = null;
 let spacingCommitPrev: DiagramSnapshot | null = null;
 let committingSpacing = false;
 
-function clearSpacingBaseline() {
+function mergeNodeDataPatch(prev: FlowNodeData, patch: Partial<FlowNodeData>): FlowNodeData {
+  const next: FlowNodeData = {
+    ...prev,
+    ...patch,
+    style: {
+      ...prev.style,
+      ...patch.style,
+    },
+  };
+  if (patch.title !== undefined && patch.label === undefined) {
+    next.label = patch.title;
+  } else if (patch.label !== undefined && patch.title === undefined) {
+    next.title = patch.label;
+  }
+  if (patch.content !== undefined && !patch.content) {
+    delete next.content;
+    delete next.description;
+  }
+  return next;
+}
+
+function clearSpacingBaseline(): void {
   spacingBaseline = null;
   spacingCommitPrev = null;
 }
@@ -501,6 +526,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   copilotOpen: false,
   isReconnectingEdge: false,
   spacingScale: 1,
+  contentPopoverNodeId: null,
+  contentPopoverDismissedNodeId: null,
   toastMessage: null,
 
   onNodesChange: (changes: NodeChange[]) => {
@@ -1292,14 +1319,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     let updatedData: FlowNodeData | null = null;
     const nextNodes = nodes.map((n) => {
       if (n.id === id) {
-        updatedData = {
-          ...n.data,
-          ...data,
-          style: {
-            ...n.data.style,
-            ...data.style,
-          },
-        };
+        updatedData = mergeNodeDataPatch(n.data, data);
         return {
           ...n,
           data: updatedData,
@@ -1399,14 +1419,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
         if (isNodeLocked(n, 'content') && patch.lockMode === undefined) {
           return n;
         }
-        const nextData: FlowNodeData = {
-          ...n.data,
-          ...patch,
-          style: {
-            ...n.data.style,
-            ...patch.style,
-          },
-        };
+        const nextData = mergeNodeDataPatch(n.data, patch);
         patches.push({ id: n.id, patch: { data: nextData } });
         return {
           ...n,
@@ -1491,6 +1504,9 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       nodes: nextNodes,
       selectedNodeIds: ids,
       selectedEdgeLabelId: ids.length > 0 ? null : s.selectedEdgeLabelId,
+      contentPopoverNodeId: ids.length === 1 && s.contentPopoverNodeId === ids[0] ? s.contentPopoverNodeId : null,
+      contentPopoverDismissedNodeId:
+        ids.length === 1 && s.contentPopoverDismissedNodeId === ids[0] ? s.contentPopoverDismissedNodeId : null,
     }));
   },
 
@@ -2223,6 +2239,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       isInteracting: false,
       isReconnectingEdge: false,
       spacingScale: 1,
+      contentPopoverNodeId: null,
+      contentPopoverDismissedNodeId: null,
       alignmentGuides: [],
       spotlightActive: false,
       spotlightTargetId: null,
@@ -2397,6 +2415,15 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     clearSpacingBaseline();
     set({ spacingScale: 1 });
   },
+
+  openContentPopover: (id: string | null) =>
+    set({ contentPopoverNodeId: id, contentPopoverDismissedNodeId: null }),
+
+  dismissContentPopover: (nodeId?: string | null) =>
+    set((s) => ({
+      contentPopoverNodeId: null,
+      contentPopoverDismissedNodeId: nodeId ?? s.contentPopoverDismissedNodeId,
+    })),
 
   showToast: (message: string, duration = 3000) => {
     set({ toastMessage: message });

@@ -258,4 +258,93 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
       }
     }
   });
+
+  it('title+content 双层结构贯穿 scaffold/apply_ops/get_diagram/search_nodes 且早退直连、auto_layout 兼容保留直交配置', async () => {
+    const id = await newDiagram('双层结构与早退直连验证');
+    const scaf = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        edgeRouting: 'orthogonal',
+        nodes: [
+          { id: 's', title: '请求接入', content: '接收 HTTPS POST /v1/orders', type: 'start-end' },
+          { id: 'd', title: '令牌校验？', content: '验证 Authorization Bearer Token 签名及过期时间', type: 'decision' },
+          { id: 'err', title: '401 拒绝', content: '直接返回 HTTP 401 并记审计日志', type: 'start-end', earlyExit: true },
+          { id: 'ok', title: '创建订单', content: '落库并发送库存扣减事件', type: 'process' },
+        ],
+        edges: [
+          { from: 's', to: 'd' },
+          { from: 'd', to: 'err', kind: 'branch', label: '无效' },
+          { from: 'd', to: 'ok', label: '有效' },
+        ],
+      },
+    });
+    expect(scaf.isError, scaf.text).toBe(false);
+
+    const compact = await callTool(server, 'get_diagram', { diagramId: id, format: 'compact' });
+    expect(compact.data.edgeRouting).toBe('orthogonal');
+    const dNode = compact.data.nodes.find((n: any) => n.title === '令牌校验？');
+    expect(dNode).toBeTruthy();
+    expect(dNode.content).toContain('Bearer Token');
+
+    const hitByContent = await callTool(server, 'search_nodes', { diagramId: id, query: '审计日志' });
+    expect(hitByContent.data.totalMatched).toBe(1);
+    expect(hitByContent.data.nodes[0].title).toBe('401 拒绝');
+
+    const addOp = await callTool(server, 'apply_ops', {
+      diagramId: id,
+      ops: [
+        { op: 'add_node', id: 'notify', type: 'process', title: '通知下游', content: '推送 MQ 事件', position: { x: 700, y: 200 } },
+        { op: 'update_node', id: dNode.id, title: '鉴权校验？', content: '补充校验租户白名单' },
+        { op: 'insert_between', source: 's', target: dNode.id, node: { id: 'rate-limit', title: '限流拦截', content: '按 IP 统计令牌桶速率' } },
+      ],
+    });
+    expect(addOp.isError, addOp.text).toBe(false);
+
+    const updatedCompact = await callTool(server, 'get_diagram', { diagramId: id, format: 'compact' });
+    const updatedD = updatedCompact.data.nodes.find((n: any) => n.id === dNode.id);
+    const insertedNode = updatedCompact.data.nodes.find((n: any) => n.id === 'rate-limit');
+    const addedNode = updatedCompact.data.nodes.find((n: any) => n.id === 'notify');
+    expect(updatedD.title).toBe('鉴权校验？');
+    expect(updatedD.label).toBe('鉴权校验？');
+    expect(updatedD.content).toBe('补充校验租户白名单');
+    expect(insertedNode?.title).toBe('限流拦截');
+    expect(insertedNode?.content).toBe('按 IP 统计令牌桶速率');
+    expect(addedNode?.title).toBe('通知下游');
+    expect(addedNode?.content).toBe('推送 MQ 事件');
+
+    // 将早退边人为改成历史 orthogonal 后重新触发 circuit 自动排版，早退边应被恢复为 right->left straight，但不覆盖 metadata.edgeRouting
+    await server.writer.mutate(id, 'test:legacy-edge', (doc) => {
+      const edgesMap = doc.getMap<Y.Map<unknown>>('edges');
+      edgesMap.forEach((ym) => {
+        const data = ym.get('data') as { label?: string } | undefined;
+        if ((ym.get('label') ?? data?.label) === '无效') {
+          ym.set('type', 'orthogonal');
+          ym.set('data', { label: '无效', kind: 'branch', routingType: 'orthogonal', waypoints: [{ x: 300, y: 300 }] });
+        }
+      });
+    });
+    const relayout = await callTool(server, 'auto_layout', { diagramId: id, mode: 'circuit' });
+    expect(relayout.isError, relayout.text).toBe(false);
+
+    const afterState = await server.writer.readDocument(id, (doc) => {
+      const edgeList: FlowEdge[] = [];
+      const nodeList: FlowNode[] = [];
+      doc.getMap<Y.Map<unknown>>('edges').forEach((m) => edgeList.push(m.toJSON() as FlowEdge));
+      doc.getMap<Y.Map<unknown>>('nodes').forEach((m) => nodeList.push(m.toJSON() as FlowNode));
+      const meta = doc.getMap('meta').toJSON() as Record<string, unknown>;
+      return { edges: edgeList, nodes: nodeList, meta };
+    });
+    const exitEdge = afterState.edges.find((e) => (e.data?.label ?? e.label) === '无效')!;
+    const mainEdge = afterState.edges.find((e) => (e.data?.label ?? e.label) === '有效')!;
+    expect(exitEdge.type).toBe('straight');
+    expect(exitEdge.sourceHandle).toBe('right');
+    expect(exitEdge.targetHandle).toBe('left');
+    expect(exitEdge.data?.waypoints).toBeUndefined();
+    expect(mainEdge.type).toBe('orthogonal');
+    expect(afterState.meta.edgeRouting).toBe('orthogonal');
+    const dec = afterState.nodes.find((n) => n.id === dNode.id)!;
+    const err = afterState.nodes.find((n) => n.id === exitEdge.target)!;
+    expect(Math.round(err.position.y + (err.height ?? 0) / 2)).toBe(Math.round(dec.position.y + (dec.height ?? 0) / 2));
+  });
 });

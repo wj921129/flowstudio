@@ -26,12 +26,16 @@ import {
 import {
   getNodeRegistryEntry,
   getDefaultNodeSize,
+  resolveNodeContent,
+  resolveNodeTitle,
   type FlowNode,
   type FlowEdge,
 } from '@flowstudio/shared';
 import { useFlowStore } from '../../stores/flow-store';
 import { RightPanelTabs } from './right-panel-tabs';
 import { getNodeDimensions } from '../canvas/utils/group-calculator';
+import { isNodeLocked } from '../canvas/utils/node-lock-manager';
+import { usePresentationStore } from '../presentation';
 
 /** 图标解析字典：将注册表中的图标字符串映射到对应的 Lucide 图标组件 */
 const NODE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -113,6 +117,7 @@ interface PaletteColorPickerProps {
   currentValue?: string;
   defaultValue: string;
   presets: ColorPreset[];
+  disabled?: boolean;
   onChange: (value: string | undefined) => void;
 }
 
@@ -124,6 +129,7 @@ const PaletteColorPicker: React.FC<PaletteColorPickerProps> = ({
   currentValue,
   defaultValue,
   presets,
+  disabled = false,
   onChange,
 }) => {
   const activeValue = currentValue || defaultValue;
@@ -132,7 +138,7 @@ const PaletteColorPicker: React.FC<PaletteColorPickerProps> = ({
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <label className="text-[11px] font-medium text-[var(--fs-text-muted)]">{label}</label>
-        {currentValue && currentValue !== defaultValue && (
+        {!disabled && currentValue && currentValue !== defaultValue && (
           <button
             type="button"
             onClick={() => onChange(undefined)}
@@ -159,9 +165,12 @@ const PaletteColorPicker: React.FC<PaletteColorPickerProps> = ({
             <button
               key={preset.value}
               type="button"
+              disabled={disabled}
               title={preset.label}
               onClick={() => onChange(preset.value)}
-              className={`w-[18px] h-[18px] rounded-md border flex items-center justify-center transition-all cursor-pointer shrink-0 relative ${
+              className={`w-[18px] h-[18px] rounded-md border flex items-center justify-center transition-all shrink-0 relative ${
+                disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+              } ${
                 isSelected
                   ? 'border-[var(--fs-selection-ring)] ring-2 ring-[var(--fs-selection-ring)] ring-offset-1 ring-offset-[var(--fs-surface)] scale-110 shadow-sm z-10'
                   : isWhiteLike
@@ -195,8 +204,9 @@ const PaletteColorPicker: React.FC<PaletteColorPickerProps> = ({
       {/* 令牌下拉备用选择 */}
       <select
         value={activeValue}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full text-xs px-2 py-1 rounded bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer"
+        className="w-full text-xs px-2 py-1 rounded bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
       >
         {presets.map((preset) => (
           <option key={preset.value} value={preset.value}>
@@ -213,6 +223,9 @@ interface PropertyTextInputProps {
   label: string;
   value: string;
   placeholder?: string;
+  multiline?: boolean;
+  rows?: number;
+  disabled?: boolean;
   onChangeCommit: (value: string) => void;
 }
 
@@ -220,6 +233,9 @@ const PropertyTextInput: React.FC<PropertyTextInputProps> = ({
   label,
   value,
   placeholder,
+  multiline = false,
+  rows = 4,
+  disabled = false,
   onChangeCommit,
 }) => {
   const [localValue, setLocalValue] = useState(value);
@@ -229,12 +245,21 @@ const PropertyTextInput: React.FC<PropertyTextInputProps> = ({
   }, [value]);
 
   const handleBlur = () => {
-    if (localValue !== value) {
+    if (!disabled && localValue !== value) {
       onChangeCommit(localValue);
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (multiline) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.currentTarget.blur();
+      } else if (e.key === 'Escape') {
+        setLocalValue(value);
+        e.currentTarget.blur();
+      }
+      return;
+    }
     if (e.key === 'Enter') {
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
@@ -243,20 +268,37 @@ const PropertyTextInput: React.FC<PropertyTextInputProps> = ({
     }
   };
 
+  const sharedClass =
+    'w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
+
   return (
     <div>
       <label className="text-[11px] font-medium text-[var(--fs-text-muted)] block mb-1">
         {label}
       </label>
-      <input
-        type="text"
-        value={localValue}
-        placeholder={placeholder}
-        onChange={(e) => setLocalValue(e.target.value)}
-        onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
-        className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] transition-colors"
-      />
+      {multiline ? (
+        <textarea
+          rows={rows}
+          value={localValue}
+          placeholder={placeholder}
+          disabled={disabled}
+          onChange={(e) => setLocalValue(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          className={`${sharedClass} leading-relaxed resize-y`}
+        />
+      ) : (
+        <input
+          type="text"
+          value={localValue}
+          placeholder={placeholder}
+          disabled={disabled}
+          onChange={(e) => setLocalValue(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          className={sharedClass}
+        />
+      )}
     </div>
   );
 };
@@ -279,6 +321,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
   const setSelectedNodes = useFlowStore((s) => s.setSelectedNodes);
   const setSelectedEdge = useFlowStore((s) => s.setSelectedEdge);
   const deleteSelected = useFlowStore((s) => s.deleteSelected);
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   // 模式判断：单选节点、单选连线或未选择
   const isMultiNodesSelected = selectedNodeIds.length > 1;
@@ -292,6 +335,10 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
   const selectedEdge: FlowEdge | undefined = isSingleEdgeSelected
     ? edges.find((e) => e.id === selectedEdgeId)
     : undefined;
+
+  const nodeDisabled = isReadOnly || isNodeLocked(selectedNode, 'content');
+  const nodeDeleteDisabled = isReadOnly || isNodeLocked(selectedNode, 'delete');
+  const edgeDisabled = isReadOnly;
 
   /** 取消所有选中态 */
   const handleDeselect = useCallback(() => {
@@ -357,12 +404,22 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 <span>基本属性</span>
               </div>
 
-              {/* 文本标签 */}
               <PropertyTextInput
-                label="文本标签"
-                value={selectedNode.data.label || ''}
-                placeholder="输入图元文本..."
-                onChangeCommit={(val) => updateNodeData(selectedNode.id, { label: val })}
+                label="标题 (Title)"
+                value={resolveNodeTitle(selectedNode.data)}
+                placeholder="输入简洁图元标题..."
+                disabled={nodeDisabled}
+                onChangeCommit={(val) => updateNodeData(selectedNode.id, { title: val, label: val })}
+              />
+
+              <PropertyTextInput
+                label="详细说明 (Content)"
+                value={resolveNodeContent(selectedNode.data)}
+                placeholder="输入详细业务逻辑、条件或说明 (Ctrl+Enter 提交)..."
+                multiline
+                rows={4}
+                disabled={nodeDisabled}
+                onChangeCommit={(val) => updateNodeData(selectedNode.id, { content: val })}
               />
 
               {/* 节点尺寸 */}
@@ -379,7 +436,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                       <label className="text-[11px] font-medium text-[var(--fs-text-muted)]">
                         尺寸大小 (W × H)
                       </label>
-                      {isCustomSize && (
+                      {isCustomSize && !nodeDisabled && (
                         <button
                           type="button"
                           onClick={() =>
@@ -407,6 +464,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                           min={20}
                           max={2000}
                           step={15}
+                          disabled={nodeDisabled}
                           value={Math.round(dimensions.width)}
                           onChange={(e) => {
                             const val = parseInt(e.target.value, 10);
@@ -414,7 +472,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                               updateNodeDimensions(selectedNode.id, val, dimensions.height);
                             }
                           }}
-                          className="w-full px-2 py-1 text-xs rounded bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] font-mono"
+                          className="w-full px-2 py-1 text-xs rounded bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] font-mono disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                       </div>
                       <div>
@@ -426,6 +484,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                           min={20}
                           max={2000}
                           step={15}
+                          disabled={nodeDisabled}
                           value={Math.round(dimensions.height)}
                           onChange={(e) => {
                             const val = parseInt(e.target.value, 10);
@@ -433,7 +492,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                               updateNodeDimensions(selectedNode.id, dimensions.width, val);
                             }
                           }}
-                          className="w-full px-2 py-1 text-xs rounded bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] font-mono"
+                          className="w-full px-2 py-1 text-xs rounded bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] font-mono disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                       </div>
                     </div>
@@ -455,6 +514,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 currentValue={selectedNode.data.style?.fillColor}
                 defaultValue="var(--fs-node-bg)"
                 presets={FILL_COLOR_PRESETS}
+                disabled={nodeDisabled}
                 onChange={(val) => updateNodeData(selectedNode.id, { style: { fillColor: val } })}
               />
 
@@ -464,6 +524,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 currentValue={selectedNode.data.style?.borderColor}
                 defaultValue="var(--fs-node-border)"
                 presets={BORDER_COLOR_PRESETS}
+                disabled={nodeDisabled}
                 onChange={(val) => updateNodeData(selectedNode.id, { style: { borderColor: val } })}
               />
 
@@ -474,13 +535,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                     边框宽度
                   </label>
                   <select
+                    disabled={nodeDisabled}
                     value={selectedNode.data.style?.borderWidth ?? 1.5}
                     onChange={(e) =>
                       updateNodeData(selectedNode.id, {
                         style: { borderWidth: parseFloat(e.target.value) },
                       })
                     }
-                    className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer"
+                    className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value={1}>1px (细)</option>
                     <option value={1.5}>1.5px (标准)</option>
@@ -494,13 +556,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                     边框线型
                   </label>
                   <select
+                    disabled={nodeDisabled}
                     value={selectedNode.data.style?.borderStyle ?? 'solid'}
                     onChange={(e) =>
                       updateNodeData(selectedNode.id, {
                         style: { borderStyle: e.target.value as 'solid' | 'dashed' },
                       })
                     }
-                    className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer"
+                    className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="solid">实线 (solid)</option>
                     <option value="dashed">虚线 (dashed)</option>
@@ -514,13 +577,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                   字体字号
                 </label>
                 <select
+                  disabled={nodeDisabled}
                   value={selectedNode.data.style?.fontSize ?? 14}
                   onChange={(e) =>
                     updateNodeData(selectedNode.id, {
                       style: { fontSize: parseInt(e.target.value, 10) },
                     })
                   }
-                  className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer"
+                  className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <option value={12}>12px (小号)</option>
                   <option value={14}>14px (标准)</option>
@@ -536,6 +600,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 currentValue={selectedNode.data.style?.fontColor}
                 defaultValue="var(--fs-node-text)"
                 presets={FONT_COLOR_PRESETS}
+                disabled={nodeDisabled}
                 onChange={(val) => updateNodeData(selectedNode.id, { style: { fontColor: val } })}
               />
             </div>
@@ -559,11 +624,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                   <button
                     type="button"
                     role="switch"
+                    disabled={nodeDisabled}
                     aria-checked={Boolean(selectedNode.data.isFrame)}
                     onClick={() =>
                       updateNodeData(selectedNode.id, { isFrame: !selectedNode.data.isFrame })
                     }
-                    className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                    className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors ${
+                      nodeDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
                       selectedNode.data.isFrame
                         ? 'bg-[var(--fs-primary)] justify-end'
                         : 'bg-[var(--fs-border)] justify-start'
@@ -612,6 +680,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 label="连线文本 (Label)"
                 value={selectedEdge.data?.label || selectedEdge.label || ''}
                 placeholder="输入连线标签..."
+                disabled={edgeDisabled}
                 onChangeCommit={(val) => updateEdgeData(selectedEdge.id, { label: val })}
               />
 
@@ -621,6 +690,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 currentValue={selectedEdge.data?.style?.strokeColor}
                 defaultValue="var(--fs-edge-stroke)"
                 presets={EDGE_COLOR_PRESETS}
+                disabled={edgeDisabled}
                 onChange={(val) => updateEdgeData(selectedEdge.id, { style: { strokeColor: val } })}
               />
 
@@ -630,13 +700,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                   线条粗细
                 </label>
                 <select
+                  disabled={edgeDisabled}
                   value={selectedEdge.data?.style?.strokeWidth ?? 1.5}
                   onChange={(e) =>
                     updateEdgeData(selectedEdge.id, {
                       style: { strokeWidth: parseFloat(e.target.value) },
                     })
                   }
-                  className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer"
+                  className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <option value={1}>1px (细线)</option>
                   <option value={1.5}>1.5px (标准)</option>
@@ -651,13 +722,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                   线条样式
                 </label>
                 <select
+                  disabled={edgeDisabled}
                   value={selectedEdge.data?.style?.strokeStyle ?? 'solid'}
                   onChange={(e) =>
                     updateEdgeData(selectedEdge.id, {
                       style: { strokeStyle: e.target.value as 'solid' | 'dashed' | 'dotted' },
                     })
                   }
-                  className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer"
+                  className="w-full text-xs px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <option value="solid">实线 (solid)</option>
                   <option value="dashed">虚线 (dashed)</option>
@@ -674,6 +746,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 <button
                   type="button"
                   role="switch"
+                  disabled={edgeDisabled}
                   aria-checked={Boolean(selectedEdge.data?.style?.animated || selectedEdge.animated)}
                   onClick={() => {
                     const isCurrentlyAnimated = Boolean(
@@ -683,7 +756,9 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                       style: { animated: !isCurrentlyAnimated },
                     });
                   }}
-                  className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                  className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors ${
+                    edgeDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                  } ${
                     selectedEdge.data?.style?.animated || selectedEdge.animated
                       ? 'bg-[var(--fs-primary)] justify-end'
                       : 'bg-[var(--fs-border)] justify-start'
@@ -734,13 +809,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
         )}
       </div>
 
-      {/* 底部删除操作栏 (选中节点或连线时展示) */}
-      {(isSingleNodeSelected || isSingleEdgeSelected) && (
+      {/* 底部删除操作栏 (只读演示期隐藏；选中非 full-lock 节点或连线时可用) */}
+      {!isReadOnly && (isSingleNodeSelected || isSingleEdgeSelected) && (
         <div className="p-3 border-t border-[var(--fs-border)] mt-auto shrink-0 bg-[var(--fs-surface)]">
           <button
             type="button"
+            disabled={isSingleNodeSelected ? nodeDeleteDisabled : false}
             onClick={() => deleteSelected()}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--fs-palette-4)] hover:bg-[var(--fs-palette-4)]/10 border border-[var(--fs-palette-4)]/30 hover:border-[var(--fs-palette-4)] transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--fs-palette-4)] hover:bg-[var(--fs-palette-4)]/10 border border-[var(--fs-palette-4)]/30 hover:border-[var(--fs-palette-4)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>删除当前选中的{isSingleNodeSelected ? '节点' : '连线'}</span>

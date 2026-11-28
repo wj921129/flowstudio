@@ -169,7 +169,10 @@ export function layoutTreeGraph(
   for (const n of bizNodes) {
     if (n.fixed) continue;
     const b = positions.get(n.id);
-    if (b) b.y = rowY.get(depths.get(n.id) ?? 0) ?? origin.y;
+    if (b) {
+      const d = depths.get(n.id) ?? 0;
+      b.y = (rowY.get(d) ?? origin.y) + ((rowH.get(d) ?? b.height) - b.height) / 2;
+    }
   }
 
   const taken: TreeLayoutBox[] = [...positions.values()];
@@ -196,7 +199,7 @@ export function layoutTreeGraph(
     const rightX = host.x + host.width + annotGap;
     const leftX = host.x - annotGap - a.width;
     let x = rightX;
-    let y = host.y;
+    let y = Math.max(origin.y, host.y + host.height / 2 - a.height / 2);
     if (taken.some((b) => overlaps({ x: rightX, y, width: a.width, height: a.height }, b)) && leftX >= origin.x) {
       if (!taken.some((b) => overlaps({ x: leftX, y, width: a.width, height: a.height }, b))) {
         x = leftX;

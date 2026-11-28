@@ -18,14 +18,17 @@ export interface McpToolDefinition {
 export interface McpInsertNodeSpec {
   id?: string;
   type?: string;
-  label: string;
+  title?: string;
+  label?: string;
+  content?: string;
+  description?: string;
   laneId?: string;
   style?: Record<string, unknown>;
 }
 
 export type McpOp =
-  | { op: 'add_node'; type: string; label: string; id?: string; laneId?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
-  | { op: 'update_node'; id: string; label?: string; earlyExit?: boolean; style?: Record<string, unknown> }
+  | { op: 'add_node'; type?: string; title?: string; label?: string; content?: string; description?: string; id?: string; laneId?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
+  | { op: 'update_node'; id: string; title?: string; label?: string; content?: string; description?: string; earlyExit?: boolean; style?: Record<string, unknown> }
   | { op: 'delete_node'; id: string }
   | { op: 'connect'; source: string; target: string; sourceHandle?: string; targetHandle?: string; label?: string; kind?: 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree'; strokeStyle?: EdgeStrokeStyle; routingType?: 'orthogonal' | 'straight'; style?: Record<string, unknown> }
   | { op: 'disconnect'; edgeId?: string; source?: string; target?: string }
@@ -57,7 +60,9 @@ export interface CompactDiagram {
   nodes: Array<{
     id: string;
     type: string;
+    title?: string;
     label: string;
+    content?: string;
     laneId?: string;
     role?: 'main' | 'branch' | 'annotation';
     attachTo?: string;

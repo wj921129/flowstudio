@@ -105,7 +105,7 @@ function renderNode(box: Box, edges: FlowEdge[], strokeW: number): string {
   const sw = fmt(strokeW);
 
   if (t === 'start-end') {
-    const role = resolveNodeSemanticRole(node.id, t, node.data?.label, edges);
+    const role = resolveNodeSemanticRole(node.id, t, node.data?.title || node.data?.label, edges);
     const isEnd = role === 'end';
     const fill = isEnd ? '#ffe4e6' : '#d1fae5';
     const stroke = isEnd ? '#f43f5e' : '#10b981';

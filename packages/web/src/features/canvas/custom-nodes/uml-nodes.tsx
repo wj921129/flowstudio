@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
 import type { FlowNodeData, UmlMessageKind } from '@flowstudio/shared';
+import { resolveNodeTitle } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 import { InlineTextEditor } from './inline-text-editor';
 import { useFlowStore } from '../../../stores/flow-store';
@@ -42,9 +43,10 @@ const useHeaderEditor = (id: string, label: string, textClassName: string) => {
 };
 
 export const UmlLifelineNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+  const titleText = resolveNodeTitle(props.data);
   const { editing, startEditing, editor } = useHeaderEditor(
     props.id,
-    props.data.label || '',
+    titleText,
     'text-xs font-semibold text-[var(--fs-node-text)] text-center'
   );
   return (
@@ -58,7 +60,7 @@ export const UmlLifelineNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) 
             editor
           ) : (
             <span className="text-xs font-semibold text-[var(--fs-node-text)] truncate">
-              {props.data.label || '参与者'}
+              {titleText || '参与者'}
             </span>
           )}
         </div>
@@ -83,9 +85,10 @@ const MESSAGE_ARROW_MAP: Record<UmlMessageKind, { dash?: string; open: boolean }
 export const UmlMessageNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
   const kind: UmlMessageKind = props.data.messageKind ?? 'sync';
   const arrow = MESSAGE_ARROW_MAP[kind];
+  const titleText = resolveNodeTitle(props.data);
   const { editing, startEditing, editor } = useHeaderEditor(
     props.id,
-    props.data.label || '',
+    titleText,
     'text-[11px] leading-none text-center text-[var(--fs-node-text)]'
   );
   const lineColor = 'var(--fs-node-text)';
@@ -99,7 +102,7 @@ export const UmlMessageNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) =
           {editing ? (
             <span className="inline-block w-4/5">{editor}</span>
           ) : (
-            props.data.label || (kind === 'return' ? '返回' : '消息')
+            titleText || (kind === 'return' ? '返回' : '消息')
           )}
         </div>
         <svg className="w-full h-2 overflow-visible" preserveAspectRatio="none" viewBox="0 0 100 8">

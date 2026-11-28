@@ -201,4 +201,44 @@ describe('tree 几何约定', () => {
     expect(isStraightEdge({ type: 'orthogonal', data: { routingType: 'straight' } })).toBe(true);
     expect(isStraightEdge({ type: 'straight', data: { routingType: 'orthogonal' } })).toBe(false);
   });
+
+  it('tiered-dag 与 tree 同层不等高兄弟节点居中对齐，且附注与宿主垂直居中对齐', () => {
+    const tieredSpec: DiagramSpec = {
+      paradigm: 'tiered-dag',
+      nodes: [
+        { id: 'root', title: '入口', type: 'start-end' },
+        { id: 'c1', title: '短节点', type: 'start-end', width: 140, height: 60 },
+        { id: 'c2', title: '高决策', type: 'decision', width: 140, height: 120 },
+      ],
+      edges: [
+        { from: 'root', to: 'c1' },
+        { from: 'root', to: 'c2' },
+      ],
+    };
+    const tr = renderTiered(normalizeSpec(tieredSpec), ctx);
+    const tc1 = byId(tr, 'c1');
+    const tc2 = byId(tr, 'c2');
+    expect(Math.round(tc1.position.y + tc1.height! / 2)).toBe(Math.round(tc2.position.y + tc2.height! / 2));
+
+    const treeSpec: DiagramSpec = {
+      paradigm: 'tree',
+      nodes: [
+        { id: 'root', title: '根节点', type: 'start-end' },
+        { id: 't1', title: '矮子节点', type: 'start-end', width: 140, height: 60 },
+        { id: 't2', title: '高子节点', type: 'decision', width: 160, height: 120 },
+        { id: 'ann', title: '宿主附注', attachTo: 't2', width: 180, height: 60 },
+      ],
+      edges: [
+        { from: 'root', to: 't1', kind: 'tree' },
+        { from: 'root', to: 't2', kind: 'tree' },
+      ],
+    };
+    const rr = renderTree(normalizeSpec(treeSpec), ctx);
+    const rt1 = byId(rr, 't1');
+    const rt2 = byId(rr, 't2');
+    const rann = byId(rr, 'ann');
+    expect(Math.round(rt1.position.y + rt1.height! / 2)).toBe(Math.round(rt2.position.y + rt2.height! / 2));
+    expect(Math.round(rann.position.y + rann.height! / 2)).toBe(Math.round(rt2.position.y + rt2.height! / 2));
+    expect(noOverlap(rr.nodes)).toBe(true);
+  });
 });

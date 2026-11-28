@@ -185,6 +185,10 @@ export type NodeLockMode = 'none' | 'position' | 'full';
 export interface FlowNodeData {
   /** 节点显示文本 */
   label: string;
+  /** 节点简洁业务标题 */
+  title?: string;
+  /** 节点详细说明（按需交互展示） */
+  content?: string;
   /** 节点类型 */
   type: FlowNodeType;
   /** 节点锚定锁模式（默认 'none'） */

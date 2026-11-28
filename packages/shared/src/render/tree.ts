@@ -1,4 +1,4 @@
-import { getDefaultNodeSize } from '../node-registry.js';
+import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
 import { layoutTreeGraph } from './tree-layout.js';
@@ -37,10 +37,9 @@ export function renderTree(n: NormalizedSpec, ctx: RenderContext): RenderResult 
       width: p.width,
       height: p.height,
       data: {
-        label: src.label,
+        ...toNodeTextFields(src),
         type,
         role: src.role,
-        ...(src.description ? { description: src.description } : {}),
         ...(src.attachTo ? { attachTo: eid(src.attachTo) } : {}),
       },
     });

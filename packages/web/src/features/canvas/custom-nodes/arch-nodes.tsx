@@ -2,6 +2,7 @@ import React from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
 import type { FlowNodeData, NodeHealth } from '@flowstudio/shared';
 import { Boxes, Router, DatabaseZap, Zap, Ship, Container, type LucideIcon } from 'lucide-react';
+import { resolveNodeTitle } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 
 const ARCH_ICONS: Record<string, LucideIcon> = {
@@ -60,7 +61,7 @@ export const ArchNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
           <Icon size={20} strokeWidth={1.8} />
         </div>
         <span className="text-xs font-semibold text-[var(--fs-node-text)] text-center leading-tight line-clamp-2">
-          {props.data.label}
+          {resolveNodeTitle(props.data)}
         </span>
         {protocol ? (
           <span

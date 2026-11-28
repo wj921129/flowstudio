@@ -18,13 +18,17 @@ import {
 const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 
 ## 1. 范式选型口诀
-- **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退挂侧翼；平级多路 \`if/else/switch\` 水平齐平对称横展，汇合点位于最深分支底部回归中轴；\`while/for\` 回环标注 \`kind:"loop"\`。支持 \`edgeRouting:"orthogonal" | "straight"\`。
+- **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴；\`while/for\` 回环标注 \`kind:"loop"\`。支持 \`edgeRouting:"orthogonal" | "straight"\`。
 - **tree（树状纯直线调用图）**：适用于接口调用链/架构树/组织架构，推荐 \`edgeRouting:"straight"\`，支持多父汇聚节点与单边 \`routingType:"orthogonal"\` 回环。
 - **swimlane（跨角色泳道图）**：按角色/系统分道（\`lanes\` 必填，\`orientation:"horizontal" | "vertical"\`）。
 - **tiered-dag（分层部署拓扑）**：纯 DAG 居中分层展示组件架构。
 - **timeline-annotated（纵向时间线）**：严格线性阶段串联 + 密集多列附注。
 
-## 2. 初始化与协同铁律
+## 2. 节点双层文案规范（防溢出必读）
+- **\`title\`（画布展示，建议 4~14 字）**：仅写精准简洁业务摘要（判断节点仅写核心条件如“参数与幂等？”、“余额充足？”），严禁把长公式、参数明细或大段代码塞进 \`title\` 导致图元溢出。
+- **\`content\`（详情说明，按需交互展开）**：将完整业务规则、字段校验、接口/SQL 路径与边界条件写入 \`content\`，用户在画布单击节点或详情角标时按需展开查看（兼容旧 \`label\` / \`description\`）。
+
+## 3. 初始化与协同铁律
 1. **整图初始化必须调 \`scaffold_diagram\`**，禁止用 \`apply_ops\` 逐点堆砌复杂整图。
 2. 局部微调后再用 \`apply_ops\`；节点坐标或结构变动较大后调用 \`auto_layout\`（电路图用 \`mode:"circuit"\`，树状图用 \`mode:"tree"\`）。
 3. 可先通过 \`resources/read\` 读取 \`flowstudio://templates/<presetId>\` 查看完整标准样例。
@@ -77,10 +81,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     name: 'scaffold_diagram',
     description:
       '以 DiagramSpec 语义规范生成或重渲染图表（5 范式：circuit-flow 电路控制流[复杂业务/代码全流程首选] / tree 纯直线树状图 / swimlane 跨角色泳道 / tiered-dag 分层拓扑 / timeline-annotated 时间线）。' +
-      '选型口诀：有分支汇合/守卫早退(earlyExit:true)/循环(kind:"loop")/跨段旁路(kind:"jump")用 circuit-flow；纯直线树展开用 tree + edgeRouting:"straight"；跨部门/端分道用 swimlane。' +
-      '黄金迷你骨架(circuit-flow)：{"paradigm":"circuit-flow","nodes":[{"id":"s","label":"入口","type":"start-end"},{"id":"g","label":"校验？","type":"decision"},{"id":"err","label":"throw异常","type":"start-end","earlyExit":true},{"id":"d","label":"分流","type":"decision"},{"id":"a","label":"路A"},{"id":"b","label":"路B"},{"id":"e","label":"出口","type":"start-end"}],"edges":[{"from":"s","to":"g"},{"from":"g","to":"err","kind":"branch","label":"否"},{"from":"g","to":"d","label":"是"},{"from":"d","to":"a","kind":"branch"},{"from":"d","to":"b","kind":"branch"},{"from":"a","to":"e"},{"from":"b","to":"e"}]}；' +
-      '黄金迷你骨架(tree直线)：{"paradigm":"tree","edgeRouting":"straight","nodes":[{"id":"api","label":"入口"},{"id":"s1","label":"服务1"},{"id":"s2","label":"服务2"},{"id":"db","label":"共享DB","type":"database"}],"edges":[{"from":"api","to":"s1"},{"from":"api","to":"s2"},{"from":"s1","to":"db"},{"from":"s2","to":"db"}]}。' +
-      '支持通过 MCP resources/list 与 resources/read 读取 flowstudio://guide/ai-drawing 与 flowstudio://templates/<id> 完整预设；同侧多连线自动均匀分摊防重叠。',
+      '节点双层文案：title 写精准简短摘要（4~14字防溢出），复杂逻辑/条件/代码说明写 content（单击节点按需展示）；' +
+      '选型口诀：有分支汇合/守卫早退(earlyExit:true，主流程直下、早退自动向左右纯直线延伸)/循环(kind:"loop")/跨段旁路(kind:"jump")用 circuit-flow；纯直线树展开用 tree + edgeRouting:"straight"；跨部门/端分道用 swimlane。' +
+      '黄金迷你骨架(circuit-flow)：{"paradigm":"circuit-flow","nodes":[{"id":"s","title":"入口","type":"start-end"},{"id":"g","title":"校验通过？","type":"decision","content":"校验签名与幂等键"},{"id":"err","title":"throw异常","type":"start-end","earlyExit":true,"content":"返回400错误"},{"id":"d","title":"分流","type":"decision"},{"id":"a","title":"路A"},{"id":"b","title":"路B"},{"id":"e","title":"出口","type":"start-end"}],"edges":[{"from":"s","to":"g"},{"from":"g","to":"err","kind":"branch","label":"否"},{"from":"g","to":"d","label":"是"},{"from":"d","to":"a","kind":"branch"},{"from":"d","to":"b","kind":"branch"},{"from":"a","to":"e"},{"from":"b","to":"e"}]}；' +
+      '黄金迷你骨架(tree直线)：{"paradigm":"tree","edgeRouting":"straight","nodes":[{"id":"api","title":"入口"},{"id":"s1","title":"服务1"},{"id":"s2","title":"服务2"},{"id":"db","title":"共享DB","type":"database"}],"edges":[{"from":"api","to":"s1"},{"from":"api","to":"s2"},{"from":"s1","to":"db"},{"from":"s2","to":"db"}]}。' +
+      '支持通过 MCP resources/list 与 resources/read 读取 flowstudio://guide/ai-drawing 与 flowstudio://templates/<id> 完整预设；同级节点居中对齐，同侧多连线自动均匀分摊防重叠。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -97,7 +102,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     description:
       '【仅用于局部增量编辑，初始化复杂整图禁用 apply_ops（请用 scaffold_diagram）】以原子事务批量执行增量操作（add_node / update_node / delete_node / connect / disconnect / ' +
       'move_node / move_to_lane / update_edge / add_lane / insert_between），结构变动大后建议调用 auto_layout 收拢布局；' +
-      'add_node/update_node 支持 earlyExit；connect 支持 kind（next/branch/loop/jump/annotate/tree）、strokeStyle 与 routingType。',
+      'add_node/update_node/insert_between 支持 title（简洁标题）与 content（详情说明，兼容 label/description）及 earlyExit；connect 支持 kind（next/branch/loop/jump/annotate/tree）、strokeStyle 与 routingType。',
     inputSchema: z.toJSONSchema(applyOpsInputSchema) as any,
   },
   {

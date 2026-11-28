@@ -1,6 +1,6 @@
 import { distributeEdgePorts, hasExplicitBorderOffset } from '../edge-port-allocator.js';
 import { normalizeSpec } from '../spec/normalize.js';
-import type { DiagramSpec, Paradigm, SpecEdgeKind } from '../spec/types.js';
+import type { DiagramSpec, Paradigm, SpecEdgeKind, SpecEdgeRouting } from '../spec/types.js';
 import type { FlowEdge } from '../types.js';
 import { renderCircuitFlow } from './circuit-flow.js';
 import { ORIGIN } from './constants.js';
@@ -66,7 +66,9 @@ export function renderSpec(spec: DiagramSpec, opts: RenderOptions = {}): RenderR
     const specEdge = specEdgesByKey.get(key);
     const routing =
       specEdge?.routingType ??
-      (edge.data?.routingType === 'orthogonal' && n.edgeRouting === 'straight' ? 'orthogonal' : undefined) ??
+      (edge.data?.routingType === 'straight' || edge.data?.routingType === 'orthogonal'
+        ? (edge.data.routingType as SpecEdgeRouting)
+        : undefined) ??
       n.edgeRouting ??
       (edge.type === 'straight' ? 'straight' : 'orthogonal');
     const nextSourceHandle = specEdge?.sourceHandle ?? edge.sourceHandle;

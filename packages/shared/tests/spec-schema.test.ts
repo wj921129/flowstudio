@@ -174,4 +174,33 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(diagramSpecSchema.safeParse({ paradigm: 'circuit-flow', nodes: [{ id: 'a', label: '' }], edges: [] }).success).toBe(false);
     expect(diagramSpecSchema.safeParse({ paradigm: 'circuit-flow', nodes: [{ id: 'p', label: 'P', type: 'pool' }], edges: [] }).success).toBe(false);
   });
+
+  it('SpecNode 支持 title+content 双层结构且双向兼容 legacy label/description', () => {
+    const onlyTitle = diagramSpecSchema.safeParse({
+      paradigm: 'circuit-flow',
+      nodes: [{ id: 'a', title: '鉴权检查', content: '校验 JWT 签名与租户权限' }],
+      edges: [],
+    });
+    expect(onlyTitle.success).toBe(true);
+    expect(diagramSpecSchema.safeParse({ paradigm: 'circuit-flow', nodes: [{ id: 'a' }], edges: [] }).success).toBe(false);
+    expect(diagramSpecSchema.safeParse({ paradigm: 'circuit-flow', nodes: [{ id: 'a', title: '  ', label: '' }], edges: [] }).success).toBe(false);
+
+    const nTitle = normalizeSpec({
+      paradigm: 'circuit-flow',
+      nodes: [{ id: 'a', title: '参数验证', content: '验证请求体字段非空' }],
+      edges: [],
+    });
+    expect(nTitle.nodes[0].title).toBe('参数验证');
+    expect(nTitle.nodes[0].label).toBe('参数验证');
+    expect(nTitle.nodes[0].content).toBe('验证请求体字段非空');
+
+    const nLegacy = normalizeSpec({
+      paradigm: 'circuit-flow',
+      nodes: [{ id: 'a', label: '旧节点', description: '旧版详述' }],
+      edges: [],
+    });
+    expect(nLegacy.nodes[0].title).toBe('旧节点');
+    expect(nLegacy.nodes[0].label).toBe('旧节点');
+    expect(nLegacy.nodes[0].content).toBe('旧版详述');
+  });
 });
