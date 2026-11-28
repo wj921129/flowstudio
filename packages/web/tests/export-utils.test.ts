@@ -286,4 +286,25 @@ describe('export-utils: Pure Vector SVG & High-Fidelity 9-Node Geometry', () => 
       expect(missingNodes.error).toContain('缺少有效的 nodes');
     });
   });
+
+  it('generateDiagramSvg 对斜向 straight 连线直接输出两点直线并忽略残余 waypoints', () => {
+    const nodes: FlowNode[] = [
+      { id: 'root', type: 'process', position: { x: 200, y: 40 }, width: 160, height: 80, data: { label: '根', type: 'process' } },
+      { id: 'leaf', type: 'process', position: { x: 40, y: 240 }, width: 160, height: 80, data: { label: '叶', type: 'process' } },
+    ];
+    const edges: FlowEdge[] = [
+      {
+        id: 'e-tree',
+        source: 'root',
+        target: 'leaf',
+        sourceHandle: 'bottom',
+        targetHandle: 'top',
+        type: 'straight',
+        data: { routingType: 'straight', waypoints: [{ x: 888, y: 888 }] },
+      },
+    ];
+    const svg = generateDiagramSvg(nodes, edges, '树图SVG');
+    expect(svg).toContain('d="M 280 120 L 120 240"');
+    expect(svg).not.toContain('888');
+  });
 });

@@ -22,7 +22,7 @@ import type {
   XYPosition,
   MermaidBridgeOp,
 } from '@flowstudio/shared';
-import { DEFAULT_EDGE_TYPE, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
+import { DEFAULT_EDGE_TYPE, isStraightEdge, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
 import { createNodeFromType, generateEdgeId, generateUniqueId, type CreateNodeOptions } from '../lib/node-utils';
 import {
   resolveNodeSemanticRoleFromCounts,
@@ -315,7 +315,7 @@ function syncEdgesWaypointsOnNodeMove(
   let hasCandidate = false;
   for (const e of edges) {
     if (skipEdgeIds?.has(e.id)) continue;
-    if (e.type === 'straight' || e.data?.routingType === 'straight') continue;
+    if (isStraightEdge(e)) continue;
     if (e.data?.waypoints && e.data.waypoints.length > 0) {
       hasCandidate = true;
       break;
@@ -330,7 +330,7 @@ function syncEdgesWaypointsOnNodeMove(
 
   const nextEdges = edges.map((edge) => {
     if (skipEdgeIds?.has(edge.id)) return edge;
-    if (edge.type === 'straight' || edge.data?.routingType === 'straight') return edge;
+    if (isStraightEdge(edge)) return edge;
     const waypoints = edge.data?.waypoints;
     if (!waypoints || waypoints.length === 0) return edge;
 

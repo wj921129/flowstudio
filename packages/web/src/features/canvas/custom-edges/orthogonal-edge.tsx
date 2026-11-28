@@ -9,9 +9,10 @@ import {
   type Edge,
 } from '@xyflow/react';
 import type { FlowEdgeData, XYPosition } from '@flowstudio/shared';
-import { getEdgeDashArray } from '@flowstudio/shared';
+import { getEdgeDashArray, isStraightEdge } from '@flowstudio/shared';
 import {
   SEGMENT_MERGE_SNAP_THRESHOLD,
+  buildStraightEdgePath,
   findNearestNodeBorderAnchor,
   getPointAtPolylineRatio,
   getSegmentAxis,
@@ -25,10 +26,11 @@ import {
 import {
   computeOverlapStrokeWidth,
   pickOverlapRepresentative,
+  type EdgeOverlapSegment,
 } from './edge-overlap-utils';
 import { useFlowStore } from '../../../stores/flow-store';
 import { usePresentationStore } from '../../presentation';
-import { EdgeRoutingManager } from './edge-routing-manager';
+import { EdgeRoutingManager, type ComputedEdgeRoute } from './edge-routing-manager';
 import { InlineTextEditor } from '../custom-nodes/inline-text-editor';
 
 export const FLOW_DOT_SPEED_PX_PER_SEC = 160;
@@ -122,35 +124,57 @@ export function calcStepOffset(
   return 20;
 }
 
-export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
-  id,
-  type,
-  source,
-  target,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-  style = {},
-  markerEnd,
-  markerStart,
-  data,
-  selected,
-  interactionWidth,
-}) => {
+interface DraggableSegment {
+  index: number;
+  a: XYPosition;
+  b: XYPosition;
+  axis: 'h' | 'v';
+}
+
+interface SegmentHandle {
+  index: number;
+  axis: 'h' | 'v';
+  x: number;
+  y: number;
+  qx: number;
+  qy: number;
+}
+
+interface EndpointDragState {
+  end: 'source' | 'target';
+  cursor: XYPosition;
+  snapped: ReconnectAnchorHit | null;
+}
+
+const EMPTY_OVERLAPS: EdgeOverlapSegment[] = [];
+const EMPTY_DRAG_SEGMENTS: DraggableSegment[] = [];
+const EMPTY_SEGMENT_HANDLES: SegmentHandle[] = [];
+
+function useEdgeChromeState(
+  props: EdgeProps<Edge<FlowEdgeData>>,
+  onLockCleanup?: () => void,
+  onUnmountCleanup?: () => void
+) {
+  const {
+    id,
+    source,
+    target,
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+    style = {},
+    markerEnd,
+    markerStart,
+    data,
+    selected,
+  } = props;
+
   const { screenToFlowPosition } = useReactFlow();
-  const dragEndRef = useRef<() => void>(() => {});
-  const [dragWaypoints, setDragWaypoints] = useState<XYPosition[] | null>(null);
-  const [endpointDrag, setEndpointDrag] = useState<{
-    end: 'source' | 'target';
-    cursor: XYPosition;
-    snapped: ReconnectAnchorHit | null;
-  } | null>(null);
+  const [endpointDrag, setEndpointDrag] = useState<EndpointDragState | null>(null);
   const endpointDragEndRef = useRef<() => void>(() => {});
-  const [dragLabelRatio, setDragLabelRatio] = useState<number | null>(null);
-  const labelDragEndRef = useRef<() => void>(() => {});
   const editingEdgeLabelId = useFlowStore((s) => s.editingEdgeLabelId);
   const setEditingEdgeLabelId = useFlowStore((s) => s.setEditingEdgeLabelId);
   const selectedEdgeLabelId = useFlowStore((s) => s.selectedEdgeLabelId);
@@ -172,8 +196,6 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     }
   }, [isEditingLabel, data?.label]);
 
-  const waypoints = dragWaypoints ?? data?.waypoints;
-
   const edgeStyleData = data?.style;
   const incomingStroke = typeof style?.stroke === 'string' ? style.stroke : undefined;
   const isTransientHighlightStroke =
@@ -189,6 +211,8 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
       : incomingStroke || 'var(--fs-edge-stroke)';
   const strokeWidth = selected ? Math.max(baseStrokeWidth, 2) : baseStrokeWidth;
   const strokeDasharray = getEdgeDashArray(edgeStyleData?.strokeStyle);
+  const isHoverFocusedEdge =
+    incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 3);
 
   const mergedStyle: React.CSSProperties = {
     ...style,
@@ -202,7 +226,7 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     ? typeof markerEnd === 'object' && markerEnd !== null
       ? {
           ...(markerEnd as Record<string, unknown>),
-          color: (markerEnd as any).color || strokeColor,
+          color: (markerEnd as Record<string, unknown>).color || strokeColor,
         }
       : markerEnd
     : {
@@ -214,7 +238,7 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     ? typeof markerStart === 'object' && markerStart !== null
       ? {
           ...(markerStart as Record<string, unknown>),
-          color: (markerStart as any).color || strokeColor,
+          color: (markerStart as Record<string, unknown>).color || strokeColor,
         }
       : markerStart
     : undefined;
@@ -230,90 +254,193 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     : { x: targetX, y: targetY };
 
   const activeSourceDirection = isDraggingSourceEnd
-    ? (endpointDrag.snapped?.side ?? inferAnchorDirection(activeSourcePos, activeTargetPos))
+    ? endpointDrag.snapped?.side ?? inferAnchorDirection(activeSourcePos, activeTargetPos)
     : (sourcePosition as EdgeAnchorDirection);
   const activeTargetDirection = isDraggingTargetEnd
-    ? (endpointDrag.snapped?.side ?? inferAnchorDirection(activeTargetPos, activeSourcePos))
+    ? endpointDrag.snapped?.side ?? inferAnchorDirection(activeTargetPos, activeSourcePos)
     : (targetPosition as EdgeAnchorDirection);
 
-  const hasMarkerEnd = Boolean(resolvedMarkerEnd);
-  const dockTarget = hasMarkerEnd
+  const dockTarget = Boolean(resolvedMarkerEnd)
     ? getDockingEndpoint(activeTargetPos.x, activeTargetPos.y, activeTargetDirection, TERMINAL_ARROW_DOCKING_GAP)
     : activeTargetPos;
 
-  const hasMarkerStart = Boolean(resolvedMarkerStart);
-  const dockSource = hasMarkerStart
+  const dockSource = Boolean(resolvedMarkerStart)
     ? getDockingEndpoint(activeSourcePos.x, activeSourcePos.y, activeSourceDirection, TERMINAL_ARROW_DOCKING_GAP)
     : activeSourcePos;
 
-  const manager = EdgeRoutingManager.getInstance();
-  if (manager.getObstacles().length === 0) {
-    const currentNodes = useFlowStore.getState().nodes;
-    if (currentNodes.length > 0) manager.updateNodes(currentNodes);
-  }
+  const handleEndpointPointerDown = useCallback(
+    (end: 'source' | 'target', e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || isPanOrLocked) return;
+      e.preventDefault();
+      e.stopPropagation();
 
-  const [overlapVer, setOverlapVer] = useState(() => manager.getOverlapVersion());
-  useEffect(() => manager.subscribeOverlaps(() => setOverlapVer(manager.getOverlapVersion())), [manager]);
+      const oppositeNodeId = end === 'source' ? target : source;
+      const startFlow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      let latestHit: ReconnectAnchorHit | null = findNearestNodeBorderAnchor(
+        startFlow,
+        useFlowStore.getState().nodes,
+        oppositeNodeId,
+        { disableBorderSnap: e.altKey }
+      );
 
-  const isAlignedStraight =
-    Math.abs(dockSource.x - dockTarget.x) < 1 || Math.abs(dockSource.y - dockTarget.y) < 1;
-  const isStraight = (type === 'straight' || data?.routingType === 'straight') && isAlignedStraight;
-  const effectiveSourceNodeId = isDraggingSourceEnd ? endpointDrag.snapped?.nodeId : source;
-  const effectiveTargetNodeId = isDraggingTargetEnd ? endpointDrag.snapped?.nodeId : target;
-  const routeManualWaypoints = endpointDrag ? undefined : waypoints;
+      useFlowStore.getState().setReconnectingEdge(true);
+      setEndpointDrag({ end, cursor: startFlow, snapped: latestHit });
 
-  const computedRoute = useMemo(() => {
-    if (isStraight) {
-      const straightSegments = [
-        {
-          index: 0,
-          start: dockSource,
-          end: dockTarget,
-          midpoint: {
-            x: (dockSource.x + dockTarget.x) / 2,
-            y: (dockSource.y + dockTarget.y) / 2,
-          },
-        },
-      ];
-      manager.registerEdgeSegments(id, straightSegments);
-      return {
-        path: `M ${dockSource.x} ${dockSource.y} L ${dockTarget.x} ${dockTarget.y}`,
-        waypoints: [],
-        labelPosition: straightSegments[0].midpoint,
-        segments: straightSegments,
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const cur = screenToFlowPosition({ x: moveEvent.clientX, y: moveEvent.clientY });
+        latestHit = findNearestNodeBorderAnchor(cur, useFlowStore.getState().nodes, oppositeNodeId, {
+          disableBorderSnap: moveEvent.altKey,
+        });
+        setEndpointDrag({ end, cursor: cur, snapped: latestHit });
       };
+
+      let detach = () => {};
+      const cleanup = () => {
+        detach();
+        setEndpointDrag(null);
+        useFlowStore.getState().setReconnectingEdge(false);
+      };
+
+      const finish = () => {
+        const hit = latestHit;
+        cleanup();
+        if (!hit) return;
+        const store = useFlowStore.getState();
+        const currentEdge = store.edges.find((item) => item.id === id);
+        if (!currentEdge) return;
+        store.reconnectEdge(currentEdge, {
+          source: end === 'source' ? hit.nodeId : currentEdge.source,
+          target: end === 'target' ? hit.nodeId : currentEdge.target,
+          sourceHandle: end === 'source' ? hit.handleId : (currentEdge.sourceHandle ?? null),
+          targetHandle: end === 'target' ? hit.handleId : (currentEdge.targetHandle ?? null),
+        });
+      };
+
+      detach = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', cleanup);
+      };
+      endpointDragEndRef.current = cleanup;
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', cleanup);
+    },
+    [isPanOrLocked, source, target, screenToFlowPosition, id]
+  );
+
+  const onLockRef = useRef(onLockCleanup);
+  onLockRef.current = onLockCleanup;
+  const onUnmountRef = useRef(onUnmountCleanup);
+  onUnmountRef.current = onUnmountCleanup;
+
+  useEffect(() => {
+    if (isPanOrLocked) {
+      endpointDragEndRef.current();
+      onLockRef.current?.();
     }
-    return manager.routeEdge({
-      id,
-      source: dockSource,
-      target: dockTarget,
-      sourcePosition: activeSourceDirection,
-      targetPosition: activeTargetDirection,
-      sourceNodeId: effectiveSourceNodeId,
-      targetNodeId: effectiveTargetNodeId,
-      manualWaypoints: routeManualWaypoints,
-      label: data?.label,
-    });
-  }, [
-    isStraight,
-    id,
-    dockSource.x,
-    dockSource.y,
-    dockTarget.x,
-    dockTarget.y,
+  }, [isPanOrLocked]);
+
+  useEffect(
+    () => () => {
+      endpointDragEndRef.current();
+      onUnmountRef.current?.();
+    },
+    [id]
+  );
+
+  return {
+    screenToFlowPosition,
+    endpointDrag,
+    isDraggingSourceEnd,
+    isDraggingTargetEnd,
+    activeSourcePos,
+    activeTargetPos,
     activeSourceDirection,
     activeTargetDirection,
-    effectiveSourceNodeId,
-    effectiveTargetNodeId,
-    routeManualWaypoints,
-    data?.label,
-  ]);
+    dockSource,
+    dockTarget,
+    selectedEdgeId,
+    showFlowDots,
+    isPanOrLocked,
+    isEditingLabel,
+    isLabelSelected,
+    labelDraft,
+    setLabelDraft,
+    setEditingEdgeLabelId,
+    setSelectedEdgeLabelId,
+    baseStrokeWidth,
+    strokeColor,
+    strokeWidth,
+    strokeDasharray,
+    mergedStyle,
+    isHoverFocusedEdge,
+    handleEndpointPointerDown,
+  };
+}
+
+interface EdgeChromeViewProps {
+  edgeProps: EdgeProps<Edge<FlowEdgeData>>;
+  chrome: ReturnType<typeof useEdgeChromeState>;
+  computedRoute: ComputedEdgeRoute;
+  polylinePoints: XYPosition[];
+  overlapSegments: EdgeOverlapSegment[];
+  draggableSegments: DraggableSegment[];
+  segmentHandles: SegmentHandle[];
+  onSegmentPointerDown?: (
+    index: number,
+    axis: 'h' | 'v',
+    e: React.PointerEvent<SVGLineElement | HTMLDivElement>
+  ) => void;
+  onResetWaypoints?: (e: React.MouseEvent | React.PointerEvent) => void;
+}
+
+const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
+  edgeProps,
+  chrome,
+  computedRoute,
+  polylinePoints,
+  overlapSegments,
+  draggableSegments,
+  segmentHandles,
+  onSegmentPointerDown,
+  onResetWaypoints,
+}) => {
+  const { id, markerEnd, markerStart, data, selected, interactionWidth } = edgeProps;
+  const {
+    screenToFlowPosition,
+    endpointDrag,
+    isDraggingSourceEnd,
+    isDraggingTargetEnd,
+    activeSourcePos,
+    activeTargetPos,
+    showFlowDots,
+    isPanOrLocked,
+    isEditingLabel,
+    isLabelSelected,
+    labelDraft,
+    setLabelDraft,
+    setEditingEdgeLabelId,
+    setSelectedEdgeLabelId,
+    baseStrokeWidth,
+    strokeColor,
+    strokeWidth,
+    strokeDasharray,
+    mergedStyle,
+    handleEndpointPointerDown,
+  } = chrome;
+
+  const [dragLabelRatio, setDragLabelRatio] = useState<number | null>(null);
+  const labelDragEndRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (isPanOrLocked) labelDragEndRef.current();
+  }, [isPanOrLocked]);
+
+  useEffect(() => () => labelDragEndRef.current(), [id]);
 
   const edgePath = computedRoute.path;
-  const polylinePoints = useMemo(
-    () => [dockSource, ...(computedRoute.waypoints || []), dockTarget],
-    [dockSource.x, dockSource.y, dockTarget.x, dockTarget.y, computedRoute.waypoints]
-  );
 
   const totalPathLength = useMemo(() => {
     let total = 0;
@@ -331,15 +458,6 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     return computeFlowDotAnimationSpec(totalPathLength);
   }, [showFlowDots, totalPathLength]);
 
-  const isHoverFocusedEdge = incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 3);
-  const overlapSegments = useMemo(() => {
-    const all = manager.getOverlapsForEdge(id);
-    if (all.length === 0) return [];
-    const priorityIds = selectedEdgeId ? new Set([selectedEdgeId]) : undefined;
-    return all.filter(
-      (seg) => isHoverFocusedEdge || pickOverlapRepresentative(seg.edgeIds, priorityIds) === id
-    );
-  }, [manager, id, overlapVer, edgePath, selectedEdgeId, isHoverFocusedEdge]);
   const activeRatio = dragLabelRatio ?? (typeof data?.labelRatio === 'number' ? data.labelRatio : null);
   const resolvedLabelPos = useMemo(
     () =>
@@ -408,173 +526,6 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     [isEditingLabel, isPanOrLocked, screenToFlowPosition, polylinePoints, id, setSelectedEdgeLabelId]
   );
 
-  const segmentHandles = useMemo(() => {
-    if (isStraight || polylinePoints.length <= 2) return [];
-    const lastSeg = polylinePoints.length - 2;
-    return polylinePoints.slice(0, -1).flatMap((a, i) => {
-      if (i === 0 || i === lastSeg) return [];
-      const b = polylinePoints[i + 1];
-      const axis = getSegmentAxis(a, b);
-      if (!axis || Math.hypot(b.x - a.x, b.y - a.y) < 16) return [];
-      return [{ index: i, axis, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, qx: (3 * a.x + b.x) / 4, qy: (3 * a.y + b.y) / 4 }];
-    });
-  }, [isStraight, polylinePoints]);
-
-  const draggableSegments = useMemo(() => {
-    if (polylinePoints.length < 2) return [];
-    return polylinePoints.slice(0, -1).flatMap((a, i) => {
-      const b = polylinePoints[i + 1];
-      if (Math.hypot(b.x - a.x, b.y - a.y) < 2) return [];
-      const axis = getSegmentAxis(a, b);
-      if (!axis) return [];
-      return [{ index: i, a, b, axis }];
-    });
-  }, [polylinePoints]);
-
-  const handleSegmentPointerDown = useCallback(
-    (index: number, axis: 'h' | 'v', e: React.PointerEvent<SVGLineElement | HTMLDivElement>) => {
-      if (e.button !== 0 || isPanOrLocked) return;
-      e.stopPropagation();
-      const src = { ...dockSource };
-      const tgt = { ...dockTarget };
-      const base = (computedRoute.waypoints || []).map((p) => ({ ...p }));
-      const start = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      const startClient = { x: e.clientX, y: e.clientY };
-      let moved = false;
-      let latest = base;
-
-      const onPointerMove = (moveEvent: PointerEvent) => {
-        if (!moved && Math.hypot(moveEvent.clientX - startClient.x, moveEvent.clientY - startClient.y) < 3) {
-          return;
-        }
-        moved = true;
-        const cur = screenToFlowPosition({ x: moveEvent.clientX, y: moveEvent.clientY });
-        const offset = axis === 'h' ? cur.y - start.y : cur.x - start.x;
-        const zoom = useFlowStore.getState().viewportZoom || 1;
-        const snapThreshold = moveEvent.altKey
-          ? 0
-          : Math.min(12, Math.max(5, SEGMENT_MERGE_SNAP_THRESHOLD / Math.max(0.25, zoom)));
-        latest = moveOrthogonalSegment(src, tgt, base, index, offset, snapThreshold, cur);
-        const preview =
-          latest.length === 0 && (Math.abs(src.x - tgt.x) < 1 || Math.abs(src.y - tgt.y) < 1)
-            ? [{ x: (src.x + tgt.x) / 2, y: (src.y + tgt.y) / 2 }]
-            : latest;
-        setDragWaypoints(preview);
-      };
-
-      let detach = () => {};
-      const finish = () => {
-        detach();
-        setDragWaypoints(null);
-        if (!moved) return;
-        const next = simplifyOrthogonalWaypoints(src, tgt, latest);
-        useFlowStore.getState().updateEdgeData(id, { waypoints: next.length ? next : undefined });
-      };
-
-      detach = () => {
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
-      };
-      dragEndRef.current = () => {
-        detach();
-        setDragWaypoints(null);
-      };
-
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
-    },
-    [isPanOrLocked, dockSource.x, dockSource.y, dockTarget.x, dockTarget.y, computedRoute.waypoints, screenToFlowPosition, id]
-  );
-
-  const handleEndpointPointerDown = useCallback(
-    (end: 'source' | 'target', e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || isPanOrLocked) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const oppositeNodeId = end === 'source' ? target : source;
-      const startFlow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      let latestHit: ReconnectAnchorHit | null = findNearestNodeBorderAnchor(
-        startFlow,
-        useFlowStore.getState().nodes,
-        oppositeNodeId,
-        { disableBorderSnap: e.altKey }
-      );
-
-      useFlowStore.getState().setReconnectingEdge(true);
-      setEndpointDrag({ end, cursor: startFlow, snapped: latestHit });
-
-      const onPointerMove = (moveEvent: PointerEvent) => {
-        const cur = screenToFlowPosition({ x: moveEvent.clientX, y: moveEvent.clientY });
-        latestHit = findNearestNodeBorderAnchor(cur, useFlowStore.getState().nodes, oppositeNodeId, {
-          disableBorderSnap: moveEvent.altKey,
-        });
-        setEndpointDrag({ end, cursor: cur, snapped: latestHit });
-      };
-
-      let detach = () => {};
-      const cleanup = () => {
-        detach();
-        setEndpointDrag(null);
-        useFlowStore.getState().setReconnectingEdge(false);
-      };
-
-      const finish = () => {
-        const hit = latestHit;
-        cleanup();
-        if (!hit) return;
-        const store = useFlowStore.getState();
-        const currentEdge = store.edges.find((item) => item.id === id);
-        if (!currentEdge) return;
-        store.reconnectEdge(currentEdge, {
-          source: end === 'source' ? hit.nodeId : currentEdge.source,
-          target: end === 'target' ? hit.nodeId : currentEdge.target,
-          sourceHandle: end === 'source' ? hit.handleId : (currentEdge.sourceHandle ?? null),
-          targetHandle: end === 'target' ? hit.handleId : (currentEdge.targetHandle ?? null),
-        });
-      };
-
-      detach = () => {
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', cleanup);
-      };
-      endpointDragEndRef.current = cleanup;
-
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', cleanup);
-    },
-    [isPanOrLocked, source, target, screenToFlowPosition, id]
-  );
-
-  const handleResetWaypoints = useCallback(
-    (e: React.MouseEvent | React.PointerEvent) => {
-      if (isPanOrLocked) return;
-      e.stopPropagation();
-      dragEndRef.current();
-      useFlowStore.getState().updateEdgeData(id, { waypoints: undefined });
-    },
-    [id, isPanOrLocked]
-  );
-
-  useEffect(() => {
-    if (isPanOrLocked) {
-      dragEndRef.current();
-      labelDragEndRef.current();
-      endpointDragEndRef.current();
-    }
-  }, [isPanOrLocked]);
-
-  useEffect(() => () => {
-    dragEndRef.current();
-    labelDragEndRef.current();
-    endpointDragEndRef.current();
-    manager.unregisterEdge(id);
-  }, [id]);
-
   return (
     <>
       <BaseEdge
@@ -622,9 +573,7 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
                   repeatCount="indefinite"
                   path={edgePath}
                   calcMode="linear"
-                  {...(useHoldPhase
-                    ? { keyPoints: '0;1;1', keyTimes: `0;${tActive};1` }
-                    : {})}
+                  {...(useHoldPhase ? { keyPoints: '0;1;1', keyTimes: `0;${tActive};1` } : {})}
                 />
                 <animate
                   attributeName="opacity"
@@ -640,7 +589,7 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
         </g>
       )}
 
-      {selected && !isEditingLabel && !isPanOrLocked && !endpointDrag && (
+      {selected && !isEditingLabel && !isPanOrLocked && !endpointDrag && draggableSegments.length > 0 && (
         <g>
           {draggableSegments.map((seg) => (
             <line
@@ -656,8 +605,8 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
                 cursor: seg.axis === 'h' ? 'ns-resize' : 'ew-resize',
                 pointerEvents: 'stroke',
               }}
-              onPointerDown={(e) => handleSegmentPointerDown(seg.index, seg.axis, e)}
-              onDoubleClick={handleResetWaypoints}
+              onPointerDown={(e) => onSegmentPointerDown?.(seg.index, seg.axis, e)}
+              onDoubleClick={onResetWaypoints}
             />
           ))}
         </g>
@@ -704,8 +653,8 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
               dragLabelRatio !== null || (isLabelSelected && !isPanOrLocked)
                 ? 'border-[var(--fs-selection-ring)] ring-2 ring-[var(--fs-selection-ring)] shadow-md'
                 : isPanOrLocked
-                  ? 'border-[var(--fs-border)]'
-                  : 'border-[var(--fs-border)] hover:border-[var(--fs-selection-ring)]'
+                ? 'border-[var(--fs-border)]'
+                : 'border-[var(--fs-border)] hover:border-[var(--fs-selection-ring)]'
             }`}
           >
             {data.label}
@@ -783,8 +732,8 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
                 return (
                   <div
                     key={`seg-${seg.index}`}
-                    onPointerDown={(e) => handleSegmentPointerDown(seg.index, seg.axis, e)}
-                    onDoubleClick={handleResetWaypoints}
+                    onPointerDown={(e) => onSegmentPointerDown?.(seg.index, seg.axis, e)}
+                    onDoubleClick={onResetWaypoints}
                     title={seg.axis === 'h' ? '按住上下拖动线段，双击恢复自动走线' : '按住左右拖动线段，双击恢复自动走线'}
                     style={{
                       position: 'absolute',
@@ -811,3 +760,242 @@ export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = ({
     </>
   );
 };
+
+const StraightEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+  const chrome = useEdgeChromeState(props);
+  const { dockSource, dockTarget } = chrome;
+
+  const computedRoute = useMemo<ComputedEdgeRoute>(
+    () => buildStraightEdgePath(dockSource, dockTarget),
+    [dockSource.x, dockSource.y, dockTarget.x, dockTarget.y]
+  );
+
+  const polylinePoints = useMemo(
+    () => [dockSource, dockTarget],
+    [dockSource.x, dockSource.y, dockTarget.x, dockTarget.y]
+  );
+
+  return (
+    <EdgeChromeView
+      edgeProps={props}
+      chrome={chrome}
+      computedRoute={computedRoute}
+      polylinePoints={polylinePoints}
+      overlapSegments={EMPTY_OVERLAPS}
+      draggableSegments={EMPTY_DRAG_SEGMENTS}
+      segmentHandles={EMPTY_SEGMENT_HANDLES}
+    />
+  );
+};
+
+const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+  const { id, source, target, data } = props;
+  const manager = EdgeRoutingManager.getInstance();
+  if (manager.getObstacles().length === 0) {
+    const currentNodes = useFlowStore.getState().nodes;
+    if (currentNodes.length > 0) manager.updateNodes(currentNodes);
+  }
+
+  const [overlapVer, setOverlapVer] = useState(() => manager.getOverlapVersion());
+  useEffect(() => manager.subscribeOverlaps(() => setOverlapVer(manager.getOverlapVersion())), [manager]);
+
+  const [dragWaypoints, setDragWaypoints] = useState<XYPosition[] | null>(null);
+  const dragEndRef = useRef<() => void>(() => {});
+  const onLockCleanup = useCallback(() => dragEndRef.current(), []);
+  const onUnmountCleanup = useCallback(() => {
+    dragEndRef.current();
+    manager.unregisterEdge(id);
+  }, [manager, id]);
+
+  const chrome = useEdgeChromeState(props, onLockCleanup, onUnmountCleanup);
+  const {
+    screenToFlowPosition,
+    endpointDrag,
+    isDraggingSourceEnd,
+    isDraggingTargetEnd,
+    activeSourceDirection,
+    activeTargetDirection,
+    dockSource,
+    dockTarget,
+    selectedEdgeId,
+    isPanOrLocked,
+    isHoverFocusedEdge,
+  } = chrome;
+
+  const waypoints = dragWaypoints ?? data?.waypoints;
+  const effectiveSourceNodeId = isDraggingSourceEnd ? endpointDrag?.snapped?.nodeId : source;
+  const effectiveTargetNodeId = isDraggingTargetEnd ? endpointDrag?.snapped?.nodeId : target;
+  const routeManualWaypoints = endpointDrag ? undefined : waypoints;
+
+  const computedRoute = useMemo(
+    () =>
+      manager.routeEdge({
+        id,
+        source: dockSource,
+        target: dockTarget,
+        sourcePosition: activeSourceDirection,
+        targetPosition: activeTargetDirection,
+        sourceNodeId: effectiveSourceNodeId,
+        targetNodeId: effectiveTargetNodeId,
+        manualWaypoints: routeManualWaypoints,
+        label: data?.label,
+      }),
+    [
+      manager,
+      id,
+      dockSource.x,
+      dockSource.y,
+      dockTarget.x,
+      dockTarget.y,
+      activeSourceDirection,
+      activeTargetDirection,
+      effectiveSourceNodeId,
+      effectiveTargetNodeId,
+      routeManualWaypoints,
+      data?.label,
+    ]
+  );
+
+  const polylinePoints = useMemo(
+    () => [dockSource, ...(computedRoute.waypoints || []), dockTarget],
+    [dockSource.x, dockSource.y, dockTarget.x, dockTarget.y, computedRoute.waypoints]
+  );
+
+  const overlapSegments = useMemo(() => {
+    const all = manager.getOverlapsForEdge(id);
+    if (all.length === 0) return EMPTY_OVERLAPS;
+    const priorityIds = selectedEdgeId ? new Set([selectedEdgeId]) : undefined;
+    return all.filter(
+      (seg) => isHoverFocusedEdge || pickOverlapRepresentative(seg.edgeIds, priorityIds) === id
+    );
+  }, [manager, id, overlapVer, computedRoute.path, selectedEdgeId, isHoverFocusedEdge]);
+
+  const segmentHandles = useMemo<SegmentHandle[]>(() => {
+    if (polylinePoints.length <= 2) return EMPTY_SEGMENT_HANDLES;
+    const lastSeg = polylinePoints.length - 2;
+    return polylinePoints.slice(0, -1).flatMap((a, i) => {
+      if (i === 0 || i === lastSeg) return [];
+      const b = polylinePoints[i + 1];
+      const axis = getSegmentAxis(a, b);
+      if (!axis || Math.hypot(b.x - a.x, b.y - a.y) < 16) return [];
+      return [
+        {
+          index: i,
+          axis,
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2,
+          qx: (3 * a.x + b.x) / 4,
+          qy: (3 * a.y + b.y) / 4,
+        },
+      ];
+    });
+  }, [polylinePoints]);
+
+  const draggableSegments = useMemo<DraggableSegment[]>(() => {
+    if (polylinePoints.length < 2) return EMPTY_DRAG_SEGMENTS;
+    return polylinePoints.slice(0, -1).flatMap((a, i) => {
+      const b = polylinePoints[i + 1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 2) return [];
+      const axis = getSegmentAxis(a, b);
+      if (!axis) return [];
+      return [{ index: i, a, b, axis }];
+    });
+  }, [polylinePoints]);
+
+  const handleSegmentPointerDown = useCallback(
+    (index: number, axis: 'h' | 'v', e: React.PointerEvent<SVGLineElement | HTMLDivElement>) => {
+      if (e.button !== 0 || isPanOrLocked) return;
+      e.stopPropagation();
+      const src = { ...dockSource };
+      const tgt = { ...dockTarget };
+      const base = (computedRoute.waypoints || []).map((p) => ({ ...p }));
+      const start = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      const startClient = { x: e.clientX, y: e.clientY };
+      let moved = false;
+      let latest = base;
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        if (!moved && Math.hypot(moveEvent.clientX - startClient.x, moveEvent.clientY - startClient.y) < 3) {
+          return;
+        }
+        moved = true;
+        const cur = screenToFlowPosition({ x: moveEvent.clientX, y: moveEvent.clientY });
+        const offset = axis === 'h' ? cur.y - start.y : cur.x - start.x;
+        const zoom = useFlowStore.getState().viewportZoom || 1;
+        const snapThreshold = moveEvent.altKey
+          ? 0
+          : Math.min(12, Math.max(5, SEGMENT_MERGE_SNAP_THRESHOLD / Math.max(0.25, zoom)));
+        latest = moveOrthogonalSegment(src, tgt, base, index, offset, snapThreshold, cur);
+        const preview =
+          latest.length === 0 && (Math.abs(src.x - tgt.x) < 1 || Math.abs(src.y - tgt.y) < 1)
+            ? [{ x: (src.x + tgt.x) / 2, y: (src.y + tgt.y) / 2 }]
+            : latest;
+        setDragWaypoints(preview);
+      };
+
+      let detach = () => {};
+      const finish = () => {
+        detach();
+        setDragWaypoints(null);
+        if (!moved) return;
+        const next = simplifyOrthogonalWaypoints(src, tgt, latest);
+        useFlowStore.getState().updateEdgeData(id, { waypoints: next.length ? next : undefined });
+      };
+
+      detach = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+      };
+      dragEndRef.current = () => {
+        detach();
+        setDragWaypoints(null);
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [
+      isPanOrLocked,
+      dockSource.x,
+      dockSource.y,
+      dockTarget.x,
+      dockTarget.y,
+      computedRoute.waypoints,
+      screenToFlowPosition,
+      id,
+    ]
+  );
+
+  const handleResetWaypoints = useCallback(
+    (e: React.MouseEvent | React.PointerEvent) => {
+      if (isPanOrLocked) return;
+      e.stopPropagation();
+      dragEndRef.current();
+      useFlowStore.getState().updateEdgeData(id, { waypoints: undefined });
+    },
+    [id, isPanOrLocked]
+  );
+
+  return (
+    <EdgeChromeView
+      edgeProps={props}
+      chrome={chrome}
+      computedRoute={computedRoute}
+      polylinePoints={polylinePoints}
+      overlapSegments={overlapSegments}
+      draggableSegments={draggableSegments}
+      segmentHandles={segmentHandles}
+      onSegmentPointerDown={handleSegmentPointerDown}
+      onResetWaypoints={handleResetWaypoints}
+    />
+  );
+};
+
+export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) =>
+  isStraightEdge({ type: props.type, data: props.data }) ? (
+    <StraightEdgeView {...props} />
+  ) : (
+    <OrthogonalEdgeView {...props} />
+  );

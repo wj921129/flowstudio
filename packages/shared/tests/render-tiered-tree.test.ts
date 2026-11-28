@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { isStraightEdge, resolveEdgeRoutingType } from '../src/edge-routing.js';
 import { normalizeSpec } from '../src/spec/normalize.js';
 import type { DiagramSpec } from '../src/spec/types.js';
 import { renderTiered } from '../src/render/tiered.js';
@@ -187,5 +188,17 @@ describe('tree 几何约定', () => {
     expect(overrideEdge.type).toBe('orthogonal');
     expect(overrideEdge.sourceHandle).toBe('right');
     expect(overrideEdge.targetHandle).toBe('right');
+  });
+
+  it('resolveEdgeRoutingType 与 isStraightEdge 统一收敛边级路由判定', () => {
+    expect(resolveEdgeRoutingType({ type: 'straight' })).toBe('straight');
+    expect(resolveEdgeRoutingType({ type: 'orthogonal', data: { routingType: 'straight' } })).toBe('straight');
+    expect(resolveEdgeRoutingType({ type: 'straight', data: { routingType: 'orthogonal' } })).toBe('orthogonal');
+    expect(resolveEdgeRoutingType({ type: 'bezier' })).toBe('bezier');
+    expect(resolveEdgeRoutingType({ type: 'smoothstep' })).toBe('orthogonal');
+    expect(resolveEdgeRoutingType(undefined)).toBe('orthogonal');
+    expect(isStraightEdge({ type: 'straight' })).toBe(true);
+    expect(isStraightEdge({ type: 'orthogonal', data: { routingType: 'straight' } })).toBe(true);
+    expect(isStraightEdge({ type: 'straight', data: { routingType: 'orthogonal' } })).toBe(false);
   });
 });

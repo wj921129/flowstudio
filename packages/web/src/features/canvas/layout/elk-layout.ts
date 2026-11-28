@@ -3,6 +3,7 @@ import {
   type CircuitEdgePlan,
   distributeEdgePorts,
   isAutoManagedPort,
+  isStraightEdge,
   layoutCircuitFlowGraph,
   layoutTreeGraph,
   type FlowEdge,
@@ -34,7 +35,7 @@ function inferDiagramEdgeRouting(edges: FlowEdge[], explicit?: 'orthogonal' | 's
   if (explicit) return explicit;
   const biz = edges.filter((e) => e.data?.kind !== 'loop' && e.data?.kind !== 'annotate');
   if (biz.length === 0) return 'orthogonal';
-  const straightCount = biz.filter((e) => e.type === 'straight' || e.data?.routingType === 'straight').length;
+  const straightCount = biz.filter((e) => isStraightEdge(e)).length;
   return straightCount / biz.length > 0.5 ? 'straight' : 'orthogonal';
 }
 
@@ -328,7 +329,7 @@ async function layoutStandardFlowchart(
     });
 
     const nextEdges = refreshedEdges.map((edge) => {
-      if (edge.type === 'straight' || edge.data?.routingType === 'straight') return edge;
+      if (isStraightEdge(edge)) return edge;
       const wp = waypointsMap.get(edge.id);
       if (!wp || wp.length === 0) return edge;
       return {

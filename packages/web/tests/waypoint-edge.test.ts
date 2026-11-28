@@ -2,11 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   SEGMENT_MERGE_SNAP_THRESHOLD,
   adjustWaypointsOnNodeMove,
+  buildStraightEdgePath,
   buildWaypointPath,
   deriveDefaultOrthogonalWaypoints,
   ensureOrthogonalWaypoints,
   findNearestNodeBorderAnchor,
   moveOrthogonalSegment,
+  resolveStaticEdgePoints,
   simplifyOrthogonalWaypoints,
 } from '../src/features/canvas/custom-edges/waypoint-path-utils.js';
 import type { FlowNode, XYPosition } from '@flowstudio/shared';
@@ -441,5 +443,42 @@ describe('waypoint-path-utils: Orthogonal Edge Waypoints and Routing', () => {
       'top'
     );
     expect(isOrthogonal([{ x: 100, y: 100 }, ...fixedMid, { x: 300, y: 300 }])).toBe(true);
+  });
+
+  it('buildStraightEdgePath 与 resolveStaticEdgePoints 支持斜向直连并屏蔽 straight 残余 waypoints', () => {
+    const src = { x: 100, y: 80 };
+    const tgt = { x: 320, y: 260 };
+    const route = buildStraightEdgePath(src, tgt);
+    expect(route.path).toBe('M 100 80 L 320 260');
+    expect(route.waypoints).toEqual([]);
+    expect(route.labelPosition).toEqual({ x: 210, y: 170 });
+    expect(route.segments).toHaveLength(1);
+
+    const straightPts = resolveStaticEdgePoints({
+      edge: {
+        type: 'straight',
+        data: { routingType: 'straight', waypoints: [{ x: 999, y: 999 }] },
+      },
+      source: src,
+      target: tgt,
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      ensureOrthogonal: true,
+    });
+    expect(straightPts).toEqual([src, tgt]);
+
+    const orthoPts = resolveStaticEdgePoints({
+      edge: { type: 'orthogonal', data: { routingType: 'orthogonal' } },
+      source: src,
+      target: tgt,
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+    });
+    expect(orthoPts).toEqual([
+      src,
+      { x: 100, y: 170 },
+      { x: 320, y: 170 },
+      tgt,
+    ]);
   });
 });

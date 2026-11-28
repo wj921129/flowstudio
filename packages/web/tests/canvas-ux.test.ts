@@ -765,10 +765,19 @@ describe('画布交互体验与视觉改造回归测试', () => {
     );
     expect(edgeCode).toContain('<animateMotion');
     expect(edgeCode).toContain('FlowDotEdgeIdsContext');
-    expect(edgeCode).toContain('isAlignedStraight');
+    expect(edgeCode).not.toContain('isAlignedStraight');
+    expect(edgeCode).toContain('isStraightEdge');
+    expect(edgeCode).toContain('StraightEdgeView');
+    expect(edgeCode).toContain('OrthogonalEdgeView');
     expect(edgeCode).not.toContain('handleCornerPointerDown');
     expect(edgeCode).not.toContain('cornerPoints');
     expect(edgeCode).toContain('draggableSegments');
+    const straightSectionMatch = edgeCode.match(/const StraightEdgeView[\s\S]*?const OrthogonalEdgeView/);
+    expect(straightSectionMatch).toBeTruthy();
+    expect(straightSectionMatch![0]).toContain('buildStraightEdgePath');
+    expect(straightSectionMatch![0]).not.toContain('EdgeRoutingManager');
+    expect(straightSectionMatch![0]).not.toContain('subscribeOverlaps');
+    expect(straightSectionMatch![0]).not.toContain('routeEdge');
 
     const tokensCss = fs.readFileSync(
       path.resolve(__dirname, '../src/features/theme/tokens.css'),

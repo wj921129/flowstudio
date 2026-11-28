@@ -68,6 +68,27 @@ describe('apiClient & SVG thumbnail generator', () => {
     expect(hSvg).not.toBe(vSvg);
   });
 
+  it('mini thumbnail renders diagonal straight tree edges and ignores stale waypoints', () => {
+    const nodes: FlowNode[] = [
+      { id: 'r', type: 'process', position: { x: 200, y: 40 }, width: 160, height: 80, data: { label: 'Root', type: 'process' } },
+      { id: 'c', type: 'process', position: { x: 40, y: 240 }, width: 160, height: 80, data: { label: 'Child', type: 'process' } },
+    ];
+    const edges: FlowEdge[] = [
+      {
+        id: 'e-diag',
+        source: 'r',
+        target: 'c',
+        sourceHandle: 'bottom',
+        targetHandle: 'top',
+        type: 'straight',
+        data: { routingType: 'straight', waypoints: [{ x: 9999, y: 9999 }] },
+      },
+    ];
+    const svg = generateMiniSvgThumbnail(nodes, edges);
+    expect(svg).toContain('points="280,120 120,240"');
+    expect(svg).not.toContain('9999');
+  });
+
   it('generates and caches valid semantic SVG thumbnails for every built-in template', () => {
     expect(TEMPLATES_REGISTRY.length).toBeGreaterThan(0);
     for (const tpl of TEMPLATES_REGISTRY) {

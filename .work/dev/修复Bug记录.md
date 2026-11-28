@@ -4,6 +4,7 @@
 
 | 日期 | 编号/模块 | 问题描述与修复摘要 | 关联文档 |
 | --- | --- | --- | --- |
+| 2026-11-28 | 画布直线快路径与四端渲染对齐 | 修复树状图 `straight` 斜线因 `OrthogonalEdge` 与离线 HTML 的 `isAlignedStraight` 门禁及 SVG 导出未分流导致“首页缩略图呈斜线树状图、画布与导出变回 90° 电路折线/拱桥”的分裂缺陷；抽离 `shared/edge-routing` 与 `resolveStaticEdgePoints` 统一画布、缩略图、SVG/PNG 与离线 HTML 直连逻辑，并将 `StraightEdgeView` 从 `EdgeRoutingManager` 与全图重叠订阅中解耦短路至 `O(1)` 直线渲染，同时屏蔽 `straight` 边残余 `waypoints` | — |
 | 2026-11-27 | MCP auto_layout 与前端正交折线兜底 | 修复 `circuit-flow` 执行 `auto_layout` 时用未对齐偏心端口的原始 `plan.waypoints` 覆写 `distributeEdgePorts` 结果导致产生非 90° 斜线的缺陷（回写前通过 `alignWaypointsToAnchors` 对齐并补齐单拐点正交对齐/拆段）；新增 `ensureOrthogonalWaypoints` 接入画布路由管理器与 SVG / 离线 HTML 导出链路兜底矫正存量或异常非 90° 折线 | — |
 | 2026-11-26 | 节点边角缩放与空格平移焦点保持 | 修复选中长方形等形状时边框连线点热区压住/抢占边角缩放手柄（`BaseNodeWrapper` 提升角柄至 `!z-40` 并扩热区、新增 `isInResizeCornerZone` 四角避让 `hoverAnchor`、调整 `RichCardNode` 裁切层级）；修复选中元素后按住空格平移画布丢失流程走势及流向动画效果（`selectedChainFocus` 解除平移态置空，且平移态拦截误清选中事件） | — |
 | 2026-11-26 | 连线边界闪烁与Hover变灰 | 修复鼠标移入连线起终点与元素交界处因提升连线 `zIndex` 抢夺鼠标事件导致的整条连线高频闪烁；修复 Hover 焦点节点 `brightness(0.92)` 导致浅色图元背景发灰问题 | — |

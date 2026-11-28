@@ -1,6 +1,7 @@
 import {
   getDefaultNodeSize,
   getShapeBorderNormalizedPoint,
+  isStraightEdge,
   parseBorderAnchorHandle,
   renderSpec,
   type BorderSide,
@@ -8,6 +9,7 @@ import {
   type FlowNode,
   type XYPosition,
 } from '@flowstudio/shared';
+import { resolveStaticEdgePoints } from '../features/canvas/custom-edges/waypoint-path-utils.js';
 import { resolveNodeSemanticRole } from '../features/sidebar/styles/style-resolver.js';
 import type { DiagramTemplate } from '../features/sidebar/templates/types.js';
 
@@ -47,31 +49,6 @@ function borderPoint(box: Box, side: BorderSide, offset: number): XYPosition {
     x: box.x + norm.u * box.w,
     y: box.y + norm.v * box.h,
   };
-}
-
-function buildOrthogonalPoints(
-  start: XYPosition,
-  end: XYPosition,
-  sSide: BorderSide,
-  tSide: BorderSide
-): XYPosition[] {
-  if (Math.abs(start.x - end.x) <= 1 || Math.abs(start.y - end.y) <= 1) {
-    return [start, end];
-  }
-  const sHoriz = sSide === 'left' || sSide === 'right';
-  const tHoriz = tSide === 'left' || tSide === 'right';
-  if (sHoriz && tHoriz) {
-    const mx = (start.x + end.x) / 2;
-    return [start, { x: mx, y: start.y }, { x: mx, y: end.y }, end];
-  }
-  if (!sHoriz && !tHoriz) {
-    const my = (start.y + end.y) / 2;
-    return [start, { x: start.x, y: my }, { x: end.x, y: my }, end];
-  }
-  if (sHoriz && !tHoriz) {
-    return [start, { x: end.x, y: start.y }, end];
-  }
-  return [start, { x: start.x, y: end.y }, end];
 }
 
 function renderBars(
@@ -259,6 +236,7 @@ export function generateMiniSvgThumbnail(nodes: FlowNode[], edges: FlowEdge[]): 
     maxY = Math.max(maxY, b.y + b.h);
   }
   for (const edge of edges) {
+    if (isStraightEdge(edge)) continue;
     for (const wp of edge.data?.waypoints ?? []) {
       minX = Math.min(minX, wp.x);
       minY = Math.min(minY, wp.y);
@@ -300,13 +278,14 @@ export function generateMiniSvgThumbnail(nodes: FlowNode[], edges: FlowEdge[]): 
 
       const startPt = borderPoint(sBox, sAnchor.side, sAnchor.offset);
       const endPt = borderPoint(tBox, tAnchor.side, tAnchor.offset);
-      const waypoints = e.data?.waypoints;
-      const isStraight = e.type === 'straight' || e.data?.routingType === 'straight';
-      const pts = waypoints?.length
-        ? [startPt, ...waypoints, endPt]
-        : isStraight
-          ? [startPt, endPt]
-          : buildOrthogonalPoints(startPt, endPt, sAnchor.side, tAnchor.side);
+      const pts = resolveStaticEdgePoints({
+        edge: e,
+        source: startPt,
+        target: endPt,
+        sourcePosition: sAnchor.side,
+        targetPosition: tAnchor.side,
+        alignedFallbackStraight: true,
+      });
 
       const isAnnotate = e.data?.kind === 'annotate';
       const strokeStyle = e.data?.style?.strokeStyle;

@@ -5,6 +5,7 @@
 
 import {
   getNodeRegistryEntry,
+  isStraightEdge,
   projectPointToNodeBorder,
   formatBorderAnchorHandle,
   type BorderSide,
@@ -766,4 +767,70 @@ export function ensureOrthogonalWaypoints(
     }
   }
   return cleaned.slice(1, -1);
+}
+
+export function buildStraightEdgePath(
+  source: XYPosition,
+  target: XYPosition
+): {
+  path: string;
+  waypoints: XYPosition[];
+  labelPosition: XYPosition;
+  segments: PathSegment[];
+} {
+  const midpoint = {
+    x: (source.x + target.x) / 2,
+    y: (source.y + target.y) / 2,
+  };
+  return {
+    path: `M ${source.x} ${source.y} L ${target.x} ${target.y}`,
+    waypoints: [],
+    labelPosition: midpoint,
+    segments: [{ index: 0, start: source, end: target, midpoint }],
+  };
+}
+
+export interface ResolveStaticEdgePointsParams {
+  edge?: {
+    type?: string | null;
+    data?: { routingType?: unknown; waypoints?: XYPosition[] } | null;
+  } | null;
+  source: XYPosition;
+  target: XYPosition;
+  sourcePosition?: EdgeAnchorDirection;
+  targetPosition?: EdgeAnchorDirection;
+  alignedFallbackStraight?: boolean;
+  ensureOrthogonal?: boolean;
+}
+
+export function resolveStaticEdgePoints({
+  edge,
+  source,
+  target,
+  sourcePosition,
+  targetPosition,
+  alignedFallbackStraight = true,
+  ensureOrthogonal = false,
+}: ResolveStaticEdgePointsParams): XYPosition[] {
+  if (isStraightEdge(edge ?? undefined)) {
+    return [source, target];
+  }
+  const waypoints = edge?.data?.waypoints;
+  if (Array.isArray(waypoints) && waypoints.length > 0) {
+    const resolved = ensureOrthogonal
+      ? ensureOrthogonalWaypoints(source, target, waypoints, sourcePosition, targetPosition)
+      : waypoints;
+    return [source, ...resolved, target];
+  }
+  if (
+    alignedFallbackStraight &&
+    (Math.abs(source.x - target.x) < 1 || Math.abs(source.y - target.y) < 1)
+  ) {
+    return [source, target];
+  }
+  return [
+    source,
+    ...deriveDefaultOrthogonalWaypoints(source, target, sourcePosition, targetPosition),
+    target,
+  ];
 }

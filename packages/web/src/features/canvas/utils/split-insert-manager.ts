@@ -4,7 +4,7 @@
  */
 
 import type { FlowNode, FlowEdge, XYPosition } from '@flowstudio/shared';
-import { getBorderAnchorWorldPoint, parseBorderAnchorHandle } from '@flowstudio/shared';
+import { getBorderAnchorWorldPoint, isStraightEdge, parseBorderAnchorHandle } from '@flowstudio/shared';
 import { getNodeDimensions } from './group-calculator.js';
 import { generateEdgeId } from '../../../lib/node-utils.js';
 import { isNodeLocked } from './node-lock-manager.js';
@@ -95,7 +95,7 @@ export function getEdgePoints(
   const start = getHandlePoint(src, byId, edge.sourceHandle, 'source');
   const end = getHandlePoint(tgt, byId, edge.targetHandle, 'target');
 
-  if (edge.type === 'straight' || edge.data?.routingType === 'straight') {
+  if (isStraightEdge(edge)) {
     return [start, end];
   }
 
@@ -178,17 +178,19 @@ export function splitEdgeAndInsertNode({
   const inTargetHandle = isTargetBelow ? 'top' : 'left';
   const outSourceHandle = isTargetBelow ? 'bottom' : 'right';
 
+  const isStraight = isStraightEdge(targetEdge);
   const inEdge: FlowEdge = {
     id: generateEdgeId(targetEdge.source, newNode.id),
     source: targetEdge.source,
     target: newNode.id,
     sourceHandle: targetEdge.sourceHandle,
     targetHandle: inTargetHandle,
-    type: targetEdge.type || 'orthogonal',
+    type: isStraight ? 'straight' : (targetEdge.type || 'orthogonal'),
     markerEnd: targetEdge.markerEnd || { type: 'arrowclosed' as any },
     animated: targetEdge.animated,
     data: {
       ...targetEdge.data, // 完整继承原连线上的标签（如“是/否/驳回”）与样式
+      ...(isStraight ? { routingType: 'straight' as const } : {}),
     },
   };
 
@@ -198,10 +200,10 @@ export function splitEdgeAndInsertNode({
     target: targetEdge.target,
     sourceHandle: outSourceHandle,
     targetHandle: targetEdge.targetHandle,
-    type: targetEdge.type || 'orthogonal',
+    type: isStraight ? 'straight' : (targetEdge.type || 'orthogonal'),
     markerEnd: targetEdge.markerEnd || { type: 'arrowclosed' as any },
     animated: targetEdge.animated,
-    data: {},
+    data: isStraight ? { routingType: 'straight' as const } : {},
   };
 
   const nextEdges: FlowEdge[] = [...remainingEdges, inEdge, outEdge];
