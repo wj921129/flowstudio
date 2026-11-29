@@ -391,7 +391,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               })),
               isHorizontal,
             );
-            let cursor = headerSize;
+            let cursor = isHorizontal ? headerSize : 0;
             let crossExtent = 0;
             for (const orderedLaneId of laneOrder) {
               const lane = siblingLanes.find((item) => item.id === orderedLaneId);

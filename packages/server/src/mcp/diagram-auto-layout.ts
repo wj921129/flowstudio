@@ -184,15 +184,9 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           ? graph.pools.some((p) => !p.horizontal)
             ? 'DOWN'
             : 'RIGHT'
-          : activeMode === 'tree'
-          ? 'DOWN'
-          : graph.orientation === 'vertical'
-          ? 'DOWN'
           : graph.orientation === 'horizontal'
           ? 'RIGHT'
-          : activeMode === 'circuit'
-          ? 'DOWN'
-          : 'RIGHT');
+          : 'DOWN');
 
       const bizEdges = graph.elkEdges.filter((e) => e.kind !== 'loop' && e.kind !== 'annotate');
       const earlyIds = new Set(
@@ -226,7 +220,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
             fixed: c.locked ? { position: c.position, width: c.width, height: c.height } : undefined,
           })),
           graph.elkEdges.map((e) => ({ from: e.sources[0], to: e.targets[0], kind: e.kind })),
-          { origin: { x: 50, y: 50 } },
+          { origin: { x: 50, y: 50 }, direction: effectiveDirection },
         );
         modeWarnings.push(...treeRes.warnings);
         treeBackEdgeKeys = treeRes.backEdgeKeys;
@@ -614,15 +608,16 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           let seededTarget: string | undefined;
           if (activeMode === 'tree') {
             const isBack = kind === 'loop' || treeBackEdgeKeys.has(`${source}|${target}|${kind ?? 'next'}`);
+            const isRight = effectiveDirection === 'RIGHT';
             if (kind === 'annotate') {
-              seededSource = 'right';
-              seededTarget = 'left';
+              seededSource = isRight ? 'bottom' : 'right';
+              seededTarget = isRight ? 'top' : 'left';
             } else if (isBack) {
-              seededSource = 'right';
-              seededTarget = 'right';
+              seededSource = isRight ? 'bottom' : 'right';
+              seededTarget = isRight ? 'bottom' : 'right';
             } else {
-              seededSource = 'bottom';
-              seededTarget = 'top';
+              seededSource = isRight ? 'right' : 'bottom';
+              seededTarget = isRight ? 'left' : 'top';
             }
           } else if (activeMode === 'circuit') {
             const plan = circuitEdgePlans.get(`${source}|${target}|${kind ?? 'next'}`);

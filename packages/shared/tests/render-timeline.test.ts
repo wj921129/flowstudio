@@ -67,4 +67,17 @@ describe('timeline-annotated 几何约定', () => {
     expect(byId(r, 's2').position.y - (byId(r, 's1').position.y + byId(r, 's1').height!)).toBe(50);
     expect(byId(r, 's1').position.x).toBe(byId(r, 's2').position.x);
   });
+
+  it('timeline-annotated 默认纵向，指定 horizontal 时按纵向正交转置同步主干与附注', () => {
+    const spec = buildSvnSpec();
+    const vNorm = normalizeSpec(spec);
+    expect(vNorm.orientation).toBe('vertical');
+    const hRes = renderTimeline(normalizeSpec({ ...spec, orientation: 'horizontal' }), ctx);
+    expect(noOverlap(hRes.nodes)).toBe(true);
+    expect(byId(hRes, 't2').position.x).toBeGreaterThan(byId(hRes, 't1').position.x + byId(hRes, 't1').width!);
+    expect(byId(hRes, 't1').position.y).toBe(byId(hRes, 't2').position.y);
+    const annotEdges = hRes.edges.filter((e) => e.data!.kind === 'annotate');
+    expect(annotEdges.every((e) => e.sourceHandle === 'bottom' && e.targetHandle === 'top')).toBe(true);
+    expect(annotEdges.every((e) => e.data!.waypoints!.length === 2)).toBe(true);
+  });
 });

@@ -241,4 +241,47 @@ describe('tree 几何约定', () => {
     expect(Math.round(rann.position.y + rann.height! / 2)).toBe(Math.round(rt2.position.y + rt2.height! / 2));
     expect(noOverlap(rr.nodes)).toBe(true);
   });
+
+  it('tiered-dag 与 tree 默认纵向，指定 horizontal 时按纵向正交转置同步', () => {
+    const tNorm = normalizeSpec({
+      paradigm: 'tiered-dag',
+      nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }],
+      edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }],
+    });
+    expect(tNorm.orientation).toBe('vertical');
+    const tv = renderTiered(tNorm, ctx);
+    expect(byId(tv, 'b').position.y).toBeGreaterThan(byId(tv, 'a').position.y + byId(tv, 'a').height!);
+    expect(tv.edges.every((e) => e.sourceHandle === 'bottom' && e.targetHandle === 'top')).toBe(true);
+
+    const th = renderTiered(normalizeSpec({
+      paradigm: 'tiered-dag',
+      orientation: 'horizontal',
+      nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }],
+      edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }],
+    }), ctx);
+    expect(byId(th, 'b').position.x).toBeGreaterThan(byId(th, 'a').position.x + byId(th, 'a').width!);
+    expect(th.edges.every((e) => e.sourceHandle === 'right' && e.targetHandle === 'left')).toBe(true);
+    expect(noOverlap(th.nodes)).toBe(true);
+
+    const rh = renderTree(normalizeSpec({
+      paradigm: 'tree',
+      orientation: 'horizontal',
+      nodes: [
+        { id: 'r', title: '根', type: 'start-end' },
+        { id: 'x1', title: '分支1' },
+        { id: 'x2', title: '分支2' },
+        { id: 'ann', title: '附注', attachTo: 'x1' },
+      ],
+      edges: [
+        { from: 'r', to: 'x1' },
+        { from: 'r', to: 'x2' },
+      ],
+    }), ctx);
+    expect(byId(rh, 'x1').position.x).toBeGreaterThan(byId(rh, 'r').position.x + byId(rh, 'r').width!);
+    expect(byId(rh, 'ann').position.y).toBeGreaterThan(byId(rh, 'x1').position.y + byId(rh, 'x1').height!);
+    expect(rh.edges.find((e) => e.source === 'r' && e.target === 'x1')!.sourceHandle).toBe('right');
+    expect(rh.edges.find((e) => e.source === 'r' && e.target === 'x1')!.targetHandle).toBe('left');
+    expect(rh.edges.find((e) => e.data?.kind === 'annotate')!.sourceHandle).toBe('bottom');
+    expect(noOverlap(rh.nodes)).toBe(true);
+  });
 });

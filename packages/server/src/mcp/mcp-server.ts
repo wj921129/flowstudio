@@ -20,9 +20,9 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 ## 1. 范式选型口诀
 - **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴；\`while/for\` 回环标注 \`kind:"loop"\`。支持 \`edgeRouting:"orthogonal" | "straight"\`。
 - **tree（树状纯直线调用图）**：适用于接口调用链/架构树/组织架构，推荐 \`edgeRouting:"straight"\`，支持多父汇聚节点与单边 \`routingType:"orthogonal"\` 回环。
-- **swimlane（跨角色泳道图）**：按角色/系统分道（\`lanes\` 必填，\`orientation:"horizontal" | "vertical"\`）。
-- **tiered-dag（分层部署拓扑）**：纯 DAG 居中分层展示组件架构。
-- **timeline-annotated（纵向时间线）**：严格线性阶段串联 + 密集多列附注。
+- **swimlane（跨角色泳道图）**：按角色/系统分道（\`lanes\` 必填，默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右同步转置；支持早退/结束边按左右旁路直连、主干严格居中共轴、附注居中并列）。
+- **tiered-dag（分层部署拓扑）**：纯 DAG 居中分层展示组件架构（默认 \`vertical\`，可选 \`horizontal\`）。
+- **timeline-annotated（纵向时间线）**：严格线性阶段串联 + 密集多列附注（默认 \`vertical\`，可选 \`horizontal\`）。
 
 ## 2. 节点双层文案规范（防溢出必读）
 - **\`title\`（画布展示，建议 4~14 字）**：仅写精准简洁业务摘要（判断节点仅写核心条件如“参数与幂等？”、“余额充足？”），严禁把长公式、参数明细或大段代码塞进 \`title\` 导致图元溢出。
@@ -113,7 +113,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       type: 'object',
       properties: {
         diagramId: { type: 'string', description: '图表 ID' },
-        direction: { type: 'string', enum: ['RIGHT', 'DOWN'], description: '排版方向：DOWN (纵向) 或 RIGHT (横向)' },
+        direction: { type: 'string', enum: ['RIGHT', 'DOWN'], description: '排版方向：DOWN (纵向默认) 或 RIGHT (横向)' },
         mode: { type: 'string', enum: ['circuit', 'layered', 'tree'], description: '排版模式：circuit (电路控制流) / layered (ELK分层) / tree (树状纯直线)' },
         edgeRouting: { type: 'string', enum: ['orthogonal', 'straight'], description: '可选覆盖连线路由：orthogonal / straight' },
         agentName: { type: 'string', description: '可选 AI 协作者名称' },

@@ -77,7 +77,7 @@ export function diffRendered(
       const isHoriz = (poolData.orientation ?? 'horizontal') !== 'vertical';
       const headerSize = typeof poolData.headerSize === 'number' ? poolData.headerSize : 40;
       const renderedLanes = rendered.nodes.filter((n) => n.type === 'lane' && n.parentId === pool.id);
-      let cursor = headerSize;
+      let cursor = isHoriz ? headerSize : 0;
       let crossMax = 0;
       for (const rl of renderedLanes) {
         const exLane = byId.get(rl.id);
@@ -108,7 +108,7 @@ export function diffRendered(
         const curW = (pp.width ?? exPool.width ?? pool.width ?? 0) as number;
         const curH = (pp.height ?? exPool.height ?? pool.height ?? 0) as number;
         const reqW = isHoriz ? Math.max(curW, crossMax) : Math.max(curW, cursor);
-        const reqH = isHoriz ? Math.max(curH, cursor) : Math.max(curH, headerSize + crossMax);
+        const reqH = isHoriz ? Math.max(curH, cursor) : Math.max(curH, crossMax);
         if (reqW !== curW) pp.width = reqW;
         if (reqH !== curH) pp.height = reqH;
         if (Object.keys(pp).length > 0) patchById.set(pool.id, pp);

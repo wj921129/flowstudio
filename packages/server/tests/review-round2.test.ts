@@ -148,6 +148,7 @@ describe('后端审查整改第二轮', () => {
       title: '泳道坐标图',
       spec: {
         paradigm: 'swimlane',
+        orientation: 'horizontal',
         lanes: [
           { id: 'lane-a', label: '泳道A' },
           { id: 'lane-b', label: '泳道B' },

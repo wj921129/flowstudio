@@ -938,7 +938,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       const poolId = generateUniqueId('pool');
       const lane1Id = `lane-${Date.now().toString(36)}-1`;
       const lane2Id = `lane-${Date.now().toString(36)}-2`;
-      const orientation = options?.orientation ?? 'horizontal';
+      const orientation = options?.orientation ?? 'vertical';
       const isVertical = orientation === 'vertical';
 
       const poolNode: FlowNode = {
@@ -1076,12 +1076,12 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
           id: poolId,
           type: 'pool',
           position,
-          width: 800,
-          height: 240,
+          width: 260,
+          height: 520,
           data: {
             label: '业务泳道池',
             type: 'pool',
-            orientation: 'horizontal',
+            orientation: 'vertical',
             laneOrder: [laneId],
             headerSize: 40,
           },
@@ -1092,8 +1092,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
           parentId: poolId,
           extent: 'parent',
           position: { x: 0, y: 40 },
-          width: 800,
-          height: 200,
+          width: 260,
+          height: 480,
           data: { label: '泳道 1', type: 'lane', laneTitle: '泳道 1' },
         };
         get().addNodes([poolNode, laneNode]);
@@ -2457,7 +2457,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       switch (op.op) {
         case 'add_pool': {
           if (!nextNodes.some((n) => n.id === op.id)) {
-            const isVertical = op.orientation === 'vertical';
+            const orientation = op.orientation ?? 'vertical';
+            const isVertical = orientation === 'vertical';
             const pool: FlowNode = {
               id: op.id,
               type: 'pool',
@@ -2467,7 +2468,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
               data: {
                 label: op.label,
                 type: 'pool',
-                orientation: op.orientation ?? 'horizontal',
+                orientation,
                 laneOrder: [],
                 headerSize: 40,
               },
@@ -2488,12 +2489,12 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
               id: poolId,
               type: 'pool',
               position: { x: 50, y: 50 },
-              width: 800,
-              height: 240,
+              width: 240,
+              height: 640,
               data: {
                 label: '业务泳道池',
                 type: 'pool',
-                orientation: 'horizontal',
+                orientation: 'vertical',
                 laneOrder: [op.id],
                 headerSize: 40,
               },

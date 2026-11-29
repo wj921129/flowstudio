@@ -290,4 +290,26 @@ describe('Mermaid 双向语义桥', () => {
     const manyEdges = ['flowchart LR', '  a["A"]', '  b["B"]', ...Array.from({ length: 10001 }, () => '  a --> b')].join('\n');
     expect(() => diffMermaidToOps(manyEdges, [], [])).toThrow(/上限/);
   });
+
+  it('未显式指定方向时流程图默认导出 TB 且泳道默认解析为 vertical', () => {
+    const nodes = [
+      makeNode('n1', 'start-end', '开始'),
+      makeNode('n2', 'process', '处理'),
+    ];
+    const edges = [makeEdge('e1', 'n1', 'n2')];
+    expect(diagramToMermaid(nodes, edges).startsWith('flowchart TB')).toBe(true);
+
+    const parsed = parseMermaid([
+      'flowchart',
+      '  subgraph pool1["业务池"]',
+      '    subgraph lane1["客户端"]',
+      '      a["发起"]',
+      '    end',
+      '    subgraph lane2["服务端"]',
+      '      b["响应"]',
+      '    end',
+      '  end',
+    ].join('\n'));
+    expect(parsed.pools).toEqual([{ id: 'pool1', label: '业务池', orientation: 'vertical' }]);
+  });
 });

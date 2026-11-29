@@ -203,4 +203,35 @@ describe('elk-layout: Flowchart & Swimlane Auto-Layout Engine', () => {
     expect(e2.targetHandle).toBe('left');
     expect(e2.data?.waypoints).toBeUndefined();
   });
+
+  it('未指定方向时流程图默认自上而下 (DOWN) 且树模式支持 RIGHT 同步转置', async () => {
+    const fNodes: FlowNode[] = [
+      { id: 'n1', type: 'start-end', position: { x: 0, y: 0 }, width: 140, height: 60, data: { label: '开始', type: 'start-end' } },
+      { id: 'n2', type: 'process', position: { x: 0, y: 0 }, width: 160, height: 80, data: { label: '处理', type: 'process' } },
+    ];
+    const fEdges: FlowEdge[] = [{ id: 'fe1', source: 'n1', target: 'n2' }];
+    const defRes = await layoutDiagram(fNodes, fEdges);
+    const dn1 = defRes.nodes.find((n) => n.id === 'n1')!;
+    const dn2 = defRes.nodes.find((n) => n.id === 'n2')!;
+    expect(dn2.position.y).toBeGreaterThan(dn1.position.y);
+
+    const hTreeRes = await layoutDiagram(fNodes, fEdges, { mode: 'tree', direction: 'RIGHT' });
+    const hn1 = hTreeRes.nodes.find((n) => n.id === 'n1')!;
+    const hn2 = hTreeRes.nodes.find((n) => n.id === 'n2')!;
+    expect(hn2.position.x).toBeGreaterThan(hn1.position.x + (hn1.width ?? 140));
+    expect(hTreeRes.edges[0].sourceHandle).toBe('right');
+    expect(hTreeRes.edges[0].targetHandle).toBe('left');
+  });
+
+  it('前端新建泳道池与空画布新建泳道均默认 vertical 纵向布局', async () => {
+    const { useFlowStore } = await import('../src/stores/flow-store.js');
+    useFlowStore.setState({ nodes: [], edges: [], selectedNodeIds: [], historyPast: [] } as any);
+    const pool = useFlowStore.getState().addNode('pool', { x: 100, y: 100 });
+    expect(pool.data?.orientation).toBe('vertical');
+
+    useFlowStore.setState({ nodes: [], edges: [], selectedNodeIds: [], historyPast: [] } as any);
+    useFlowStore.getState().addNode('lane', { x: 100, y: 100 });
+    const createdPool = useFlowStore.getState().nodes.find((n) => n.type === 'pool')!;
+    expect(createdPool.data?.orientation).toBe('vertical');
+  });
 });

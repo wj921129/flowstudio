@@ -2,10 +2,12 @@ import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
 import { layoutTreeGraph } from './tree-layout.js';
+import { flipHandleId } from './transpose.js';
 import type { RenderContext, RenderResult } from './types.js';
 
 export function renderTree(n: NormalizedSpec, ctx: RenderContext): RenderResult {
   const eid = (id: string) => ctx.idPrefix + id;
+  const isHoriz = n.orientation === 'horizontal';
   const nodeById = new Map(n.nodes.map((x) => [x.id, x]));
   const layout = layoutTreeGraph(
     n.nodes.map((x) => {
@@ -21,7 +23,7 @@ export function renderTree(n: NormalizedSpec, ctx: RenderContext): RenderResult 
       };
     }),
     n.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind })),
-    { origin: ctx.origin },
+    { origin: ctx.origin, direction: isHoriz ? 'RIGHT' : 'DOWN' },
   );
 
   const warnings = [...n.warnings, ...layout.warnings];
@@ -63,8 +65,8 @@ export function renderTree(n: NormalizedSpec, ctx: RenderContext): RenderResult 
       source: eid(e.from),
       target: eid(e.to),
       type: routing,
-      sourceHandle,
-      targetHandle,
+      sourceHandle: isHoriz ? flipHandleId(sourceHandle) : sourceHandle,
+      targetHandle: isHoriz ? flipHandleId(targetHandle) : targetHandle,
       data: {
         kind: e.kind,
         routingType: routing,

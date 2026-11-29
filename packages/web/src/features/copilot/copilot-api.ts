@@ -71,7 +71,7 @@ export async function executePlan(diagramId: string, plan: CopilotDryRunPlan): P
     if (plan.tool === 'auto_layout') {
       const res = await callMcpTool('auto_layout', {
         diagramId,
-        direction: plan.direction || 'RIGHT',
+        direction: plan.direction || 'DOWN',
       });
       return {
         success: Boolean(res?.success),

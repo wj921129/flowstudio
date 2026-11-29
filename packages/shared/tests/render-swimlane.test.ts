@@ -7,6 +7,7 @@ import { noOverlap, byId, laneContainsAllChildren, annotationLaneIdInherited } f
 
 const crossDeptSpec: DiagramSpec = {
   paradigm: 'swimlane',
+  orientation: 'horizontal',
   lanes: [{ id: 'lane-biz', label: '业务' }, { id: 'lane-tech', label: '技术' }, { id: 'lane-ops', label: '运营' }],
   nodes: [
     { id: 'n1', label: '提出需求', laneId: 'lane-biz' },
@@ -20,6 +21,7 @@ const crossDeptSpec: DiagramSpec = {
 
 const horizontalSpec: DiagramSpec = {
   paradigm: 'swimlane',
+  orientation: 'horizontal',
   lanes: [
     { id: 'lane-db', label: '数据库交互' },
     { id: 'lane-main', label: '主流程' },
@@ -87,7 +89,7 @@ describe('swimlane 几何约定', () => {
     expect(r.edges.every((e) => e.sourceHandle && e.targetHandle)).toBe(true);
     const cross = r.edges.find((e) => e.source === 'n1' && e.target === 'n2')!;
     expect(cross.sourceHandle).toBe('bottom');
-    expect(cross.targetHandle).toBe('top');
+    expect(cross.targetHandle).toBe('left');
   });
 
   it('子节点为泳道局部坐标且全图无重叠', () => {
@@ -256,5 +258,94 @@ describe('swimlane 横向主干范式（主干同泳道）', () => {
     expect(Math.round(hLane1.position.x + hB.position.x + hB.width! / 2)).toBe(
       Math.round(hLane2.position.x + hC.position.x + hC.width! / 2)
     );
+  });
+
+  it('swimlane 默认采用纵向布局，门禁早退/结束边从左右直连旁路分流且附注与宿主中心对齐', () => {
+    const buildGateSpec = (orientation?: 'vertical' | 'horizontal'): DiagramSpec => ({
+      paradigm: 'swimlane',
+      ...(orientation ? { orientation } : {}),
+      lanes: [
+        { id: 'lane-host', label: '宿主主控' },
+        { id: 'lane-worker', label: '核心写盘与索引' },
+      ],
+      nodes: [
+        { id: 'h-start', title: '接收写入请求', laneId: 'lane-host', type: 'start-end' },
+        { id: 'h-stop', title: 'Stop 4门禁拦截？', laneId: 'lane-host', type: 'decision' },
+        { id: 'h-allow', title: '直接放行结束本轮', laneId: 'lane-host', type: 'start-end' },
+        { id: 'h-write', title: '提交增量补丁', laneId: 'lane-host', type: 'process' },
+        { id: 'k-drift', title: '校验树漂移', laneId: 'lane-worker', type: 'decision' },
+        { id: 'k-line-patch', title: '仅更新局部行号', laneId: 'lane-worker', type: 'process' },
+        { id: 'k-mark-stale', title: '标脏 stale 并级联', laneId: 'lane-worker', type: 'process' },
+        { id: 'k-drift-note', title: '同步记入审计流不阻断编辑', laneId: 'lane-worker', attachTo: 'k-mark-stale', width: 140, height: 120 },
+        { id: 'k-classify', title: '分类评估影响面', laneId: 'lane-worker', type: 'decision' },
+        { id: 'k-reject', title: '拦截提交并退回', laneId: 'lane-worker', type: 'start-end' },
+        { id: 'k-gate', title: '确认提交写盘', laneId: 'lane-worker', type: 'start-end' },
+      ],
+      edges: [
+        { from: 'h-start', to: 'h-stop' },
+        { from: 'h-stop', to: 'h-write', kind: 'next', label: '通过' },
+        { from: 'h-stop', to: 'h-allow', kind: 'branch', label: '无需提交' },
+        { from: 'h-write', to: 'k-drift' },
+        { from: 'k-drift', to: 'k-line-patch', kind: 'branch', label: '微漂移' },
+        { from: 'k-drift', to: 'k-mark-stale', kind: 'branch', label: '重漂移' },
+        { from: 'k-line-patch', to: 'k-classify' },
+        { from: 'k-mark-stale', to: 'k-classify' },
+        { from: 'k-classify', to: 'k-gate', kind: 'next', label: '可合并' },
+        { from: 'k-classify', to: 'k-reject', kind: 'branch', label: '不可合并' },
+      ],
+    });
+
+    const vRes = renderSwimlane(normalizeSpec(buildGateSpec()), ctx);
+    const vPool = vRes.nodes.find((n) => n.type === 'pool')!;
+    expect(vPool.data!.orientation).toBe('vertical');
+
+    const vhStart = byId(vRes, 'h-start');
+    const vhStop = byId(vRes, 'h-stop');
+    const vhWrite = byId(vRes, 'h-write');
+    const vhAllow = byId(vRes, 'h-allow');
+    expect(Math.round(vhStart.position.x + vhStart.width! / 2)).toBe(Math.round(vhStop.position.x + vhStop.width! / 2));
+    expect(Math.round(vhWrite.position.x + vhWrite.width! / 2)).toBe(Math.round(vhStop.position.x + vhStop.width! / 2));
+    expect(vhWrite.position.y).toBeGreaterThan(vhStop.position.y + vhStop.height!);
+    expect(Math.round(vhAllow.position.y + vhAllow.height! / 2)).toBe(Math.round(vhStop.position.y + vhStop.height! / 2));
+
+    const vMainEdge = vRes.edges.find((e) => e.source === 'h-stop' && e.target === 'h-write')!;
+    const vExitEdge = vRes.edges.find((e) => e.source === 'h-stop' && e.target === 'h-allow')!;
+    expect(vMainEdge.sourceHandle).toBe('bottom');
+    expect(vMainEdge.targetHandle).toBe('top');
+    expect(vExitEdge.type).toBe('straight');
+    expect(vExitEdge.sourceHandle).toBe('right');
+    expect(vExitEdge.targetHandle).toBe('left');
+
+    const vkPatch = byId(vRes, 'k-line-patch');
+    const vkStale = byId(vRes, 'k-mark-stale');
+    const vkNote = byId(vRes, 'k-drift-note');
+    expect(Math.round(vkPatch.position.y + vkPatch.height! / 2)).toBe(Math.round(vkStale.position.y + vkStale.height! / 2));
+    expect(vkNote.position.x).toBeGreaterThan(vkStale.position.x + vkStale.width!);
+    expect(Math.round(vkNote.position.y + vkNote.height! / 2)).toBe(Math.round(vkStale.position.y + vkStale.height! / 2));
+
+    const vAnnotEdge = vRes.edges.find((e) => e.source === 'k-mark-stale' && e.target === 'k-drift-note')!;
+    expect(vAnnotEdge.sourceHandle).toBe('right');
+    expect(vAnnotEdge.targetHandle).toBe('left');
+    expect(laneContainsAllChildren(vRes)).toBe(true);
+
+    const hRes = renderSwimlane(normalizeSpec(buildGateSpec('horizontal')), ctx);
+    const hPool = hRes.nodes.find((n) => n.type === 'pool')!;
+    expect(hPool.data!.orientation).toBe('horizontal');
+    const hhStop = byId(hRes, 'h-stop');
+    const hhWrite = byId(hRes, 'h-write');
+    const hhAllow = byId(hRes, 'h-allow');
+    expect(Math.round(hhWrite.position.y + hhWrite.height! / 2)).toBe(Math.round(hhStop.position.y + hhStop.height! / 2));
+    expect(Math.round(hhAllow.position.x + hhAllow.width! / 2)).toBe(Math.round(hhStop.position.x + hhStop.width! / 2));
+    const hMainEdge = hRes.edges.find((e) => e.source === 'h-stop' && e.target === 'h-write')!;
+    const hExitEdge = hRes.edges.find((e) => e.source === 'h-stop' && e.target === 'h-allow')!;
+    expect(hMainEdge.sourceHandle).toBe('right');
+    expect(hMainEdge.targetHandle).toBe('left');
+    expect(hExitEdge.type).toBe('straight');
+    expect(hExitEdge.sourceHandle).toBe('bottom');
+    expect(hExitEdge.targetHandle).toBe('top');
+    const hkStale = byId(hRes, 'k-mark-stale');
+    const hkNote = byId(hRes, 'k-drift-note');
+    expect(hkNote.position.y).toBeGreaterThan(hkStale.position.y + hkStale.height!);
+    expect(Math.round(hkNote.position.x + hkNote.width! / 2)).toBe(Math.round(hkStale.position.x + hkStale.width! / 2));
   });
 });

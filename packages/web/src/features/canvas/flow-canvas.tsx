@@ -561,7 +561,7 @@ export const FlowCanvas: React.FC = () => {
       }
       const rawRole = e.dataTransfer.getData('application/flowstudio-node-role');
       const rawPoolOrientation = e.dataTransfer.getData('application/flowstudio-pool-orientation');
-      const poolOrientation = rawPoolOrientation === 'vertical' ? 'vertical' : 'horizontal';
+      const poolOrientation = rawPoolOrientation === 'horizontal' ? 'horizontal' : 'vertical';
       const nodeOptions =
         rawRole === 'start' || rawRole === 'end'
           ? { label: rawRole === 'start' ? '开始' : '结束', role: rawRole as 'start' | 'end' }

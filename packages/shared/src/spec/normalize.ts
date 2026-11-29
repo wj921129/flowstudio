@@ -51,8 +51,7 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
     }
   }
 
-  const defaultOrientation: SwimlaneOrientation = s.paradigm === 'swimlane' ? 'horizontal' : 'vertical';
-  const orientation = s.orientation ?? defaultOrientation;
+  const orientation: SwimlaneOrientation = s.orientation ?? 'vertical';
   const edgeRouting: SpecEdgeRouting = s.edgeRouting ?? 'orthogonal';
 
   if (s.paradigm === 'circuit-flow') {

@@ -22,7 +22,7 @@ export interface LayoutOptions {
 }
 
 const defaultOptions: Required<Omit<LayoutOptions, 'mode' | 'edgeRouting'>> & { mode: 'circuit' | 'layered' | 'tree'; edgeRouting?: 'orthogonal' | 'straight' } = {
-  direction: 'RIGHT',
+  direction: 'DOWN',
   mode: 'layered',
   edgeRouting: undefined,
   nodeSpacing: 60,
@@ -97,8 +97,9 @@ function refreshLayoutEdgePorts(
     if (plan) planById.set(edge.id, plan);
     if (opts?.isTreeMode) {
       const isBack = kind === 'loop' || Boolean(opts.treeBackKeys?.has(`${edge.source}|${edge.target}|${kind ?? 'next'}`));
-      if (sourceAuto) seededSource = kind === 'annotate' || isBack ? 'right' : 'bottom';
-      if (targetAuto) seededTarget = kind === 'annotate' ? 'left' : isBack ? 'right' : 'top';
+      const isRight = opts.flowDirection === 'RIGHT';
+      if (sourceAuto) seededSource = kind === 'annotate' || isBack ? (isRight ? 'bottom' : 'right') : (isRight ? 'right' : 'bottom');
+      if (targetAuto) seededTarget = kind === 'annotate' ? (isRight ? 'top' : 'left') : isBack ? (isRight ? 'bottom' : 'right') : (isRight ? 'left' : 'top');
     } else if (plan) {
       if (sourceAuto) seededSource = plan.sourceHandle;
       if (targetAuto) seededTarget = plan.targetHandle;
@@ -159,7 +160,7 @@ export async function layoutDiagram(
     return layoutSwimlaneDiagram(nodes, edges, opts);
   }
   if (opts.mode === 'tree') {
-    return layoutTreeDiagram(nodes, edges, opts.edgeRouting);
+    return layoutTreeDiagram(nodes, edges, opts.direction, opts.edgeRouting);
   }
   if (opts.mode === 'circuit') {
     return layoutCircuitDiagram(nodes, edges, options?.direction ?? 'DOWN', opts.edgeRouting);
@@ -223,6 +224,7 @@ function layoutCircuitDiagram(
 function layoutTreeDiagram(
   nodes: FlowNode[],
   edges: FlowEdge[],
+  direction: 'DOWN' | 'RIGHT',
   explicitEdgeRouting?: 'orthogonal' | 'straight',
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const treeRes = layoutTreeGraph(
@@ -244,7 +246,7 @@ function layoutTreeDiagram(
       to: e.target,
       kind: typeof e.data?.kind === 'string' ? e.data.kind : undefined,
     })),
-    { origin: { x: 50, y: 50 } },
+    { origin: { x: 50, y: 50 }, direction },
   );
 
   const nextNodes = nodes.map((n) => {
@@ -257,7 +259,7 @@ function layoutTreeDiagram(
   const nextEdges = refreshLayoutEdgePorts(nextNodes, edges, {
     treeBackKeys: treeRes.backEdgeKeys,
     isTreeMode: true,
-    flowDirection: 'DOWN',
+    flowDirection: direction,
     explicitEdgeRouting,
     inferredRouting: inferDiagramEdgeRouting(edges, explicitEdgeRouting),
   });

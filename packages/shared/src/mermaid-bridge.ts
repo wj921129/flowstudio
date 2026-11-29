@@ -97,7 +97,7 @@ export function diagramToMermaid(
   );
 
   const direction =
-    poolList.length > 0 && poolList.every((p) => p.data?.orientation === 'vertical') ? 'TB' : 'LR';
+    poolList.length > 0 && poolList.every((p) => p.data?.orientation === 'horizontal') ? 'LR' : 'TB';
 
   const lines: string[] = [`flowchart ${direction}`];
 
@@ -308,6 +308,7 @@ export function parseMermaid(mermaidText: string): ParsedMermaid {
     direction?: 'TB' | 'LR' | 'RL' | 'BT';
   }>();
   const subgraphStack: string[] = [];
+  let topDirection: 'TB' | 'LR' | 'RL' | 'BT' | undefined;
 
   const registerNode = (parsed: ParsedNode | null): ParsedNode | null => {
     if (!parsed) return null;
@@ -336,7 +337,14 @@ export function parseMermaid(mermaidText: string): ParsedMermaid {
     const line = rawLine.replace(/%%[\s\S]*$/, '').trim();
     if (!line) continue;
 
-    if (/^(flowchart|graph)\b/i.test(line)) continue;
+    if (/^(flowchart|graph)\b/i.test(line)) {
+      const headerMatch = /^(?:flowchart|graph)\s+(TB|TD|LR|RL|BT)\b/i.exec(line);
+      if (headerMatch) {
+        const d = headerMatch[1].toUpperCase();
+        topDirection = (d === 'TD' ? 'TB' : d) as 'TB' | 'LR' | 'RL' | 'BT';
+      }
+      continue;
+    }
 
     if (/^subgraph\b/i.test(line)) {
       const rest = line.replace(/^subgraph\b/i, '').trim();
@@ -426,10 +434,11 @@ export function parseMermaid(mermaidText: string): ParsedMermaid {
 
   for (const root of rootSubgraphs) {
     if (root.children.length > 0) {
+      const dir = root.direction ?? topDirection;
       pools.push({
         id: root.id,
         label: root.label,
-        ...(root.direction === 'TB' ? { orientation: 'vertical' } : {}),
+        orientation: dir === 'LR' || dir === 'RL' ? 'horizontal' : 'vertical',
       });
       for (const childId of root.children) {
         const child = subgraphMap.get(childId);
@@ -523,7 +532,7 @@ export function diffMermaidToOps(
         op: 'add_pool',
         id: pool.id,
         label: pool.label,
-        orientation: pool.orientation ?? 'horizontal',
+        orientation: pool.orientation ?? 'vertical',
       });
       result.addedPoolIds = result.addedPoolIds ?? [];
       result.addedPoolIds.push(pool.id);

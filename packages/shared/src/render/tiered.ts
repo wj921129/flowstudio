@@ -2,15 +2,21 @@ import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
 import { TIER_GAP, TIER_VGAP } from './constants.js';
+import { transposeRenderContext, transposeRenderResult } from './transpose.js';
 import type { RenderContext, RenderResult } from './types.js';
 
 export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResult {
+  const isHoriz = n.orientation === 'horizontal';
+  const activeCtx = isHoriz ? transposeRenderContext(ctx) : ctx;
   const warnings = [...n.warnings];
-  if (ctx.fixed.size > 0) warnings.push('tiered-dag 暂不支持 fixed 让位，锁节点保持原坐标');
-  const eid = (id: string) => ctx.idPrefix + id;
+  if (activeCtx.fixed.size > 0) warnings.push('tiered-dag 暂不支持 fixed 让位，锁节点保持原坐标');
+  const eid = (id: string) => activeCtx.idPrefix + id;
   const nodeById = new Map(n.nodes.map((x) => [x.id, x]));
   const nodeOf = (id: string) => nodeById.get(id)!;
-  const sizeOf = (id: string) => getDefaultNodeSize(nodeOf(id).type ?? 'process');
+  const sizeOf = (id: string) => {
+    const s = getDefaultNodeSize(nodeOf(id).type ?? 'process');
+    return isHoriz ? { width: s.height, height: s.width } : s;
+  };
   const incoming = new Map<string, string[]>();
   for (const e of n.edges) {
     const list = incoming.get(e.to) ?? [];
@@ -43,15 +49,15 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
   }
   const rowWidth = (ids: string[]) => ids.reduce((acc, id) => acc + sizeOf(id).width, 0) + TIER_GAP * (ids.length - 1);
   const maxRowW = Math.max(0, ...[...rows.values()].map(rowWidth));
-  const centerX = ctx.origin.x + maxRowW / 2;
+  const centerX = activeCtx.origin.x + maxRowW / 2;
   const pos = new Map<string, { x: number; y: number; width: number; height: number }>();
-  let cursor = ctx.origin.y;
+  let cursor = activeCtx.origin.y;
   for (const l of [...rows.keys()].sort((a, b) => a - b)) {
     const ids = rows.get(l)!;
     const rowH = Math.max(...ids.map((id) => sizeOf(id).height));
     let x = centerX - rowWidth(ids) / 2;
     for (const id of ids) {
-      const f = ctx.fixed.get(id);
+      const f = activeCtx.fixed.get(id);
       const s = sizeOf(id);
       pos.set(id, f ? { x: f.position.x, y: f.position.y, width: f.width, height: f.height } : { x, y: cursor + (rowH - s.height) / 2, width: s.width, height: s.height });
       x += s.width + TIER_GAP;
@@ -65,7 +71,7 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
     nodes.push({ id: eid(id), type, position: { x: p.x, y: p.y }, width: p.width, height: p.height, data: { ...toNodeTextFields(src), type, role: src.role } });
   }
   const edges: FlowEdge[] = n.edges.map((e) => ({
-    id: `${ctx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
+    id: `${activeCtx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
     source: eid(e.from),
     target: eid(e.to),
     type: 'orthogonal',
@@ -73,5 +79,6 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
     targetHandle: 'top',
     data: { kind: e.kind, ...(e.label ? { label: e.label } : {}) },
   }));
-  return { nodes, edges, warnings };
+  const res: RenderResult = { nodes, edges, warnings };
+  return isHoriz ? transposeRenderResult(res) : res;
 }

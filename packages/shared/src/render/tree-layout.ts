@@ -35,8 +35,29 @@ export interface TreeLayoutResult {
 export function layoutTreeGraph(
   nodes: readonly TreeLayoutInputNode[],
   edges: readonly TreeLayoutInputEdge[],
-  opts?: { origin?: XYPosition; hGap?: number; vGap?: number; annotGap?: number },
+  opts?: { origin?: XYPosition; direction?: 'DOWN' | 'RIGHT'; hGap?: number; vGap?: number; annotGap?: number },
 ): TreeLayoutResult {
+  if (opts?.direction === 'RIGHT') {
+    const rawOrigin = opts.origin ?? { x: 50, y: 50 };
+    const swappedNodes = nodes.map((n) => ({
+      ...n,
+      width: n.height,
+      height: n.width,
+      fixed: n.fixed
+        ? { position: { x: n.fixed.position.y, y: n.fixed.position.x }, width: n.fixed.height, height: n.fixed.width }
+        : undefined,
+    }));
+    const res = layoutTreeGraph(swappedNodes, edges, {
+      ...opts,
+      direction: 'DOWN',
+      origin: { x: rawOrigin.y, y: rawOrigin.x },
+    });
+    const finalPositions = new Map<string, TreeLayoutBox>();
+    for (const [id, b] of res.positions) {
+      finalPositions.set(id, { x: b.y, y: b.x, width: b.height, height: b.width });
+    }
+    return { ...res, positions: finalPositions };
+  }
   const origin = opts?.origin ?? { x: 50, y: 50 };
   const hGap = opts?.hGap ?? TREE_GAP;
   const vGap = opts?.vGap ?? TREE_VGAP;

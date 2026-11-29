@@ -70,6 +70,7 @@ export const DIAGRAM_PRESETS: DiagramPreset[] = [
     description: '涵盖业务部门、技术团队与运营中心的多方职责流转与协同闭环',
     spec: {
       paradigm: 'swimlane',
+      orientation: 'horizontal',
       lanes: [
         { id: 'lane-biz', label: '业务部门' },
         { id: 'lane-tech', label: '技术团队' },
@@ -95,6 +96,7 @@ export const DIAGRAM_PRESETS: DiagramPreset[] = [
     description: '标准 DevSecOps 流程：需求规划、代码联调、自动化测试与灰度发布',
     spec: {
       paradigm: 'swimlane',
+      orientation: 'horizontal',
       lanes: [
         { id: 'lane-dev', label: '开发与构建' },
         { id: 'lane-qa', label: '质量保障' },

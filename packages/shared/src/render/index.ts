@@ -100,12 +100,7 @@ export function renderSpec(spec: DiagramSpec, opts: RenderOptions = {}): RenderR
     (pe) => !seenKeys.has(edgeKeyOf(pe.source, pe.target, pe.data?.kind)),
   );
 
-  const flowDirection =
-    n.paradigm === 'circuit-flow' || n.paradigm === 'swimlane'
-      ? n.orientation === 'horizontal'
-        ? 'RIGHT'
-        : 'DOWN'
-      : 'DOWN';
+  const flowDirection = n.orientation === 'horizontal' ? 'RIGHT' : 'DOWN';
 
   const distributedEdges = distributeEdgePorts(result.nodes, enrichedEdges, {
     fixedEdgeIds,

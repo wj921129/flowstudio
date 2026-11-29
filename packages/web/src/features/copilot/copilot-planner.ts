@@ -213,7 +213,7 @@ export function planRefine(ctx: PlanContext): PlanResult {
         tool: 'auto_layout',
         summary: '对全画布图元执行分层正交自适应自动排版',
         details: ['⚡ 执行 ELK 智能因果正交拓扑排版', '⚡ 自动重置节点间距与连线拐角'],
-        direction: 'RIGHT',
+        direction: 'DOWN',
       },
     };
   }
@@ -260,7 +260,7 @@ export function planFromNaturalLanguage(ctx: PlanContext, prompt: string): PlanR
         tool: 'auto_layout',
         summary: '全画布正交智能自动排版 (ELK 引擎)',
         details: ['⚡ 保持人类锚定锁不动，自适应调整自由图元间距与泳道尺寸'],
-        direction: 'RIGHT',
+        direction: 'DOWN',
       },
     };
   }
@@ -293,7 +293,7 @@ export function planFromNaturalLanguage(ctx: PlanContext, prompt: string): PlanR
     ];
 
     return {
-      text: `已为你分析需求并生成骨架搭建规划（${hasLanes ? '含 3 个横向泳道' : '常规流程'}，5 个核心业务节点）：`,
+      text: `已为你分析需求并生成骨架搭建规划（${hasLanes ? '含 3 个纵向泳道' : '常规流程'}，5 个核心业务节点）：`,
       plan: {
         id: `plan-${Date.now()}`,
         tool: 'scaffold_diagram',

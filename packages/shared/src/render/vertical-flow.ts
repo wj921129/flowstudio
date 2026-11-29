@@ -3,25 +3,30 @@ import type { NormalizedSpec } from '../spec/normalize.js';
 import type { SpecNode } from '../spec/types.js';
 import type { FlowEdge, FlowNode, FlowNodeType, XYPosition } from '../types.js';
 import { ANNOT_COL_GAP, ANNOT_COL_SIZE, ANNOT_GAP, BRANCH_GAP, BRANCH_VGAP, LOOP_RISE, LOOP_SIDE, MAIN_GAP } from './constants.js';
+import { transposeRenderContext, transposeRenderResult } from './transpose.js';
 import type { RenderContext, RenderResult } from './types.js';
 
 type Box = { x: number; y: number; width: number; height: number };
 
-export function flowSizeOf(n: SpecNode & { role: string }): { width: number; height: number } {
-  return getDefaultNodeSize(n.type ?? (n.role === 'annotation' ? 'comment' : 'process'));
+export function flowSizeOf(n: SpecNode & { role: string }, swapped = false): { width: number; height: number } {
+  const s = getDefaultNodeSize(n.type ?? (n.role === 'annotation' ? 'comment' : 'process'));
+  return swapped ? { width: s.height, height: s.width } : s;
 }
 
 export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): RenderResult {
+  const isHoriz = n.orientation === 'horizontal';
+  const activeCtx = isHoriz ? transposeRenderContext(ctx) : ctx;
   const warnings = [...n.warnings];
   const pos = new Map<string, Box>();
-  const eid = (id: string) => ctx.idPrefix + id;
+  const eid = (id: string) => activeCtx.idPrefix + id;
   const nodeOf = (id: string) => n.nodes.find((x) => x.id === id)!;
+  const sizeOf = (node: SpecNode & { role: string }) => flowSizeOf(node, isHoriz);
   const fixedBox = (id: string): Box | undefined => {
-    const f = ctx.fixed.get(id);
+    const f = activeCtx.fixed.get(id);
     return f ? { x: f.position.x, y: f.position.y, width: f.width, height: f.height } : undefined;
   };
   const hitFixed = (x: number, y: number, w: number, h: number) => {
-    for (const f of ctx.fixed.values()) {
+    for (const f of activeCtx.fixed.values()) {
       if (x < f.position.x + f.width && f.position.x < x + w && y < f.position.y + f.height && f.position.y < y + h) return f;
     }
     return undefined;
@@ -38,18 +43,18 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
   };
 
   const mains = n.mainOrder.map(nodeOf);
-  const maxMainW = Math.max(0, ...mains.map((m) => flowSizeOf(m).width));
-  const CX = ctx.origin.x + maxMainW / 2;
+  const maxMainW = Math.max(0, ...mains.map((m) => sizeOf(m).width));
+  const CX = activeCtx.origin.x + maxMainW / 2;
   const trunkRight = CX + maxMainW / 2;
-  let cursor = ctx.origin.y;
+  let cursor = activeCtx.origin.y;
   let annotRight = trunkRight - BRANCH_GAP;
-  let annotCursor = ctx.origin.y;
+  let annotCursor = activeCtx.origin.y;
   for (const m of mains) {
     const anns = n.nodes.filter((x) => x.role === 'annotation' && x.attachTo === m.id);
     const cols: Array<Array<typeof anns[number]>> = [];
     for (let i = 0; i < anns.length; i += ANNOT_COL_SIZE) cols.push(anns.slice(i, i + ANNOT_COL_SIZE));
     const colMetrics = cols.map((col) => {
-      const sizes = col.map((a) => fixedBox(a.id) ?? flowSizeOf(a));
+      const sizes = col.map((a) => fixedBox(a.id) ?? sizeOf(a));
       return {
         w: Math.max(...sizes.map((s) => s.width)),
         h: sizes.reduce((acc, s) => acc + s.height, 0) + ANNOT_GAP * (sizes.length - 1),
@@ -57,7 +62,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
     });
     const blockH = Math.max(0, ...colMetrics.map((c) => c.h));
     const f = fixedBox(m.id);
-    const s = f ?? flowSizeOf(m);
+    const s = f ?? sizeOf(m);
     let y: number;
     if (f) {
       y = f.y;
@@ -73,7 +78,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
       let ay = blockTop;
       for (const a of col) {
         const af = fixedBox(a.id);
-        const as = af ?? flowSizeOf(a);
+        const as = af ?? sizeOf(a);
         pos.set(a.id, af ?? { x: colX + (colMetrics[ci].w - as.width) / 2, y: ay, width: as.width, height: as.height });
         ay += as.height + ANNOT_GAP;
       }
@@ -93,7 +98,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
     groups.set(e.from, list);
   }
   const placed = new Set<string>();
-  let RC = ctx.origin.y;
+  let RC = activeCtx.origin.y;
   const layoutBlock = (roots: string[], fromId: string) => {
     const rel = new Map<string, number>();
     const members: string[] = [];
@@ -102,7 +107,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
     const walk = (id: string) => {
       if (placed.has(id)) return;
       placed.add(id);
-      const s = fixedBox(id) ?? flowSizeOf(nodeOf(id));
+      const s = fixedBox(id) ?? sizeOf(nodeOf(id));
       rel.set(id, y);
       members.push(id);
       blockW = Math.max(blockW, s.width);
@@ -113,17 +118,17 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
     if (members.length === 0) return;
     const blockH = y - BRANCH_VGAP;
     const from = pos.get(fromId)!;
-    const firstW = (fixedBox(roots[0]) ?? flowSizeOf(nodeOf(roots[0]))).width;
+    const firstW = (fixedBox(roots[0]) ?? sizeOf(nodeOf(roots[0]))).width;
     let center = from.x + from.width + BRANCH_GAP + firstW / 2;
     const leftmost = center - blockW / 2;
     const bound = Math.max(trunkRight + MAIN_GAP, annotRight + BRANCH_GAP);
     if (leftmost < bound) center += bound - leftmost;
-    let blockY = Math.max(from.y + from.height / 2 - (fixedBox(roots[0]) ?? flowSizeOf(nodeOf(roots[0]))).height / 2, RC);
+    let blockY = Math.max(from.y + from.height / 2 - (fixedBox(roots[0]) ?? sizeOf(nodeOf(roots[0]))).height / 2, RC);
     blockY = avoid(center - blockW / 2, blockY, blockW, blockH);
     RC = blockY + blockH + BRANCH_VGAP;
     for (const id of members) {
       const f = fixedBox(id);
-      const s = f ?? flowSizeOf(nodeOf(id));
+      const s = f ?? sizeOf(nodeOf(id));
       pos.set(id, f ?? { x: center - s.width / 2, y: blockY + rel.get(id)!, width: s.width, height: s.height });
     }
   };
@@ -213,7 +218,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
       targetHandle = 'left';
     }
     edges.push({
-      id: `${ctx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
+      id: `${activeCtx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
       source: eid(e.from),
       target: eid(e.to),
       type: 'orthogonal',
@@ -222,5 +227,6 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
       data: { kind: e.kind, ...(e.label ? { label: e.label } : {}), ...(waypoints ? { waypoints } : {}) },
     });
   }
-  return { nodes, edges, warnings };
+  const res: RenderResult = { nodes, edges, warnings };
+  return isHoriz ? transposeRenderResult(res) : res;
 }

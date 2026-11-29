@@ -271,8 +271,8 @@ export const ElementsPanel: React.FC = () => {
               ]
             : entry.type === 'pool'
             ? [
-                { key: 'pool-horizontal', label: '横向泳道池', orientation: 'horizontal' },
                 { key: 'pool-vertical', label: '竖向泳道池', orientation: 'vertical' },
+                { key: 'pool-horizontal', label: '横向泳道池', orientation: 'horizontal' },
               ]
             : [{ key: entry.type, label: entry.label }];
 

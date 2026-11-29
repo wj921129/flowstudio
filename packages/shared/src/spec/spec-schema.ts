@@ -44,7 +44,7 @@ export const specEdgeSchema = z.object({
 
 export const diagramSpecSchema = z.object({
   paradigm: z.enum(['circuit-flow', 'timeline-annotated', 'swimlane', 'tiered-dag', 'tree']).describe('范式：circuit-flow 电路控制流(首选) / tree 树状直线调用图 / swimlane 跨角色泳道 / tiered-dag 分层拓扑 / timeline-annotated 纵向时间线'),
-  orientation: z.enum(['horizontal', 'vertical']).optional().describe('主方向：circuit-flow 默认 vertical(纵向)，swimlane 默认 horizontal(横向)'),
+  orientation: z.enum(['horizontal', 'vertical']).optional().describe('主方向：默认 vertical(纵向)，显式指定 horizontal 可切换横向同步排版'),
   edgeRouting: z.enum(['orthogonal', 'straight']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线'),
   title: z.string().optional(),
   lanes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional().describe('swimlane 泳道有序定义列表'),

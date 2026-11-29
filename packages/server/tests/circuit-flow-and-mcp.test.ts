@@ -347,4 +347,56 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     const err = afterState.nodes.find((n) => n.id === exitEdge.target)!;
     expect(Math.round(err.position.y + (err.height ?? 0) / 2)).toBe(Math.round(dec.position.y + (dec.height ?? 0) / 2));
   });
+
+  it('swimlane 默认纵向建图并支持二次重渲零偏移，门禁早退左右直连且附注中心对齐', async () => {
+    const id = await newDiagram('纵向泳道门禁与二次重渲验证');
+    const spec = {
+      paradigm: 'swimlane' as const,
+      lanes: [
+        { id: 'lane-host', label: '宿主主控' },
+        { id: 'lane-worker', label: '写盘协同' },
+      ],
+      nodes: [
+        { id: 'h-start', title: '接收请求', laneId: 'lane-host', type: 'start-end' as const },
+        { id: 'h-stop', title: 'Stop 4门禁拦截？', laneId: 'lane-host', type: 'decision' as const },
+        { id: 'h-allow', title: '直接放行结束本轮', laneId: 'lane-host', type: 'start-end' as const },
+        { id: 'h-write', title: '提交写入', laneId: 'lane-host', type: 'process' as const },
+        { id: 'k-mark-stale', title: '标脏 stale 并级联', laneId: 'lane-worker', type: 'process' as const },
+        { id: 'k-drift-note', title: '同步记入审计流', laneId: 'lane-worker', attachTo: 'k-mark-stale' },
+      ],
+      edges: [
+        { from: 'h-start', to: 'h-stop' },
+        { from: 'h-stop', to: 'h-write', kind: 'next' as const },
+        { from: 'h-stop', to: 'h-allow', kind: 'branch' as const },
+        { from: 'h-write', to: 'k-mark-stale' },
+      ],
+    };
+
+    const first = await callTool(server, 'scaffold_diagram', { diagramId: id, spec });
+    expect(first.isError, first.text).toBe(false);
+    const snap1 = await server.writer.readDocument(id, (doc) => {
+      const nodes: FlowNode[] = [];
+      const edges: FlowEdge[] = [];
+      doc.getMap<Y.Map<unknown>>('nodes').forEach((m) => nodes.push(m.toJSON() as FlowNode));
+      doc.getMap<Y.Map<unknown>>('edges').forEach((m) => edges.push(m.toJSON() as FlowEdge));
+      return { nodes, edges };
+    });
+    const pool1 = snap1.nodes.find((n) => n.id === 'pool')!;
+    const laneHost1 = snap1.nodes.find((n) => n.id === 'lane-host')!;
+    expect(pool1.data?.orientation).toBe('vertical');
+    expect(laneHost1.position).toEqual({ x: 0, y: 40 });
+    const allowEdge = snap1.edges.find((e) => e.source === 'h-stop' && e.target === 'h-allow')!;
+    expect(allowEdge.type).toBe('straight');
+    expect(allowEdge.sourceHandle).toBe('right');
+
+    const second = await callTool(server, 'scaffold_diagram', { diagramId: id, spec });
+    expect(second.isError, second.text).toBe(false);
+    const snap2 = await server.writer.readDocument(id, (doc) => {
+      const nodes: FlowNode[] = [];
+      doc.getMap<Y.Map<unknown>>('nodes').forEach((m) => nodes.push(m.toJSON() as FlowNode));
+      return nodes;
+    });
+    expect(snap2.find((n) => n.id === 'lane-host')!.position).toEqual({ x: 0, y: 40 });
+    expect(snap2.find((n) => n.id === 'pool')!.height).toBe(pool1.height);
+  });
 });

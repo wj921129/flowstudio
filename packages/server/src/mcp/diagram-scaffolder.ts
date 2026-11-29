@@ -57,15 +57,15 @@ export async function executeScaffoldDiagram(ctx: ScaffolderContext, input: Scaf
         return { nodes, edges, locks };
       });
 
-      const existingPool = existing.nodes.find((n) => n.type === 'pool');
-      const prevOrientation = (existingPool?.data?.orientation as string | undefined) ?? 'horizontal';
-      const nextOrientation = input.spec.orientation ?? 'horizontal';
-      const orientationChanged = Boolean(existingPool && input.spec.paradigm === 'swimlane' && prevOrientation !== nextOrientation);
-      if (orientationChanged && existingPool) {
-        const poolLaneIds = new Set(existing.nodes.filter((n) => n.parentId === existingPool.id).map((n) => n.id));
+      const targetPool = existing.nodes.find((n) => n.type === 'pool' && n.id === 'pool');
+      const prevOrientation = (targetPool?.data?.orientation as string | undefined) ?? 'horizontal';
+      const nextOrientation = input.spec.orientation ?? 'vertical';
+      const orientationChanged = Boolean(targetPool && input.spec.paradigm === 'swimlane' && prevOrientation !== nextOrientation);
+      if (orientationChanged && targetPool) {
+        const poolLaneIds = new Set(existing.nodes.filter((n) => n.parentId === targetPool.id).map((n) => n.id));
         const hasLockedMember = existing.nodes.some(
           (n) =>
-            (n.id === existingPool.id || poolLaneIds.has(n.id) || (n.parentId ? poolLaneIds.has(n.parentId) : false))
+            (n.id === targetPool.id || poolLaneIds.has(n.id) || (n.parentId ? poolLaneIds.has(n.parentId) : false))
             && (existing.locks.get(n.id) ?? 'none') !== 'none',
         );
         if (hasLockedMember) {
@@ -110,11 +110,10 @@ export async function executeScaffoldDiagram(ctx: ScaffolderContext, input: Scaf
             return [id, wb ? { position: { x: wb.x, y: wb.y }, width: wb.width, height: wb.height } : val];
           }),
       );
-      const poolMatchedById = existingPool && existingPool.id === 'pool';
       const effectiveLaneSizes = orientationChanged ? new Map<string, { width: number; height: number }>() : laneSizes;
       const protectedEdges = existing.edges.filter((e) => protectedIds.has(e.source) || protectedIds.has(e.target));
       const normalized = normalizeSpec(input.spec);
-      const rendered = renderSpec(input.spec, { fixed, laneSizes: effectiveLaneSizes, poolPosition: poolMatchedById ? existingPool.position : undefined, obstacles, protectedEdges });
+      const rendered = renderSpec(input.spec, { fixed, laneSizes: effectiveLaneSizes, poolPosition: targetPool ? targetPool.position : undefined, obstacles, protectedEdges });
       const diff = diffRendered(rendered, existing.nodes, existing.edges, (id) => existing.locks.get(id) ?? 'none', { orientationChanged });
       const mainOrder = normalized.mainOrder;
 
