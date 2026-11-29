@@ -19,6 +19,7 @@ export interface BuildServerOptions {
   dbPath?: string;
   webDistPath?: string;
   autoSnapshotIntervalMs?: number;
+  serverBaseUrl?: string;
 }
 
 export interface ServerContext {
@@ -73,12 +74,15 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     autoSnapshot,
   });
 
+  app.get('/health', async () => ({ status: 'ok', service: 'flowstudio' }));
+
   // 注册 MCP 端点 (JSON-RPC 2.0 / Streamable HTTP)
   await app.register(mcpPlugin, {
     prefix: '/mcp',
     repo,
     batchManager: aiBatchManager,
     writer,
+    serverBaseUrl: options.serverBaseUrl,
   });
 
   // 辅助函数：将 Fastify WebSocket 连接转发至 Hocuspocus ClientConnection

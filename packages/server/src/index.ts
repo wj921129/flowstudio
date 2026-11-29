@@ -82,7 +82,12 @@ async function main() {
   const webDistPath = process.env.WEB_DIST || path.resolve(__dirname, '../../web/dist');
   const autoSnapshotIntervalMs = Number(process.env.AUTO_SNAPSHOT_INTERVAL_MS) || undefined;
 
-  const { app } = await buildServer({ dbPath, webDistPath, autoSnapshotIntervalMs });
+  const { app } = await buildServer({
+    dbPath,
+    webDistPath,
+    autoSnapshotIntervalMs,
+    serverBaseUrl: `http://127.0.0.1:${port}`,
+  });
   const unregisterSignals = registerShutdownSignals(app);
 
   try {

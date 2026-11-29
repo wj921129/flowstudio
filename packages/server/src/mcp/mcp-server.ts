@@ -154,6 +154,7 @@ export interface McpPluginOptions {
   repo: DiagramRepository;
   batchManager?: AiBatchManager;
   writer?: DocumentWriter;
+  serverBaseUrl?: string;
 }
 
 function parseOrThrow<T>(schema: ZodType<T>, payload: unknown, toolName: string): T {
@@ -170,7 +171,7 @@ function parseOrThrow<T>(schema: ZodType<T>, payload: unknown, toolName: string)
 export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, options) => {
   const collaborator = new AiCollaborator(
     options.repo,
-    'http://127.0.0.1:3000',
+    options.serverBaseUrl || 'http://127.0.0.1:3000',
     options.batchManager,
     options.writer,
   );

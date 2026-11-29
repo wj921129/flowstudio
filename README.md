@@ -47,8 +47,8 @@ flowstudio/
 │       └── tests/              # 前端组件与算法测试套件
 │
 ├── data/                       # 运行时持久化数据目录（SQLite 数据库与 WAL，已 gitignore）
-├── scripts/                    # 运维与验收脚本（start.bat, dev-all.bat, stop.bat, pull.bat, render-acceptance-svg.mjs）
-├── mcp/                        # MCP stdio 桥接脚本（flowstudio-mcp.cjs，对接 Cursor / Claude Desktop）
+├── scripts/                    # 运维与验收脚本（start.bat, dev-all.bat, stop.bat, restart.bat, pull.bat, render-acceptance-svg.mjs）
+├── mcp/                        # MCP stdio 桥接脚本（flowstudio-mcp.cjs，支持 Agent 启动自动拉起与断连自恢复）
 └── .work/                      # 项目标准文档中心（文件夹英文简称，文档中文）
     ├── prd/                    # 产品需求规格说明书与已实现功能全景清单
     └── dev/                    # 开发与测试文档（含强制维护的功能更新/修复Bug时间轴及 YYYY-MM-DD- 专题文档）
@@ -71,16 +71,20 @@ pnpm install
 pnpm build
 ```
 
-### 2. 生产单进程启动（推荐）
-直接运行 `scripts/start.bat` 或执行 npm 脚本：
+### 2. 生产单进程启动与无交互启停（推荐）
+直接运行 `scripts/start.bat` 或通过 pnpm 脚本启停：
 ```bash
-# 方式一：运行标准启动脚本（自动构建、环境检查、检测端口并自动打开浏览器）
+# 方式一：人工双击/前台启动（自动构建、检测端口并自动打开浏览器）
 scripts\start.bat
-
-# 方式二：通过 pnpm 启动
 pnpm start
+
+# 方式二：无人值守后台启停（适合 Agent / CI 自动化，不弹浏览器、不阻塞交互）
+pnpm restart                # 等价于 stop.bat --yes && start.bat --background
+scripts\restart.bat --skip-build
+scripts\start.bat --background
+scripts\stop.bat --yes
 ```
-启动成功后，控制台将输出本机直连与局域网访问地址（如 `http://192.168.x.x:3000`），局域网内其他设备直接通过浏览器访问即可实时协同画图。
+启动成功后，控制台将输出本机直连与局域网访问地址（如 `http://192.168.x.x:3000`），后台模式会轮询 `/health` 就绪后返回；局域网内其他设备直接通过浏览器访问即可实时协同画图。
 
 ### 3. 开发模式
 ```bash
@@ -106,11 +110,13 @@ pnpm test
 
 ## 🤖 外部 AI 工具接入（MCP Server）
 
-FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Context Protocol 标准），并提供了轻量级的跨平台 stdio 转发桥接脚本 [`mcp/flowstudio-mcp.cjs`](file:///C:/workspace/my-workspace/flowstudio/mcp/flowstudio-mcp.cjs)。
+FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Context Protocol 标准），并提供跨平台 stdio 转发桥接脚本 [`mcp/flowstudio-mcp.cjs`](file:///e:/workspace/my-workspace/flowstudio/mcp/flowstudio-mcp.cjs)。
 
-### 在 Cursor / Claude Desktop 中配置
+当 `--url` 指向本机（`127.0.0.1` / `localhost` / `::1`）时，Agent 启动 `flowstudio-mcp.cjs` 会**自动探测并在后台静默拉起 FlowStudio 服务**（产物缺失时先自动构建），且在服务端重启或意外断连后自动重拉自愈；常用可选参数：`--url <url>`、`--no-autostart`、`--startup-timeout <ms>`、`--request-timeout <ms>`。
 
-在 IDE 的 MCP 配置文件（如 Cursor 的 `~/.cursor/mcp.json` 或 Claude Desktop 的配置）中添加：
+### 在 Antigravity / Cursor / Claude Desktop 中配置
+
+在 Agent / IDE 的 MCP 配置文件（如 `~/.gemini/config/mcp_config.json`、`~/.cursor/mcp.json` 或 Claude Desktop 配置）中添加（将路径替换为本机仓库实际路径）：
 
 ```json
 {
@@ -118,7 +124,7 @@ FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Conte
     "flowstudio": {
       "command": "node",
       "args": [
-        "C:/workspace/my-workspace/flowstudio/mcp/flowstudio-mcp.cjs",
+        "<project-root>/mcp/flowstudio-mcp.cjs",
         "--url",
         "http://127.0.0.1:3000/mcp"
       ]
