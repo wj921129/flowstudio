@@ -231,7 +231,8 @@ describe('MCP stdio Bridge Script (flowstudio-mcp.cjs)', () => {
 
       const toolsRes = bridge.responses.find((r) => r.id === 2);
       expect(toolsRes).toBeDefined();
-      expect(toolsRes.result.tools.length).toBe(10);
+      expect(toolsRes.result.tools.length).toBe(9);
+      expect(toolsRes.result.tools.map((t: any) => t.name)).not.toContain('list_diagrams');
     } finally {
       bridge.child.kill();
       await server.app.close();
@@ -263,7 +264,7 @@ describe('MCP stdio Bridge Script (flowstudio-mcp.cjs)', () => {
       expect(initRes?.error).toBeUndefined();
       expect(toolsRes?.error).toBeUndefined();
       expect(initRes?.result.serverInfo.name).toBe('flowstudio-mcp-server');
-      expect(toolsRes?.result.tools.length).toBe(10);
+      expect(toolsRes?.result.tools.length).toBe(9);
 
       const health = await fetchJson(`http://127.0.0.1:${port}/health`);
       expect(health.status).toBe(200);

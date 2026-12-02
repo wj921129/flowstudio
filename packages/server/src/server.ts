@@ -20,6 +20,8 @@ export interface BuildServerOptions {
   webDistPath?: string;
   autoSnapshotIntervalMs?: number;
   serverBaseUrl?: string;
+  enableMcpListDiagrams?: boolean;
+  enableMcpResources?: boolean;
 }
 
 export interface ServerContext {
@@ -83,6 +85,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     batchManager: aiBatchManager,
     writer,
     serverBaseUrl: options.serverBaseUrl,
+    enableListDiagrams: options.enableMcpListDiagrams,
+    enableResources: options.enableMcpResources,
   });
 
   // 辅助函数：将 Fastify WebSocket 连接转发至 Hocuspocus ClientConnection

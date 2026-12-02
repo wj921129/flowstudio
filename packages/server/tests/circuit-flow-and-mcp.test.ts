@@ -49,26 +49,56 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
 
   const newDiagram = async (title = '测试图') => (await callTool(server, 'create_diagram', { title })).data.id as string;
 
-  it('initialize 声明 resources 且 tools/list 严格 10 工具；resources/list & read 返回指南与 13 套模板', async () => {
+  it('默认收口 resources 与 list_diagrams，仅保留 9 个核心工具；显式开启时兼容 resources/list & read', async () => {
     const init = (await rpc(server, 'initialize')).json();
-    expect(init.result.capabilities.resources).toEqual({});
+    expect(init.result.capabilities).toEqual({ tools: {} });
     const tools = (await rpc(server, 'tools/list')).json().result.tools;
-    expect(tools.length).toBe(10);
+    expect(tools.length).toBe(9);
     expect(tools[0].name).toBe('get_drawing_template');
+    expect(tools.map((t: any) => t.name)).not.toContain('list_diagrams');
 
-    const listRes = (await rpc(server, 'resources/list')).json();
-    expect(listRes.result.resources.length).toBe(1 + DIAGRAM_PRESETS.length);
+    const blockedResList = await rpc(server, 'resources/list');
+    expect(blockedResList.statusCode).toBe(404);
+    expect(blockedResList.json().error.code).toBe(-32601);
 
-    const guide = (await rpc(server, 'resources/read', { uri: 'flowstudio://guide/ai-drawing' })).json();
-    expect(guide.result.contents[0].text).toContain('circuit-flow');
+    const blockedResRead = await rpc(server, 'resources/read', { uri: 'flowstudio://guide/ai-drawing' });
+    expect(blockedResRead.statusCode).toBe(404);
+    expect(blockedResRead.json().error.code).toBe(-32601);
 
-    const tpl = (await rpc(server, 'resources/read', { uri: 'flowstudio://templates/flowchart-circuit-code' })).json();
-    const parsed = JSON.parse(tpl.result.contents[0].text);
-    expect(parsed.spec.paradigm).toBe('circuit-flow');
+    const optInDb = path.join(os.tmpdir(), `flowstudio-optin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
+    const optInServer = await buildServer({
+      dbPath: optInDb,
+      enableMcpResources: true,
+      enableMcpListDiagrams: true,
+    });
+    try {
+      const optInit = (await rpc(optInServer, 'initialize')).json();
+      expect(optInit.result.capabilities.resources).toEqual({});
+      const optTools = (await rpc(optInServer, 'tools/list')).json().result.tools;
+      expect(optTools.length).toBe(10);
+      expect(optTools[optTools.length - 1].name).toBe('list_diagrams');
 
-    const missing = await rpc(server, 'resources/read', { uri: 'flowstudio://templates/nope' });
-    expect(missing.statusCode).toBe(404);
-    expect(missing.json().error.code).toBe(-32002);
+      const listRes = (await rpc(optInServer, 'resources/list')).json();
+      expect(listRes.result.resources.length).toBe(1 + DIAGRAM_PRESETS.length);
+
+      const guide = (await rpc(optInServer, 'resources/read', { uri: 'flowstudio://guide/ai-drawing' })).json();
+      expect(guide.result.contents[0].text).toContain('circuit-flow');
+
+      const tpl = (await rpc(optInServer, 'resources/read', { uri: 'flowstudio://templates/flowchart-circuit-code' })).json();
+      const parsed = JSON.parse(tpl.result.contents[0].text);
+      expect(parsed.spec.paradigm).toBe('circuit-flow');
+
+      const missing = await rpc(optInServer, 'resources/read', { uri: 'flowstudio://templates/nope' });
+      expect(missing.statusCode).toBe(404);
+      expect(missing.json().error.code).toBe(-32002);
+    } finally {
+      await optInServer.app.close();
+      for (const suffix of ['', '-wal', '-shm']) {
+        try {
+          if (fs.existsSync(optInDb + suffix)) fs.unlinkSync(optInDb + suffix);
+        } catch {}
+      }
+    }
   });
 
   it('auto_layout 支持 circuit 模式、保留纯直线不被洗成折线并回写 meta', async () => {

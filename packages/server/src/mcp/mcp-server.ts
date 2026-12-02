@@ -35,14 +35,24 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 ## 3. 初始化与协同铁律
 1. **整图初始化必须调 \`scaffold_diagram\`**，禁止用 \`apply_ops\` 逐点堆砌复杂整图。
 2. 局部微调后再用 \`apply_ops\`；节点坐标或结构变动较大后调用 \`auto_layout\`（电路图用 \`mode:"circuit"\`，树状图用 \`mode:"tree"\`）。
-3. 可先通过 \`resources/read\` 读取 \`flowstudio://templates/<presetId>\` 查看完整标准样例。
+3. 如需获取标准样例与绘图规范，直接调用 \`get_drawing_template\` 即可，无需枚举历史图表。
 `;
+
+const LIST_DIAGRAMS_TOOL: McpToolDefinition = {
+  name: 'list_diagrams',
+  description:
+    '【受限管理能力·默认已隐藏】列出局域网画图平台中的所有流程图与泳道图，返回标题、更新时间与浏览器访问 URL；画新图禁止调用，仅在查找历史图且未提供 diagramId 时使用',
+  inputSchema: {
+    type: 'object',
+    properties: {},
+  },
+};
 
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'get_drawing_template',
     description:
-      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线），直接返回对应的精简标杆模板与绘图说明，避免触发 resources/list 逐个拉取全量模板浪费 token',
+      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线），直接返回对应的精简标杆模板与绘图说明，避免重复拉取或试探其他入口',
     inputSchema: {
       type: 'object',
       properties: {
@@ -68,16 +78,9 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
-    name: 'list_diagrams',
-    description: '列出局域网画图平台中的所有流程图与泳道图，返回标题、更新时间与浏览器访问 URL',
-    inputSchema: {
-      type: 'object',
-      properties: {},
-    },
-  },
-  {
     name: 'create_diagram',
-    description: '在画图平台中创建一张新图，返回唯一 ID 与浏览器访问 URL',
+    description:
+      '【仅在确定新建图表时调用一次】在画图平台中创建一张新图并紧接调用 scaffold_diagram 写入内容，返回唯一 ID 与浏览器访问 URL；禁止在未明确意图前试探性空建图表',
     inputSchema: {
       type: 'object',
       properties: {
@@ -88,7 +91,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'get_diagram',
-    description: '以紧凑结构读取指定图表的当前全量数据（包含标题、范式、方向、连线路由、泳道划分、节点与连线集合）',
+    description:
+      '【仅在已知 diagramId 且确需修改或排查全图结构时调用】以紧凑结构读取指定图表的当前全量数据（包含标题、范式、方向、连线路由、泳道划分、节点与连线集合）；局部查找优先用 search_nodes',
     inputSchema: {
       type: 'object',
       properties: {
@@ -99,7 +103,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'get_selection',
-    description: '查询某位在线同事当前在画布上选中的节点（经 Awareness 实时感知），支持针对其选中内容做增量补充',
+    description:
+      '【仅在用户明确提及当前选中节点或同事选区时调用】查询某位在线同事当前在画布上选中的节点（经 Awareness 实时感知），严禁作为常规前置探测步骤',
     inputSchema: {
       type: 'object',
       properties: {
@@ -183,6 +188,16 @@ export interface McpPluginOptions {
   batchManager?: AiBatchManager;
   writer?: DocumentWriter;
   serverBaseUrl?: string;
+  enableListDiagrams?: boolean;
+  enableResources?: boolean;
+}
+
+function isEnvTruthy(value?: string): boolean {
+  return ['1', 'true', 'yes'].includes(String(value ?? '').trim().toLowerCase());
+}
+
+export function getExposedMcpTools(enableListDiagrams = false): McpToolDefinition[] {
+  return enableListDiagrams ? [...MCP_TOOLS, LIST_DIAGRAMS_TOOL] : MCP_TOOLS;
 }
 
 function parseOrThrow<T>(schema: ZodType<T>, payload: unknown, toolName: string): T {
@@ -197,6 +212,11 @@ function parseOrThrow<T>(schema: ZodType<T>, payload: unknown, toolName: string)
 }
 
 export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, options) => {
+  const enableListDiagrams =
+    options.enableListDiagrams ?? isEnvTruthy(process.env.FLOWSTUDIO_MCP_ENABLE_LIST);
+  const enableResources =
+    options.enableResources ?? isEnvTruthy(process.env.FLOWSTUDIO_MCP_ENABLE_RESOURCES);
+
   const collaborator = new AiCollaborator(
     options.repo,
     options.serverBaseUrl || 'http://127.0.0.1:3000',
@@ -219,12 +239,16 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
     const requestId = body.id;
 
     if (body.method === 'initialize') {
+      const capabilities: Record<string, unknown> = { tools: {} };
+      if (enableResources) {
+        capabilities.resources = {};
+      }
       return {
         jsonrpc: '2.0',
         id: requestId,
         result: {
           protocolVersion: '2024-11-05',
-          capabilities: { tools: {}, resources: {} },
+          capabilities,
           serverInfo: {
             name: 'flowstudio-mcp-server',
             version: '0.1.0',
@@ -235,6 +259,19 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
 
     if (body.method === 'ping') {
       return { jsonrpc: '2.0', id: requestId, result: {} };
+    }
+
+    if (body.method === 'resources/list' || body.method === 'resources/read') {
+      if (!enableResources) {
+        return reply.status(404).send({
+          jsonrpc: '2.0',
+          id: requestId,
+          error: {
+            code: -32601,
+            message: `方法 ${body.method} 默认已收口禁用，请改用 get_drawing_template 工具（如需开启请设置 FLOWSTUDIO_MCP_ENABLE_RESOURCES=1）`,
+          },
+        });
+      }
     }
 
     if (body.method === 'resources/list') {
@@ -308,7 +345,7 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
         jsonrpc: '2.0',
         id: requestId,
         result: {
-          tools: MCP_TOOLS,
+          tools: getExposedMcpTools(enableListDiagrams),
         },
       };
     }
@@ -327,6 +364,17 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
             );
             break;
           case 'list_diagrams':
+            if (!enableListDiagrams) {
+              return reply.status(404).send({
+                jsonrpc: '2.0',
+                id: requestId,
+                error: {
+                  code: -32601,
+                  message:
+                    '工具 list_diagrams 默认已收口禁用（新建图表请直接调用 create_diagram；修改已有图表请向用户确认 diagramId，或设置 FLOWSTUDIO_MCP_ENABLE_LIST=1 开启）',
+                },
+              });
+            }
             toolResult = await collaborator.listDiagrams();
             break;
           case 'create_diagram':

@@ -10,7 +10,7 @@ FlowStudio 专为局域网团队设计，结合现代 Web 技术与分布式 CRD
 
 - 👥 **多人实时协同**：基于 Yjs CRDT + Hocuspocus WebSocket，支持多人同时编辑、光标移动、头像气泡与实时选中高亮。
 - 🎨 **丰富图形与泳道**：支持 9 种基础流程节点（矩形、圆角、判定、圆形、菱形、圆柱体等）、横向/竖向毛玻璃 Pool/Lane 泳道、正交折线与纯直线连线（线段横/纵向拖拽，实线/虚线/点线线型）。
-- 🤖 **AI 人机共治**：通过 Fastify MCP 端点提供 10 大标准 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线后直接返回对应精简模板与规范，避免遍历 `resources/list` 浪费 token）并保留原生 `resources/list` / `resources/read` 模板指南通道（13 套 SSOT 预设 + AI 绘图决策卡）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
+- 🤖 **AI 人机共治**：通过 Fastify MCP 端点默认暴露 9 大核心 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线后直接返回对应精简模板与规范；默认隐藏全库列表 `list_diagrams` 与 `resources/list` 入口，防模型空跑探测浪费 token，需要时可通过环境变量按需开启）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
 - 📸 **无损差异快照引擎**：恢复历史快照时全员 WebSocket 连接不断连，通过单一协同事务平滑应用差量，并支持快照另存为新图。
 - 📐 **泳道感知自动排版**：集成 `elkjs` 分层排版引擎，先拓扑计算因果流向再投影至局部泳道，杜绝跨泳道倒流重叠。
 - 🚀 **局域网一键开箱即用**：自动探测局域网 IP，单进程拉起 Web 静态资源托管与后端协同服务，自动唤起浏览器。
@@ -32,7 +32,7 @@ flowstudio/
 │   ├── server/                 # 服务端：Fastify 5 + Hocuspocus CRDT + SQLite + MCP
 │   │   ├── src/db/             # SQLite 仓储（better-sqlite3，含快照存储与无损回滚算法）
 │   │   ├── src/collaboration/  # Hocuspocus WebSocket 协同、AI 批次防冲突账本 (AiBatchManager)
-│   │   ├── src/mcp/            # Fastify /mcp 端点（JSON-RPC 2.0 / Streamable HTTP）及 10 大 MCP 工具
+│   │   ├── src/mcp/            # Fastify /mcp 端点（JSON-RPC 2.0 / Streamable HTTP）及 9 大核心 MCP 工具
 │   │   ├── src/routes/         # REST API 路由（图表 CRUD、快照时间线、导出接口）
 │   │   └── tests/              # 服务端单元测试与 5 客户端并发协作 / M4 人机共治 E2E 测试
 │   │
@@ -133,17 +133,18 @@ FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Conte
 }
 ```
 
-### 10 大标准 MCP 协作工具
+### 9 大标准 MCP 协作工具（默认收口冗余入口）
+
+> **入口收口策略**：`list_diagrams`（全库列表）与 `resources/list` / `resources/read` 默认不暴露（返回 `-32601`），防止 AI 画图前顺手全量探测浪费 token；确需开启时可通过服务端环境变量 `FLOWSTUDIO_MCP_ENABLE_LIST=1`、`FLOWSTUDIO_MCP_ENABLE_RESOURCES=1` 按需放开。
 
 | 工具名称 | 功能描述 |
 |---|---|
-| `get_drawing_template` | **画图前优先单次调用**：一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与绘图规范，避免遍历 `resources/list` 浪费 token |
-| `list_diagrams` | 列出系统中所有图表及其直连 URL 与更新时间 |
-| `create_diagram` | 新建空白图表并返回访问直连 URL |
-| `get_diagram` | 获取指定图表的全部节点（含 `title` / `content`）、连线与泳道结构数据 |
+| `get_drawing_template` | **画图前优先单次调用**：一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与绘图规范 |
+| `create_diagram` | **仅确定新建图表时调用一次**：创建空白图表并返回访问直连 URL，紧接调用 `scaffold_diagram` 写入内容 |
+| `get_diagram` | **仅已知 `diagramId` 且需改全图时调用**：获取指定图表的全部节点（含 `title` / `content`）、连线与泳道结构数据（局部查找优先 `search_nodes`） |
 | `search_nodes` | 按关键词（同步匹配 `title`/`label`/`content`）、泳道或节点类型局部检索节点及直接关联连线 |
-| `get_selection` | 获取指定客户端或全体在线同事当前选中的节点 ID 与数据 |
-| `scaffold_diagram` | 依据 DiagramSpec 语义规范生成或重渲染图表（支持 `title` + `content` 双层表达、`circuit-flow` 电路控制流与同级居中对齐、`tree` 纯直线树展开、横/竖泳道 `swimlane`、`tiered-dag` 与 `timeline-annotated` 五范式；支持 `earlyExit` 早退向左右纯直线延伸与 `edgeRouting` 纯直线/折线，配合 MCP `resources` 提供 13 套标杆模板与绘图指南） |
+| `get_selection` | **仅用户提及选区时调用**：获取指定客户端或全体在线同事当前选中的节点 ID 与数据（禁止作为前置探测） |
+| `scaffold_diagram` | 依据 DiagramSpec 语义规范生成或重渲染图表（支持 `title` + `content` 双层表达、`circuit-flow` 电路控制流与同级居中对齐、`tree` 纯直线树展开、横/竖泳道 `swimlane`、`tiered-dag` 与 `timeline-annotated` 五范式；支持 `earlyExit` 早退向左右纯直线延伸与 `edgeRouting` 纯直线/折线） |
 | `apply_ops` | 原子事务级执行批量增量操作（仅用于局部增量编辑；`add_node`/`update_node`/`insert_between` 支持 `title` + `content` 与 `earlyExit`，`connect` 自动按流向选边并避让回环，含几何重叠/越界/逆流软体检 `warnings`） |
 | `auto_layout` | 触发服务端智能排版（支持 `circuit` 电路控制流、`layered` 分层正交与 `tree` 树状纯直线；自动保留原图直线/折线不被误洗，支持 `direction` 与 `meta` 回写并刷新端口分布） |
 | `undo_ai_batch` | 撤回指定或最近一条活跃 AI 批次（字段级防冲突保留人类同事修改） |

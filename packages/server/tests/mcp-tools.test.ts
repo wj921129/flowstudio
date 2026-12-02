@@ -23,7 +23,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     }
   });
 
-  it('handles MCP initialize handshake and lists 7 tools', async () => {
+  it('handles MCP initialize handshake and lists 9 core tools without list_diagrams or resources by default', async () => {
     const server = await buildServer({ dbPath: tmpDbPath });
 
     // 1. 初始化握手
@@ -39,6 +39,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     expect(initRes.statusCode).toBe(200);
     const initData = initRes.json();
     expect(initData.result.serverInfo.name).toBe('flowstudio-mcp-server');
+    expect(initData.result.capabilities).toEqual({ tools: {} });
 
     // 2. 工具列表查询
     const listRes = await server.app.inject({
@@ -52,11 +53,10 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     });
     expect(listRes.statusCode).toBe(200);
     const tools = listRes.json().result.tools;
-    expect(tools.length).toBe(10);
+    expect(tools.length).toBe(9);
 
     const toolNames = tools.map((t: any) => t.name);
     expect(toolNames[0]).toBe('get_drawing_template');
-    expect(toolNames).toContain('list_diagrams');
     expect(toolNames).toContain('create_diagram');
     expect(toolNames).toContain('get_diagram');
     expect(toolNames).toContain('get_selection');
@@ -65,6 +65,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     expect(toolNames).toContain('auto_layout');
     expect(toolNames).toContain('undo_ai_batch');
     expect(toolNames).toContain('search_nodes');
+    expect(toolNames).not.toContain('list_diagrams');
     expect(toolNames).not.toContain('list_templates');
     expect(toolNames).not.toContain('list_snapshots');
     expect(toolNames).not.toContain('restore_snapshot');
@@ -276,7 +277,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     const afterUndo = await callTool(5, 'get_diagram', { diagramId });
     expect(afterUndo.nodes.length).toBe(0);
 
-    for (const retiredTool of ['list_templates', 'list_snapshots', 'restore_snapshot', 'rename_diagram', 'delete_diagram']) {
+    for (const retiredTool of ['list_diagrams', 'list_templates', 'list_snapshots', 'restore_snapshot', 'rename_diagram', 'delete_diagram']) {
       const res = await server.app.inject({
         method: 'POST',
         url: '/mcp',
@@ -287,6 +288,43 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     }
 
     await server.app.close();
+  });
+
+  it('supports opt-in FLOWSTUDIO_MCP_ENABLE_LIST=1 to restore list_diagrams at tail', async () => {
+    const prevList = process.env.FLOWSTUDIO_MCP_ENABLE_LIST;
+    process.env.FLOWSTUDIO_MCP_ENABLE_LIST = '1';
+    const server = await buildServer({ dbPath: tmpDbPath });
+    try {
+      const listToolsRes = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      });
+      const tools = listToolsRes.json().result.tools;
+      expect(tools.length).toBe(10);
+      expect(tools[tools.length - 1].name).toBe('list_diagrams');
+
+      const createdRes = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        payload: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'create_diagram', arguments: { title: '按需开启列表测试' } } },
+      });
+      expect(createdRes.statusCode).toBe(200);
+
+      const listCallRes = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        payload: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_diagrams', arguments: {} } },
+      });
+      expect(listCallRes.statusCode).toBe(200);
+      const listItems = JSON.parse(listCallRes.json().result.content[0].text);
+      expect(listItems.length).toBe(1);
+      expect(listItems[0].title).toBe('按需开启列表测试');
+    } finally {
+      if (prevList === undefined) delete process.env.FLOWSTUDIO_MCP_ENABLE_LIST;
+      else process.env.FLOWSTUDIO_MCP_ENABLE_LIST = prevList;
+      await server.app.close();
+    }
   });
 
   it('emits semantic soft warnings for isolated nodes, unlabeled decision branches, and unlaned nodes', async () => {
