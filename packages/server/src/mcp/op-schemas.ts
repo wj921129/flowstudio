@@ -134,6 +134,22 @@ export const applyOpsInputSchema = z.object({
   });
 });
 
+export const getDrawingTemplateInputSchema = z.object({
+  diagramType: z.enum([
+    'flowchart',
+    'swimlane',
+    'tree',
+    'topology',
+    'timeline',
+    'circuit-flow',
+    'tiered-dag',
+    'timeline-annotated',
+    'org-chart',
+  ]),
+  edgeRouting: z.enum(['orthogonal', 'straight']),
+  orientation: z.enum(['vertical', 'horizontal']).optional(),
+});
+
 export const scaffoldDiagramInputSchema = z.object({
   diagramId: z.string().min(1),
   title: z.string().optional(),

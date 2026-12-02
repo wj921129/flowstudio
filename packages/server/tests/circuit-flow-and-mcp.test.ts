@@ -49,10 +49,12 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
 
   const newDiagram = async (title = '测试图') => (await callTool(server, 'create_diagram', { title })).data.id as string;
 
-  it('initialize 声明 resources 且 tools/list 严格 9 工具；resources/list & read 返回指南与 13 套模板', async () => {
+  it('initialize 声明 resources 且 tools/list 严格 10 工具；resources/list & read 返回指南与 13 套模板', async () => {
     const init = (await rpc(server, 'initialize')).json();
     expect(init.result.capabilities.resources).toEqual({});
-    expect((await rpc(server, 'tools/list')).json().result.tools.length).toBe(9);
+    const tools = (await rpc(server, 'tools/list')).json().result.tools;
+    expect(tools.length).toBe(10);
+    expect(tools[0].name).toBe('get_drawing_template');
 
     const listRes = (await rpc(server, 'resources/list')).json();
     expect(listRes.result.resources.length).toBe(1 + DIAGRAM_PRESETS.length);

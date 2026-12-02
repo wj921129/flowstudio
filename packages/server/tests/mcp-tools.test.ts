@@ -52,9 +52,10 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     });
     expect(listRes.statusCode).toBe(200);
     const tools = listRes.json().result.tools;
-    expect(tools.length).toBe(9);
+    expect(tools.length).toBe(10);
 
     const toolNames = tools.map((t: any) => t.name);
+    expect(toolNames[0]).toBe('get_drawing_template');
     expect(toolNames).toContain('list_diagrams');
     expect(toolNames).toContain('create_diagram');
     expect(toolNames).toContain('get_diagram');

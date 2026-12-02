@@ -10,7 +10,7 @@ FlowStudio 专为局域网团队设计，结合现代 Web 技术与分布式 CRD
 
 - 👥 **多人实时协同**：基于 Yjs CRDT + Hocuspocus WebSocket，支持多人同时编辑、光标移动、头像气泡与实时选中高亮。
 - 🎨 **丰富图形与泳道**：支持 9 种基础流程节点（矩形、圆角、判定、圆形、菱形、圆柱体等）、横向/竖向毛玻璃 Pool/Lane 泳道、正交折线与纯直线连线（线段横/纵向拖拽，实线/虚线/点线线型）。
-- 🤖 **AI 人机共治**：通过 Fastify MCP 端点提供 9 大标准 MCP 画布操作工具与原生 `resources/list` / `resources/read` 模板指南通道（13 套 SSOT 预设 + AI 绘图决策卡）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
+- 🤖 **AI 人机共治**：通过 Fastify MCP 端点提供 10 大标准 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线后直接返回对应精简模板与规范，避免遍历 `resources/list` 浪费 token）并保留原生 `resources/list` / `resources/read` 模板指南通道（13 套 SSOT 预设 + AI 绘图决策卡）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
 - 📸 **无损差异快照引擎**：恢复历史快照时全员 WebSocket 连接不断连，通过单一协同事务平滑应用差量，并支持快照另存为新图。
 - 📐 **泳道感知自动排版**：集成 `elkjs` 分层排版引擎，先拓扑计算因果流向再投影至局部泳道，杜绝跨泳道倒流重叠。
 - 🚀 **局域网一键开箱即用**：自动探测局域网 IP，单进程拉起 Web 静态资源托管与后端协同服务，自动唤起浏览器。
@@ -32,7 +32,7 @@ flowstudio/
 │   ├── server/                 # 服务端：Fastify 5 + Hocuspocus CRDT + SQLite + MCP
 │   │   ├── src/db/             # SQLite 仓储（better-sqlite3，含快照存储与无损回滚算法）
 │   │   ├── src/collaboration/  # Hocuspocus WebSocket 协同、AI 批次防冲突账本 (AiBatchManager)
-│   │   ├── src/mcp/            # Fastify /mcp 端点（JSON-RPC 2.0 / Streamable HTTP）及 9 大 MCP 工具
+│   │   ├── src/mcp/            # Fastify /mcp 端点（JSON-RPC 2.0 / Streamable HTTP）及 10 大 MCP 工具
 │   │   ├── src/routes/         # REST API 路由（图表 CRUD、快照时间线、导出接口）
 │   │   └── tests/              # 服务端单元测试与 5 客户端并发协作 / M4 人机共治 E2E 测试
 │   │
@@ -102,7 +102,7 @@ scripts\dev-all.bat
 项目具备高覆盖率的自动化测试套件，涵盖共享 Schema、服务端 REST API、Hocuspocus 协同同步、5 客户端并发协作以及 M4 人机共治端到端测试：
 
 ```bash
-# 运行全部 90 个测试文件（551 个测试用例）
+# 运行全部 91 个测试文件（566 个测试用例）
 pnpm test
 ```
 
@@ -133,10 +133,11 @@ FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Conte
 }
 ```
 
-### 9 大标准 MCP 协作工具
+### 10 大标准 MCP 协作工具
 
 | 工具名称 | 功能描述 |
 |---|---|
+| `get_drawing_template` | **画图前优先单次调用**：一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与绘图规范，避免遍历 `resources/list` 浪费 token |
 | `list_diagrams` | 列出系统中所有图表及其直连 URL 与更新时间 |
 | `create_diagram` | 新建空白图表并返回访问直连 URL |
 | `get_diagram` | 获取指定图表的全部节点（含 `title` / `content`）、连线与泳道结构数据 |

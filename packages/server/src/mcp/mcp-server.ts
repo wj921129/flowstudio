@@ -5,10 +5,12 @@ import type { DiagramRepository } from '../db/diagram-repository.js';
 import type { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import type { DocumentWriter } from '../collaboration/document-writer.js';
 import { AiCollaborator } from './ai-collaborator.js';
+import { getDrawingTemplate } from './drawing-templates.js';
 import type { McpOp, McpToolDefinition } from './types.js';
 import {
   applyOpsInputSchema,
   autoLayoutInputSchema,
+  getDrawingTemplateInputSchema,
   getSelectionInputSchema,
   scaffoldDiagramInputSchema,
   searchNodesInputSchema,
@@ -16,6 +18,8 @@ import {
 } from './op-schemas.js';
 
 const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
+
+> **省 Token 最佳实践**：画图前直接调用一次工具 \`get_drawing_template\`（传入 \`diagramType\` 与 \`edgeRouting\`），即可一次性获取目标范式的精简模板与规范，**无需遍历 \`resources/list\` 逐个读取模板资源**。
 
 ## 1. 范式选型口诀
 - **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴；\`while/for\` 回环标注 \`kind:"loop"\`。支持 \`edgeRouting:"orthogonal" | "straight"\`。
@@ -35,6 +39,34 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 `;
 
 export const MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'get_drawing_template',
+    description:
+      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线），直接返回对应的精简标杆模板与绘图说明，避免触发 resources/list 逐个拉取全量模板浪费 token',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        diagramType: {
+          type: 'string',
+          enum: ['flowchart', 'swimlane', 'tree', 'topology', 'timeline'],
+          description:
+            '图形类型：flowchart(流程图/电路控制流，含分支、早退、循环，首选) | swimlane(跨角色/跨端泳道图) | tree(树状调用链/组织架构) | topology(分层架构/部署拓扑) | timeline(线性阶段时间线+附注)',
+        },
+        edgeRouting: {
+          type: 'string',
+          enum: ['orthogonal', 'straight'],
+          description:
+            '连线方式：orthogonal(正交折线，流程图/泳道图/拓扑图默认推荐) | straight(纯直线，树状调用图默认推荐，也支持纯直线流程图)',
+        },
+        orientation: {
+          type: 'string',
+          enum: ['vertical', 'horizontal'],
+          description: '可选，主排布方向：vertical(纵向，默认) | horizontal(横向)',
+        },
+      },
+      required: ['diagramType', 'edgeRouting'],
+    },
+  },
   {
     name: 'list_diagrams',
     description: '列出局域网画图平台中的所有流程图与泳道图，返回标题、更新时间与浏览器访问 URL',
@@ -80,12 +112,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'scaffold_diagram',
     description:
-      '以 DiagramSpec 语义规范生成或重渲染图表（5 范式：circuit-flow 电路控制流[复杂业务/代码全流程首选] / tree 纯直线树状图 / swimlane 跨角色泳道 / tiered-dag 分层拓扑 / timeline-annotated 时间线）。' +
-      '节点双层文案：title 写精准简短摘要（4~14字防溢出），复杂逻辑/条件/代码说明写 content（单击节点按需展示）；' +
-      '选型口诀：有分支汇合/守卫早退(earlyExit:true，主流程直下、早退自动向左右纯直线延伸)/循环(kind:"loop")/跨段旁路(kind:"jump")用 circuit-flow；纯直线树展开用 tree + edgeRouting:"straight"；跨部门/端分道用 swimlane。' +
-      '黄金迷你骨架(circuit-flow)：{"paradigm":"circuit-flow","nodes":[{"id":"s","title":"入口","type":"start-end"},{"id":"g","title":"校验通过？","type":"decision","content":"校验签名与幂等键"},{"id":"err","title":"throw异常","type":"start-end","earlyExit":true,"content":"返回400错误"},{"id":"d","title":"分流","type":"decision"},{"id":"a","title":"路A"},{"id":"b","title":"路B"},{"id":"e","title":"出口","type":"start-end"}],"edges":[{"from":"s","to":"g"},{"from":"g","to":"err","kind":"branch","label":"否"},{"from":"g","to":"d","label":"是"},{"from":"d","to":"a","kind":"branch"},{"from":"d","to":"b","kind":"branch"},{"from":"a","to":"e"},{"from":"b","to":"e"}]}；' +
-      '黄金迷你骨架(tree直线)：{"paradigm":"tree","edgeRouting":"straight","nodes":[{"id":"api","title":"入口"},{"id":"s1","title":"服务1"},{"id":"s2","title":"服务2"},{"id":"db","title":"共享DB","type":"database"}],"edges":[{"from":"api","to":"s1"},{"from":"api","to":"s2"},{"from":"s1","to":"db"},{"from":"s2","to":"db"}]}。' +
-      '支持通过 MCP resources/list 与 resources/read 读取 flowstudio://guide/ai-drawing 与 flowstudio://templates/<id> 完整预设；同级节点居中对齐，同侧多连线自动均匀分摊防重叠。',
+      '【整图生成前先调用一次 get_drawing_template 明确图类型与折线/直线并获取对应模板与规范，无需遍历 resources/list】' +
+      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线与 straight 纯直线、vertical/horizontal 方向及节点 title+content 双层文案，同级节点自动居中且同侧连线均匀分摊防重叠）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -218,7 +246,7 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
             {
               uri: 'flowstudio://guide/ai-drawing',
               name: 'FlowStudio AI 绘图指南与选型铁律',
-              description: '涵盖 5 范式选型决策卡、circuit-flow 早退/汇合写法、tree 直线调用图规范',
+              description: '优先调用工具 get_drawing_template 一次获取单个目标模板与规范，无需逐个读取下方模板资源',
               mimeType: 'text/markdown',
             },
             ...DIAGRAM_PRESETS.map((p) => ({
@@ -293,6 +321,11 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
         let toolResult: unknown;
 
         switch (toolName) {
+          case 'get_drawing_template':
+            toolResult = getDrawingTemplate(
+              parseOrThrow(getDrawingTemplateInputSchema, args, 'get_drawing_template'),
+            );
+            break;
           case 'list_diagrams':
             toolResult = await collaborator.listDiagrams();
             break;
