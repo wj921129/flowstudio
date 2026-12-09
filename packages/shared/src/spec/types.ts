@@ -2,7 +2,7 @@ import type { EdgeStrokeStyle, FlowNodeType } from '../types.js';
 
 export type Paradigm = 'circuit-flow' | 'timeline-annotated' | 'swimlane' | 'tiered-dag' | 'tree';
 export type SwimlaneOrientation = 'horizontal' | 'vertical';
-export type SpecEdgeRouting = 'orthogonal' | 'straight';
+export type SpecEdgeRouting = 'orthogonal' | 'straight' | 'brace';
 export type SpecRole = 'main' | 'branch' | 'annotation';
 export type SpecEdgeKind = 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree';
 

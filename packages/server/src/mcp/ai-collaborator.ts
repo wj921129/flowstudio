@@ -137,7 +137,10 @@ export class AiCollaborator {
           ? rawStrokeStyle
           : undefined;
       const rawRouting = data.routingType ?? edgeType;
-      const routingType = rawRouting === 'straight' || rawRouting === 'orthogonal' ? rawRouting : undefined;
+      const routingType =
+        rawRouting === 'straight' || rawRouting === 'orthogonal' || rawRouting === 'brace'
+          ? rawRouting
+          : undefined;
       if (source && target) {
         edges.push({
           id,
@@ -155,7 +158,7 @@ export class AiCollaborator {
 
     const meta = doc.getMap<unknown>('meta');
     const resolvedOrientation = orientation ?? (meta.get('orientation') as 'horizontal' | 'vertical' | undefined);
-    const resolvedRouting = meta.get('edgeRouting') as 'orthogonal' | 'straight' | undefined;
+    const resolvedRouting = meta.get('edgeRouting') as 'orthogonal' | 'straight' | 'brace' | undefined;
     return {
       id: diagramId,
       title,
@@ -279,7 +282,7 @@ export class AiCollaborator {
     );
   }
 
-  async autoLayout(input: { diagramId: string; direction?: 'RIGHT' | 'DOWN'; mode?: 'circuit' | 'layered' | 'tree'; edgeRouting?: 'orthogonal' | 'straight'; agentName?: string }) {
+  async autoLayout(input: { diagramId: string; direction?: 'RIGHT' | 'DOWN'; mode?: 'circuit' | 'layered' | 'tree'; edgeRouting?: 'orthogonal' | 'straight' | 'brace'; agentName?: string }) {
     return executeAutoLayout(
       {
         repo: this.repo,

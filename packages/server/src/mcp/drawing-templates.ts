@@ -58,6 +58,9 @@ function buildRoutingSummary(type: DrawingTemplateType, routing: SpecEdgeRouting
     }
     return '正交折线（推荐）：主干直连、分支直角对齐汇合、循环与跨段连线自动避让；个别边可用 routingType:"straight" 单独覆盖。';
   }
+  if (routing === 'brace') {
+    return '大括号汇流曲线（推荐一对多 / 多对一展示）：同一端共享居中锚点，每条边以对称 S 形贝塞尔曲线优雅展开并保留独立标签与高亮；可对单边用 routingType:"orthogonal" 覆盖回环边。';
+  }
   if (type === 'tree') {
     return '纯直线（树状图推荐）：父子与多父共享汇聚节点直接直线连接；若存在回环边，可对该单边加 routingType:"orthogonal"。';
   }

@@ -52,10 +52,10 @@ describe('MCP get_drawing_template 一步到位选型与模板闭环', () => {
       'topology',
       'timeline',
     ]);
-    expect(first.inputSchema.properties.edgeRouting.enum).toEqual(['orthogonal', 'straight']);
+    expect(first.inputSchema.properties.edgeRouting.enum).toEqual(['orthogonal', 'straight', 'brace']);
   });
 
-  it('5 种画图类型 × 2 种连线 × 2 种方向全部可直接传给 scaffold_diagram 成功渲染', async () => {
+  it('5 种画图类型 × 3 种连线 × 2 种方向全部可直接传给 scaffold_diagram 成功渲染', async () => {
     const cases = [
       { diagramType: 'flowchart', paradigm: 'circuit-flow' },
       { diagramType: 'swimlane', paradigm: 'swimlane' },
@@ -63,7 +63,7 @@ describe('MCP get_drawing_template 一步到位选型与模板闭环', () => {
       { diagramType: 'topology', paradigm: 'tiered-dag' },
       { diagramType: 'timeline', paradigm: 'timeline-annotated' },
     ] as const;
-    const routings = ['orthogonal', 'straight'] as const;
+    const routings = ['orthogonal', 'straight', 'brace'] as const;
     const orientations = ['vertical', 'horizontal'] as const;
 
     for (const c of cases) {

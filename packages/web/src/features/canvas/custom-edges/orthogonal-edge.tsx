@@ -9,9 +9,10 @@ import {
   type Edge,
 } from '@xyflow/react';
 import type { FlowEdgeData, XYPosition } from '@flowstudio/shared';
-import { getEdgeDashArray, isStraightEdge } from '@flowstudio/shared';
+import { getEdgeDashArray, isBraceEdge, isStraightEdge } from '@flowstudio/shared';
 import {
   SEGMENT_MERGE_SNAP_THRESHOLD,
+  buildBraceEdgePath,
   buildStraightEdgePath,
   findNearestNodeBorderAnchor,
   getPointAtPolylineRatio,
@@ -993,9 +994,31 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
   );
 };
 
-export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) =>
-  isStraightEdge({ type: props.type, data: props.data }) ? (
-    <StraightEdgeView {...props} />
-  ) : (
-    <OrthogonalEdgeView {...props} />
+const BraceEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+  const chrome = useEdgeChromeState(props);
+  const { dockSource, dockTarget, activeSourceDirection, activeTargetDirection } = chrome;
+
+  const computedRoute = useMemo(
+    () => buildBraceEdgePath(dockSource, dockTarget, activeSourceDirection, activeTargetDirection),
+    [dockSource.x, dockSource.y, dockTarget.x, dockTarget.y, activeSourceDirection, activeTargetDirection]
   );
+
+  return (
+    <EdgeChromeView
+      edgeProps={props}
+      chrome={chrome}
+      computedRoute={computedRoute}
+      polylinePoints={computedRoute.polylinePoints}
+      overlapSegments={EMPTY_OVERLAPS}
+      draggableSegments={EMPTY_DRAG_SEGMENTS}
+      segmentHandles={EMPTY_SEGMENT_HANDLES}
+    />
+  );
+};
+
+export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+  const edgeLike = { type: props.type, data: props.data };
+  if (isStraightEdge(edgeLike)) return <StraightEdgeView {...props} />;
+  if (isBraceEdge(edgeLike)) return <BraceEdgeView {...props} />;
+  return <OrthogonalEdgeView {...props} />;
+};

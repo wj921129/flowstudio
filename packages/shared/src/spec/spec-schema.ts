@@ -37,7 +37,7 @@ export const specEdgeSchema = z.object({
   kind: z.enum(['next', 'branch', 'loop', 'jump', 'annotate', 'tree']).optional().describe('边语义：next 顺延 / branch 分支 / loop 循环回退 / jump 跨段旁路 / annotate 附注 / tree 树边'),
   label: z.string().optional(),
   strokeStyle: z.enum(EDGE_STROKE_STYLES).optional().describe('线型：solid 实线 / dashed 虚线（异步/旁路）/ dotted 点线'),
-  routingType: z.enum(['orthogonal', 'straight']).optional().describe('单边路由覆盖：orthogonal 正交折线 / straight 纯直线'),
+  routingType: z.enum(['orthogonal', 'straight', 'brace']).optional().describe('单边路由覆盖：orthogonal 正交折线 / straight 纯直线 / brace 大括号'),
   sourceHandle: borderHandleSchema.optional(),
   targetHandle: borderHandleSchema.optional(),
 });
@@ -45,7 +45,7 @@ export const specEdgeSchema = z.object({
 export const diagramSpecSchema = z.object({
   paradigm: z.enum(['circuit-flow', 'timeline-annotated', 'swimlane', 'tiered-dag', 'tree']).describe('范式：circuit-flow 电路控制流(首选) / tree 树状直线调用图 / swimlane 跨角色泳道 / tiered-dag 分层拓扑 / timeline-annotated 纵向时间线'),
   orientation: z.enum(['horizontal', 'vertical']).optional().describe('主方向：默认 vertical(纵向)，显式指定 horizontal 可切换横向同步排版'),
-  edgeRouting: z.enum(['orthogonal', 'straight']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线'),
+  edgeRouting: z.enum(['orthogonal', 'straight', 'brace']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线 / brace 大括号'),
   title: z.string().optional(),
   lanes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional().describe('swimlane 泳道有序定义列表'),
   nodes: z.array(specNodeSchema).describe('节点集合'),

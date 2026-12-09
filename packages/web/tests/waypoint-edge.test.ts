@@ -10,6 +10,7 @@ import {
   moveOrthogonalSegment,
   resolveStaticEdgePoints,
   simplifyOrthogonalWaypoints,
+  buildBraceEdgePath,
 } from '../src/features/canvas/custom-edges/waypoint-path-utils.js';
 import type { FlowNode, XYPosition } from '@flowstudio/shared';
 
@@ -480,5 +481,63 @@ describe('waypoint-path-utils: Orthogonal Edge Waypoints and Routing', () => {
       { x: 320, y: 170 },
       tgt,
     ]);
+  });
+
+  it('buildBraceEdgePath 与 resolveStaticEdgePoints 支持横/纵向、同轴/零距退化并屏蔽 brace 残余 waypoints', () => {
+    const horiz = buildBraceEdgePath(
+      { x: 100, y: 100 },
+      { x: 300, y: 220 },
+      'right',
+      'left'
+    );
+    expect(horiz.path).toMatch(/^M 100 100 C .* 300 220$/);
+    expect(horiz.polylinePoints.length).toBeGreaterThanOrEqual(9);
+    expect(horiz.polylinePoints[0]).toEqual({ x: 100, y: 100 });
+    expect(horiz.polylinePoints[horiz.polylinePoints.length - 1]).toEqual({ x: 300, y: 220 });
+    expect(Number.isFinite(horiz.labelPosition.x)).toBe(true);
+    expect(Number.isFinite(horiz.labelPosition.y)).toBe(true);
+
+    const vert = buildBraceEdgePath(
+      { x: 200, y: 80 },
+      { x: 340, y: 260 },
+      'bottom',
+      'top'
+    );
+    expect(vert.path).toMatch(/^M 200 80 C .* 340 260$/);
+
+    const sameAxis = buildBraceEdgePath(
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      'right',
+      'left'
+    );
+    expect(sameAxis.path).not.toContain('NaN');
+
+    const zeroDist = buildBraceEdgePath({ x: 120, y: 120 }, { x: 120, y: 120 });
+    expect(zeroDist.path).not.toContain('NaN');
+    expect(zeroDist.labelPosition).toEqual({ x: 120, y: 120 });
+
+    const mixedAnchor = buildBraceEdgePath(
+      { x: 100, y: 100 },
+      { x: 240, y: 220 },
+      'bottom',
+      'left'
+    );
+    expect(mixedAnchor.path).not.toContain('NaN');
+
+    const staticPts = resolveStaticEdgePoints({
+      edge: {
+        type: 'brace',
+        data: { routingType: 'brace', waypoints: [{ x: 999, y: 999 }] },
+      },
+      source: { x: 100, y: 100 },
+      target: { x: 300, y: 220 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+    expect(staticPts.length).toBeGreaterThanOrEqual(9);
+    expect(staticPts[0]).toEqual({ x: 100, y: 100 });
+    expect(staticPts[staticPts.length - 1]).toEqual({ x: 300, y: 220 });
+    expect(staticPts.some((p) => p.x === 999 || p.y === 999)).toBe(false);
   });
 });

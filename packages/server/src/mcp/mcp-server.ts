@@ -52,7 +52,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'get_drawing_template',
     description:
-      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线），直接返回对应的精简标杆模板与绘图说明，避免重复拉取或试探其他入口',
+      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线 / brace 大括号），直接返回对应的精简标杆模板与绘图说明，避免重复拉取或试探其他入口',
     inputSchema: {
       type: 'object',
       properties: {
@@ -64,9 +64,9 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
         edgeRouting: {
           type: 'string',
-          enum: ['orthogonal', 'straight'],
+          enum: ['orthogonal', 'straight', 'brace'],
           description:
-            '连线方式：orthogonal(正交折线，流程图/泳道图/拓扑图默认推荐) | straight(纯直线，树状调用图默认推荐，也支持纯直线流程图)',
+            '连线方式：orthogonal(正交折线，流程图/泳道图/拓扑图默认推荐) | straight(纯直线，树状调用图默认推荐) | brace(大括号汇流曲线，一对多/多对一展示推荐)',
         },
         orientation: {
           type: 'string',
@@ -117,8 +117,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'scaffold_diagram',
     description:
-      '【整图生成前先调用一次 get_drawing_template 明确图类型与折线/直线并获取对应模板与规范，无需遍历 resources/list】' +
-      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线与 straight 纯直线、vertical/horizontal 方向及节点 title+content 双层文案，同级节点自动居中且同侧连线均匀分摊防重叠）。',
+      '【整图生成前先调用一次 get_drawing_template 明确图类型与折线/直线/大括号并获取对应模板与规范，无需遍历 resources/list】' +
+      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线 / straight 纯直线 / brace 大括号、vertical/horizontal 方向及节点 title+content 双层文案，同级节点自动居中且同侧连线均匀分摊防重叠）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -148,7 +148,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         diagramId: { type: 'string', description: '图表 ID' },
         direction: { type: 'string', enum: ['RIGHT', 'DOWN'], description: '排版方向：DOWN (纵向默认) 或 RIGHT (横向)' },
         mode: { type: 'string', enum: ['circuit', 'layered', 'tree'], description: '排版模式：circuit (电路控制流) / layered (ELK分层) / tree (树状纯直线)' },
-        edgeRouting: { type: 'string', enum: ['orthogonal', 'straight'], description: '可选覆盖连线路由：orthogonal / straight' },
+        edgeRouting: { type: 'string', enum: ['orthogonal', 'straight', 'brace'], description: '可选覆盖连线路由：orthogonal / straight / brace' },
         agentName: { type: 'string', description: '可选 AI 协作者名称' },
       },
       required: ['diagramId'],

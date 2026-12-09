@@ -6,6 +6,7 @@ import {
   parseBorderAnchorHandle,
 } from './border-anchor.js';
 import { getDefaultNodeSize } from './node-registry.js';
+import { isBraceEdge } from './edge-routing.js';
 import type { FlowEdge, FlowEdgeData, FlowNode, FlowNodeType, XYPosition } from './types.js';
 
 export interface NodeWorldBox {
@@ -223,6 +224,7 @@ interface BucketPort {
   isSource: boolean;
   otherId: string;
   fixedOffset?: number;
+  isBrace?: boolean;
 }
 
 export function distributeEdgePorts(
@@ -265,12 +267,14 @@ export function distributeEdgePorts(
 
   edges.forEach((edge, idx) => {
     const end = resolvedEnds[idx];
+    const brace = isBraceEdge(edge);
     pushPort(edge.source, end.sourceSide, {
       edgeIdx: idx,
       edgeId: edge.id,
       isSource: true,
       otherId: edge.target,
       fixedOffset: end.fixedSourceOffset,
+      isBrace: brace,
     });
     pushPort(edge.target, end.targetSide, {
       edgeIdx: idx,
@@ -278,6 +282,7 @@ export function distributeEdgePorts(
       isSource: false,
       otherId: edge.source,
       fixedOffset: end.fixedTargetOffset,
+      isBrace: brace,
     });
   });
 
@@ -323,7 +328,13 @@ export function distributeEdgePorts(
     });
 
     const fixedPorts = list.filter((p) => p.fixedOffset !== undefined);
-    const autoPorts = list.filter((p) => p.fixedOffset === undefined && p.edgeIdx >= 0);
+    const braceAutoPorts = list.filter((p) => p.fixedOffset === undefined && p.edgeIdx >= 0 && p.isBrace);
+    for (const p of braceAutoPorts) {
+      const handle = formatBorderAnchorHandle(side, 0.5);
+      if (p.isSource) assignedSource[p.edgeIdx] = handle;
+      else assignedTarget[p.edgeIdx] = handle;
+    }
+    const autoPorts = list.filter((p) => p.fixedOffset === undefined && p.edgeIdx >= 0 && !p.isBrace);
     if (autoPorts.length === 0) continue;
 
     const total = list.length;

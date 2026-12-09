@@ -4,11 +4,11 @@
  */
 
 import type { FlowNode, FlowEdge, XYPosition } from '@flowstudio/shared';
-import { getBorderAnchorWorldPoint, isStraightEdge, parseBorderAnchorHandle } from '@flowstudio/shared';
+import { getBorderAnchorWorldPoint, isBraceEdge, isStraightEdge, parseBorderAnchorHandle, resolveEdgeRoutingType } from '@flowstudio/shared';
 import { getNodeDimensions } from './group-calculator.js';
 import { generateEdgeId } from '../../../lib/node-utils.js';
 import { isNodeLocked } from './node-lock-manager.js';
-import { deriveDefaultOrthogonalWaypoints } from '../custom-edges/waypoint-path-utils.js';
+import { deriveDefaultOrthogonalWaypoints, sampleBracePolyline } from '../custom-edges/waypoint-path-utils.js';
 
 /**
  * 递归计算节点的世界绝对坐标
@@ -99,13 +99,18 @@ export function getEdgePoints(
     return [start, end];
   }
 
+  const sourceSide = parseBorderAnchorHandle(edge.sourceHandle)?.side ?? 'right';
+  const targetSide = parseBorderAnchorHandle(edge.targetHandle)?.side ?? 'left';
+
+  if (isBraceEdge(edge)) {
+    return sampleBracePolyline(start, end, sourceSide, targetSide);
+  }
+
   const waypoints = edge.data?.waypoints;
   if (Array.isArray(waypoints) && waypoints.length > 0) {
     return [start, ...waypoints, end];
   }
 
-  const sourceSide = parseBorderAnchorHandle(edge.sourceHandle)?.side ?? 'right';
-  const targetSide = parseBorderAnchorHandle(edge.targetHandle)?.side ?? 'left';
   return [start, ...deriveDefaultOrthogonalWaypoints(start, end, sourceSide, targetSide), end];
 }
 
@@ -178,19 +183,20 @@ export function splitEdgeAndInsertNode({
   const inTargetHandle = isTargetBelow ? 'top' : 'left';
   const outSourceHandle = isTargetBelow ? 'bottom' : 'right';
 
-  const isStraight = isStraightEdge(targetEdge);
+  const routing = resolveEdgeRoutingType(targetEdge);
+  const preservedRouting = routing === 'straight' || routing === 'brace' ? routing : undefined;
   const inEdge: FlowEdge = {
     id: generateEdgeId(targetEdge.source, newNode.id),
     source: targetEdge.source,
     target: newNode.id,
     sourceHandle: targetEdge.sourceHandle,
     targetHandle: inTargetHandle,
-    type: isStraight ? 'straight' : (targetEdge.type || 'orthogonal'),
+    type: preservedRouting ?? (targetEdge.type || 'orthogonal'),
     markerEnd: targetEdge.markerEnd || { type: 'arrowclosed' as any },
     animated: targetEdge.animated,
     data: {
       ...targetEdge.data, // 完整继承原连线上的标签（如“是/否/驳回”）与样式
-      ...(isStraight ? { routingType: 'straight' as const } : {}),
+      ...(preservedRouting ? { routingType: preservedRouting } : {}),
     },
   };
 
@@ -200,10 +206,10 @@ export function splitEdgeAndInsertNode({
     target: targetEdge.target,
     sourceHandle: outSourceHandle,
     targetHandle: targetEdge.targetHandle,
-    type: isStraight ? 'straight' : (targetEdge.type || 'orthogonal'),
+    type: preservedRouting ?? (targetEdge.type || 'orthogonal'),
     markerEnd: targetEdge.markerEnd || { type: 'arrowclosed' as any },
     animated: targetEdge.animated,
-    data: isStraight ? { routingType: 'straight' as const } : {},
+    data: preservedRouting ? { routingType: preservedRouting } : {},
   };
 
   const nextEdges: FlowEdge[] = [...remainingEdges, inEdge, outEdge];

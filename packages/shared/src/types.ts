@@ -243,8 +243,8 @@ export interface FlowEdgeData {
   style?: EdgeStyleData;
   /** 手动调线折拐点坐标集合 */
   waypoints?: XYPosition[];
-  /** 连线路由策略: orthogonal | bezier | straight */
-  routingType?: 'orthogonal' | 'bezier' | 'straight';
+  /** 连线路由策略: orthogonal | bezier | straight | brace */
+  routingType?: 'orthogonal' | 'bezier' | 'straight' | 'brace';
   /** 系统自动分配的源端连接桩指纹（用于识别是否被人工拖动覆盖） */
   autoSourceHandle?: string;
   /** 系统自动分配的目标端连接桩指纹（用于识别是否被人工拖动覆盖） */

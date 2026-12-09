@@ -14,14 +14,22 @@ import {
   StickyNote,
   Spline,
   Check,
+  Lock,
+  Pin,
+  Unlock,
 } from 'lucide-react';
 import {
+  EDGE_ROUTING_TYPES,
+  EDGE_ROUTING_LABELS,
   getNodeRegistryEntry,
   getDefaultNodeSize,
+  resolveEdgeRoutingType,
   resolveNodeContent,
   resolveNodeTitle,
   type FlowNode,
   type FlowEdge,
+  type NodeLockMode,
+  type SpecEdgeRouting,
 } from '@flowstudio/shared';
 import { useFlowStore } from '../../stores/flow-store';
 import { getNodeDimensions } from '../canvas/utils/group-calculator';
@@ -269,6 +277,75 @@ const PropertyTextInput: React.FC<PropertyTextInputProps> = ({
   );
 };
 
+const LOCK_MODE_OPTIONS: ReadonlyArray<{
+  value: NodeLockMode;
+  label: string;
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  activeClass: string;
+}> = [
+  {
+    value: 'none',
+    label: '未锁定',
+    title: '未锁定 - 允许移动、编辑与删除',
+    icon: Unlock,
+    activeClass: 'bg-[var(--fs-surface)] text-[var(--fs-text)] shadow-xs ring-1 ring-[var(--fs-border)]',
+  },
+  {
+    value: 'position',
+    label: '坐标锁',
+    title: '坐标锁定 - 禁止拖拽，允许编辑文案与删除',
+    icon: Pin,
+    activeClass: 'bg-amber-500/15 text-amber-600 ring-1 ring-amber-500/40 font-medium',
+  },
+  {
+    value: 'full',
+    label: '完全锁',
+    title: '完全锁定 - 禁止移动、编辑与删除',
+    icon: Lock,
+    activeClass: 'bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/40 font-medium',
+  },
+];
+
+const LockModeControl: React.FC<{
+  value: NodeLockMode | 'mixed';
+  onChange: (mode: NodeLockMode) => void;
+}> = ({ value, onChange }) => (
+  <div className="space-y-1.5 pt-3 border-t border-[var(--fs-border)]">
+    <div className="flex items-center justify-between">
+      <span className="text-[11px] font-medium text-[var(--fs-text-muted)]">锁定模式</span>
+      <span className="text-[10px] text-[var(--fs-text-muted)]">Ctrl+L</span>
+    </div>
+    <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)]">
+      {LOCK_MODE_OPTIONS.map((opt) => {
+        const Icon = opt.icon;
+        const active = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-label={opt.label}
+            aria-pressed={active}
+            title={opt.title}
+            onClick={() => onChange(opt.value)}
+            className={`flex items-center justify-center gap-1 py-1 px-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+              active
+                ? opt.activeClass
+                : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-surface)]/60'
+            }`}
+          >
+            <Icon className="w-3 h-3 shrink-0" />
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
+    {value === 'mixed' && (
+      <p className="text-[10px] text-[var(--fs-text-muted)]">当前为混合锁定状态，点击档位统一设置</p>
+    )}
+  </div>
+);
+
 export interface PropertyPanelProps {
   className?: string;
 }
@@ -283,17 +360,23 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
   const updateNodeData = useFlowStore((s) => s.updateNodeData);
   const updateNodeDimensions = useFlowStore((s) => s.updateNodeDimensions);
   const updateEdgeData = useFlowStore((s) => s.updateEdgeData);
+  const setSelectedLockMode = useFlowStore((s) => s.setSelectedLockMode);
   const setSelectedNodes = useFlowStore((s) => s.setSelectedNodes);
   const setSelectedEdge = useFlowStore((s) => s.setSelectedEdge);
   const deleteSelected = useFlowStore((s) => s.deleteSelected);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   const isSingleNodeSelected = selectedNodeIds.length === 1 && !selectedEdgeId;
+  const isMultiNodeSelected = selectedNodeIds.length >= 2 && !selectedEdgeId;
   const isSingleEdgeSelected = selectedNodeIds.length === 0 && Boolean(selectedEdgeId);
 
   const selectedNode: FlowNode | undefined = isSingleNodeSelected
     ? nodes.find((n) => n.id === selectedNodeIds[0])
     : undefined;
+
+  const selectedNodes: FlowNode[] = isMultiNodeSelected
+    ? nodes.filter((n) => selectedNodeIds.includes(n.id))
+    : [];
 
   const selectedEdge: FlowEdge | undefined = isSingleEdgeSelected
     ? edges.find((e) => e.id === selectedEdgeId)
@@ -304,12 +387,25 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
     setSelectedEdge(null);
   }, [setSelectedNodes, setSelectedEdge]);
 
-  if (isReadOnly || activeTool === 'pan' || isSpacePanning || (!selectedNode && !selectedEdge)) {
+  if (
+    isReadOnly ||
+    activeTool === 'pan' ||
+    isSpacePanning ||
+    (!selectedNode && selectedNodes.length < 2 && !selectedEdge)
+  ) {
     return null;
   }
 
   const nodeDisabled = isNodeLocked(selectedNode, 'content');
-  const nodeDeleteDisabled = isNodeLocked(selectedNode, 'delete');
+  const nodeDeleteDisabled = selectedNode
+    ? isNodeLocked(selectedNode, 'delete')
+    : selectedNodes.length >= 2
+      ? selectedNodes.every((n) => isNodeLocked(n, 'delete'))
+      : false;
+  const singleLockMode: NodeLockMode = selectedNode?.data?.lockMode ?? 'none';
+  const multiLockModes = new Set(selectedNodes.map((n) => n.data?.lockMode ?? 'none'));
+  const multiLockValue: NodeLockMode | 'mixed' =
+    multiLockModes.size === 1 ? Array.from(multiLockModes)[0] : 'mixed';
   const selectClass =
     'w-full text-[11px] px-1.5 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
 
@@ -324,13 +420,17 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
             React.createElement(resolveNodeIcon(getNodeRegistryEntry(selectedNode.type)?.icon), {
               className: 'w-4 h-4 text-fs-primary shrink-0',
             })
+          ) : selectedNodes.length >= 2 ? (
+            <Layers className="w-4 h-4 text-fs-primary shrink-0" />
           ) : (
             <Spline className="w-4 h-4 text-fs-primary shrink-0" />
           )}
           <span className="text-xs font-semibold text-fs-text truncate">
             {selectedNode
               ? getNodeRegistryEntry(selectedNode.type)?.label || '节点属性'
-              : '连线属性'}
+              : selectedNodes.length >= 2
+                ? `已选 ${selectedNodes.length} 个节点`
+                : '连线属性'}
           </span>
         </div>
 
@@ -569,7 +669,21 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 </div>
               </div>
             )}
+
+            <LockModeControl
+              value={singleLockMode}
+              onChange={(mode) => updateNodeData(selectedNode.id, { lockMode: mode })}
+            />
           </>
+        )}
+
+        {selectedNodes.length >= 2 && (
+          <div className="space-y-2">
+            <p className="text-[11px] text-[var(--fs-text-muted)]">
+              批量管理已选节点的锁定状态或删除，可在上方工具栏进行组合与对齐。
+            </p>
+            <LockModeControl value={multiLockValue} onChange={setSelectedLockMode} />
+          </div>
         )}
 
         {selectedEdge && (
@@ -583,6 +697,34 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
 
             <div className="space-y-2.5 pt-3 border-t border-[var(--fs-border)]">
               <div className="text-[11px] font-semibold text-[var(--fs-text)]">外观</div>
+
+              <div>
+                <label className="text-[11px] font-medium text-[var(--fs-text-muted)] block mb-1">
+                  连线方式
+                </label>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)]">
+                  {EDGE_ROUTING_TYPES.map((rt) => {
+                    const currentRouting = resolveEdgeRoutingType(selectedEdge);
+                    const active = currentRouting === rt;
+                    return (
+                      <button
+                        key={rt}
+                        type="button"
+                        aria-label={EDGE_ROUTING_LABELS[rt]}
+                        aria-pressed={active}
+                        onClick={() => updateEdgeData(selectedEdge.id, { routingType: rt as SpecEdgeRouting })}
+                        className={`py-1 px-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--fs-surface)] text-[var(--fs-primary)] font-medium shadow-xs ring-1 ring-[var(--fs-primary)]/30'
+                            : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-surface)]/60'
+                        }`}
+                      >
+                        {EDGE_ROUTING_LABELS[rt]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <PaletteColorPicker
                 label="线条颜色"
@@ -664,12 +806,12 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
       <div className="p-3 border-t border-[var(--fs-border)] mt-auto shrink-0 bg-[var(--fs-surface)]">
         <button
           type="button"
-          disabled={selectedNode ? nodeDeleteDisabled : false}
+          disabled={selectedNode || selectedNodes.length >= 2 ? nodeDeleteDisabled : false}
           onClick={() => deleteSelected()}
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--fs-palette-4)] hover:bg-[var(--fs-palette-4)]/10 border border-[var(--fs-palette-4)]/30 hover:border-[var(--fs-palette-4)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Trash2 className="w-3.5 h-3.5" />
-          <span>{selectedNode ? '删除节点' : '删除连线'}</span>
+          <span>{selectedNode ? '删除节点' : selectedNodes.length >= 2 ? '删除已选节点' : '删除连线'}</span>
         </button>
       </div>
     </aside>

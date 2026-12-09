@@ -32,7 +32,7 @@ export interface CircuitLayoutBox {
 export interface CircuitEdgePlan {
   sourceHandle: 'top' | 'right' | 'bottom' | 'left';
   targetHandle: 'top' | 'right' | 'bottom' | 'left';
-  routingType: 'orthogonal' | 'straight';
+  routingType: 'orthogonal' | 'straight' | 'brace';
   waypoints?: XYPosition[];
 }
 
@@ -206,7 +206,7 @@ export function layoutCircuitFlowGraph(
   edges: readonly CircuitLayoutInputEdge[],
   opts?: {
     direction?: 'DOWN' | 'RIGHT';
-    edgeRouting?: 'orthogonal' | 'straight';
+    edgeRouting?: 'orthogonal' | 'straight' | 'brace';
     origin?: XYPosition;
     mainGap?: number;
     sideGap?: number;
@@ -968,8 +968,8 @@ export function layoutCircuitFlowGraph(
           routingType: 'straight',
         };
       }
-    } else if (routingMode === 'straight') {
-      plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: 'straight' };
+    } else if (routingMode === 'straight' || routingMode === 'brace') {
+      plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: routingMode };
     } else {
       const outDeg = (cfAdj.get(e.from) ?? []).length;
       const inDeg = (cfParents.get(e.to) ?? []).length;

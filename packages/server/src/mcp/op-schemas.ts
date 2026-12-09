@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod';
-import { borderHandleSchema, EDGE_STROKE_STYLES, FLOW_NODE_TYPES, diagramSpecSchema } from '@flowstudio/shared';
+import { borderHandleSchema, EDGE_ROUTING_TYPES, EDGE_STROKE_STYLES, FLOW_NODE_TYPES, diagramSpecSchema } from '@flowstudio/shared';
 
 const positionSchema = z.object({ x: z.number(), y: z.number() });
 
@@ -18,7 +18,7 @@ const edgeStyleSchema = z.object({
 }).passthrough();
 
 const edgeStrokeStyleSchema = z.enum(EDGE_STROKE_STYLES);
-const edgeRoutingSchema = z.enum(['orthogonal', 'straight']);
+const edgeRoutingSchema = z.enum(EDGE_ROUTING_TYPES);
 
 const flowNodeTypeSchema = z.enum([...FLOW_NODE_TYPES]);
 
@@ -146,7 +146,7 @@ export const getDrawingTemplateInputSchema = z.object({
     'timeline-annotated',
     'org-chart',
   ]),
-  edgeRouting: z.enum(['orthogonal', 'straight']),
+  edgeRouting: z.enum(EDGE_ROUTING_TYPES),
   orientation: z.enum(['vertical', 'horizontal']).optional(),
 });
 
@@ -161,7 +161,7 @@ export const autoLayoutInputSchema = z.object({
   diagramId: z.string().min(1),
   direction: z.enum(['RIGHT', 'DOWN']).optional().describe('排版方向：DOWN (纵向默认) 或 RIGHT (横向)'),
   mode: z.enum(['circuit', 'layered', 'tree']).optional().describe('排版模式：circuit (电路控制流) / layered (ELK分层) / tree (树状纯直线)'),
-  edgeRouting: z.enum(['orthogonal', 'straight']).optional().describe('可选覆盖连线路由：orthogonal 正交折线 / straight 纯直线；省略则自动保留原图路由'),
+  edgeRouting: z.enum(EDGE_ROUTING_TYPES).optional().describe('可选覆盖连线路由：orthogonal 正交折线 / straight 纯直线 / brace 大括号；省略则自动保留原图路由'),
   agentName: z.string().optional(),
 });
 

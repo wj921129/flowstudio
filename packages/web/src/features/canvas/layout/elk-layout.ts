@@ -3,25 +3,27 @@ import {
   type CircuitEdgePlan,
   distributeEdgePorts,
   isAutoManagedPort,
+  isBraceEdge,
   isStraightEdge,
   layoutCircuitFlowGraph,
   layoutTreeGraph,
   resolveNodeTitle,
   type FlowEdge,
   type FlowNode,
+  type SpecEdgeRouting,
   type XYPosition,
 } from '@flowstudio/shared';
 
 export interface LayoutOptions {
   direction?: 'RIGHT' | 'DOWN';
   mode?: 'circuit' | 'layered' | 'tree';
-  edgeRouting?: 'orthogonal' | 'straight';
+  edgeRouting?: SpecEdgeRouting;
   nodeSpacing?: number;
   layerSpacing?: number;
   padding?: number;
 }
 
-const defaultOptions: Required<Omit<LayoutOptions, 'mode' | 'edgeRouting'>> & { mode: 'circuit' | 'layered' | 'tree'; edgeRouting?: 'orthogonal' | 'straight' } = {
+const defaultOptions: Required<Omit<LayoutOptions, 'mode' | 'edgeRouting'>> & { mode: 'circuit' | 'layered' | 'tree'; edgeRouting?: SpecEdgeRouting } = {
   direction: 'DOWN',
   mode: 'layered',
   edgeRouting: undefined,
@@ -34,9 +36,9 @@ const elkInstance = new ELK();
 
 function inferDiagramEdgeRouting(
   edges: FlowEdge[],
-  explicit?: 'orthogonal' | 'straight',
+  explicit?: SpecEdgeRouting,
   nodes?: FlowNode[],
-): 'orthogonal' | 'straight' {
+): SpecEdgeRouting {
   if (explicit) return explicit;
   const biz = edges.filter((e) => e.data?.kind !== 'loop' && e.data?.kind !== 'annotate');
   if (biz.length === 0) return 'orthogonal';
@@ -53,6 +55,8 @@ function inferDiagramEdgeRouting(
   );
   const mainBiz = biz.filter((e) => !earlyIds.has(e.target));
   const pool = mainBiz.length > 0 ? mainBiz : biz;
+  const braceCount = pool.filter((e) => isBraceEdge(e)).length;
+  if (braceCount / pool.length > 0.5) return 'brace';
   const straightCount = pool.filter((e) => isStraightEdge(e)).length;
   return straightCount / pool.length > 0.5 ? 'straight' : 'orthogonal';
 }
@@ -66,8 +70,8 @@ function refreshLayoutEdgePorts(
     isCircuitMode?: boolean;
     circuitPlans?: Map<string, CircuitEdgePlan>;
     flowDirection?: 'DOWN' | 'RIGHT';
-    explicitEdgeRouting?: 'orthogonal' | 'straight';
-    inferredRouting?: 'orthogonal' | 'straight';
+    explicitEdgeRouting?: SpecEdgeRouting;
+    inferredRouting?: SpecEdgeRouting;
   },
 ): FlowEdge[] {
   if (edges.length === 0) return edges;
@@ -122,20 +126,20 @@ function refreshLayoutEdgePorts(
   return distributed.map((edge) => {
     if (fixedEdgeIds.has(edge.id)) return edge;
     const plan = planById.get(edge.id);
-    const prevRouting = edge.data?.routingType ?? (edge.type as 'orthogonal' | 'straight' | undefined);
+    const prevRouting = edge.data?.routingType ?? (edge.type as SpecEdgeRouting | undefined);
     const targetRouting = opts?.explicitEdgeRouting
       ? plan?.routingType ?? opts.explicitEdgeRouting
       : opts?.isCircuitMode && plan?.routingType === 'straight'
       ? 'straight'
       : plan?.routingType === 'orthogonal' && opts?.inferredRouting === 'straight'
       ? 'orthogonal'
-      : prevRouting === 'straight' || prevRouting === 'orthogonal'
+      : prevRouting === 'straight' || prevRouting === 'orthogonal' || prevRouting === 'brace'
       ? prevRouting
       : opts?.inferredRouting ?? 'orthogonal';
     const nextData = { ...(edge.data ?? {}), routingType: targetRouting } as Record<string, unknown>;
-    if (targetRouting === 'straight') {
+    if (targetRouting === 'straight' || targetRouting === 'brace') {
       delete nextData.waypoints;
-      return { ...edge, type: 'straight', data: nextData as FlowEdge['data'] };
+      return { ...edge, type: targetRouting, data: nextData as FlowEdge['data'] };
     }
     if (plan?.waypoints && bothAutoIds.has(edge.id)) {
       nextData.waypoints = plan.waypoints;
@@ -173,7 +177,7 @@ function layoutCircuitDiagram(
   nodes: FlowNode[],
   edges: FlowEdge[],
   direction: 'DOWN' | 'RIGHT',
-  explicitEdgeRouting?: 'orthogonal' | 'straight',
+  explicitEdgeRouting?: SpecEdgeRouting,
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const inferredRouting = inferDiagramEdgeRouting(edges, explicitEdgeRouting, nodes);
   const circuitRes = layoutCircuitFlowGraph(
@@ -225,7 +229,7 @@ function layoutTreeDiagram(
   nodes: FlowNode[],
   edges: FlowEdge[],
   direction: 'DOWN' | 'RIGHT',
-  explicitEdgeRouting?: 'orthogonal' | 'straight',
+  explicitEdgeRouting?: SpecEdgeRouting,
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const treeRes = layoutTreeGraph(
     nodes.map((n) => {
@@ -353,7 +357,7 @@ async function layoutStandardFlowchart(
     });
 
     const nextEdges = refreshedEdges.map((edge) => {
-      if (isStraightEdge(edge)) return edge;
+      if (isStraightEdge(edge) || isBraceEdge(edge)) return edge;
       const wp = waypointsMap.get(edge.id);
       if (!wp || wp.length === 0) return edge;
       return {

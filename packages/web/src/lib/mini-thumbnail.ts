@@ -1,6 +1,7 @@
 import {
   getDefaultNodeSize,
   getShapeBorderNormalizedPoint,
+  isBraceEdge,
   isStraightEdge,
   parseBorderAnchorHandle,
   renderSpec,
@@ -236,7 +237,7 @@ export function generateMiniSvgThumbnail(nodes: FlowNode[], edges: FlowEdge[]): 
     maxY = Math.max(maxY, b.y + b.h);
   }
   for (const edge of edges) {
-    if (isStraightEdge(edge)) continue;
+    if (isStraightEdge(edge) || isBraceEdge(edge)) continue;
     for (const wp of edge.data?.waypoints ?? []) {
       minX = Math.min(minX, wp.x);
       minY = Math.min(minY, wp.y);

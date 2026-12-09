@@ -9,7 +9,7 @@ export interface DiagramBridgeState {
   themeId?: string;
   paradigm?: string;
   orientation?: 'horizontal' | 'vertical';
-  edgeRouting?: 'orthogonal' | 'straight';
+  edgeRouting?: 'orthogonal' | 'straight' | 'brace';
   isLocal?: boolean;
   metaOnly?: boolean;
 }

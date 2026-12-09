@@ -31,6 +31,25 @@ describe('Anchor Lock (事前防线：节点/泳道锚定锁)', () => {
     expect(useFlowStore.getState().nodes[0].data?.lockMode).toBe('none');
   });
 
+  it('setSelectedLockMode 支持单选与多选混合态批量设置及从 full 解锁', () => {
+    const store = useFlowStore.getState();
+    const n1 = store.addNode('process', { x: 100, y: 100 });
+    const n2 = store.addNode('decision', { x: 260, y: 100 });
+
+    store.updateNodeData(n1.id, { lockMode: 'full' });
+    useFlowStore.setState({ selectedNodeIds: [n1.id] });
+    (useFlowStore.getState() as any).setSelectedLockMode('none');
+    expect(useFlowStore.getState().nodes.find((n) => n.id === n1.id)?.data?.lockMode).toBe('none');
+
+    store.updateNodeData(n1.id, { lockMode: 'position' });
+    useFlowStore.setState({ selectedNodeIds: [n1.id, n2.id] });
+    (useFlowStore.getState() as any).setSelectedLockMode('full');
+    expect(useFlowStore.getState().nodes.every((n) => n.data?.lockMode === 'full')).toBe(true);
+
+    (useFlowStore.getState() as any).setSelectedLockMode('none');
+    expect(useFlowStore.getState().nodes.every((n) => n.data?.lockMode === 'none')).toBe(true);
+  });
+
   it('prevents deletion and label mutation on full locked nodes', () => {
     const store = useFlowStore.getState();
     const normalNode = store.addNode('process', { x: 50, y: 50 });

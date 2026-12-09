@@ -223,6 +223,27 @@ describe('elk-layout: Flowchart & Swimlane Auto-Layout Engine', () => {
     expect(hTreeRes.edges[0].targetHandle).toBe('left');
   });
 
+  it('layoutDiagram 保留 brace 路由与显式 edgeRouting: brace 并清理 waypoints', async () => {
+    const bNodes: FlowNode[] = [
+      { id: 'r', type: 'process', position: { x: 0, y: 0 }, width: 140, height: 60, data: { label: '主干', type: 'process' } },
+      { id: 'a', type: 'process', position: { x: 0, y: 0 }, width: 140, height: 60, data: { label: '分支A', type: 'process' } },
+      { id: 'b', type: 'process', position: { x: 0, y: 0 }, width: 140, height: 60, data: { label: '分支B', type: 'process' } },
+    ];
+    const bEdges: FlowEdge[] = [
+      { id: 'e1', source: 'r', target: 'a', type: 'brace', data: { routingType: 'brace', waypoints: [{ x: 10, y: 20 }] } },
+      { id: 'e2', source: 'r', target: 'b', type: 'brace', data: { routingType: 'brace' } },
+    ];
+    const autoRes = await layoutDiagram(bNodes, bEdges, { mode: 'tree', direction: 'RIGHT' });
+    expect(autoRes.edges.every((e) => e.type === 'brace' && e.data?.routingType === 'brace' && !e.data?.waypoints)).toBe(true);
+
+    const explicitRes = await layoutDiagram(
+      bNodes,
+      bEdges.map((e) => ({ ...e, type: 'orthogonal', data: { routingType: 'orthogonal' } })),
+      { mode: 'layered', direction: 'RIGHT', edgeRouting: 'brace' } as any,
+    );
+    expect(explicitRes.edges.every((e) => e.type === 'brace' && e.data?.routingType === 'brace' && !e.data?.waypoints)).toBe(true);
+  });
+
   it('前端新建泳道池与空画布新建泳道均默认 vertical 纵向布局', async () => {
     const { useFlowStore } = await import('../src/stores/flow-store.js');
     useFlowStore.setState({ nodes: [], edges: [], selectedNodeIds: [], historyPast: [] } as any);

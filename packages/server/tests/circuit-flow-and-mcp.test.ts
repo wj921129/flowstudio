@@ -431,4 +431,73 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     expect(snap2.find((n) => n.id === 'lane-host')!.position).toEqual({ x: 0, y: 40 });
     expect(snap2.find((n) => n.id === 'pool')!.height).toBe(pool1.height);
   });
+
+  it('MCP 工具全链路支持 brace 大括号连线（get_drawing_template / scaffold_diagram / apply_ops / auto_layout / get_diagram）', async () => {
+    const tplRes = await callTool(server, 'get_drawing_template', {
+      diagramType: 'tree',
+      edgeRouting: 'brace',
+      orientation: 'horizontal',
+    });
+    expect(tplRes.isError, tplRes.text).toBe(false);
+    expect(tplRes.data.edgeRouting).toBe('brace');
+    expect(tplRes.data.routingSummary).toContain('大括号');
+
+    const id = await newDiagram('大括号MCP链路');
+    const scaf = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'tree',
+        orientation: 'horizontal',
+        edgeRouting: 'brace',
+        nodes: [
+          { id: 'root', title: '调度中心' },
+          { id: 'a', title: '订单' },
+          { id: 'b', title: '支付' },
+        ],
+        edges: [
+          { from: 'root', to: 'a', label: 'A' },
+          { from: 'root', to: 'b', label: 'B' },
+        ],
+      },
+    });
+    expect(scaf.isError, scaf.text).toBe(false);
+
+    const addEdgeRes = await callTool(server, 'apply_ops', {
+      diagramId: id,
+      ops: [
+        { op: 'add_node', id: 'c', title: '库存' },
+        { op: 'connect', source: 'root', target: 'c', routingType: 'brace', label: 'C' },
+      ],
+    });
+    expect(addEdgeRes.isError, addEdgeRes.text).toBe(false);
+
+    const layoutRes = await callTool(server, 'auto_layout', {
+      diagramId: id,
+      direction: 'RIGHT',
+      mode: 'tree',
+      edgeRouting: 'brace',
+    });
+    expect(layoutRes.isError, layoutRes.text).toBe(false);
+
+    const diag = await callTool(server, 'get_diagram', { diagramId: id });
+    expect(diag.isError, diag.text).toBe(false);
+    expect(diag.data.edgeRouting).toBe('brace');
+    expect(diag.data.edges).toHaveLength(3);
+    for (const edge of diag.data.edges) {
+      expect(edge.routingType).toBe('brace');
+    }
+
+    const firstEdgeId = diag.data.edges[0].id as string;
+    const updRes = await callTool(server, 'apply_ops', {
+      diagramId: id,
+      ops: [{ op: 'update_edge', id: firstEdgeId, routingType: 'orthogonal' }],
+    });
+    expect(updRes.isError, updRes.text).toBe(false);
+
+    const backRes = await callTool(server, 'apply_ops', {
+      diagramId: id,
+      ops: [{ op: 'update_edge', id: firstEdgeId, routingType: 'brace' }],
+    });
+    expect(backRes.isError, backRes.text).toBe(false);
+  });
 });

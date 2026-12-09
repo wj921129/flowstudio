@@ -45,7 +45,7 @@ export interface AutoLayoutInput {
   diagramId: string;
   direction?: 'RIGHT' | 'DOWN';
   mode?: 'circuit' | 'layered' | 'tree';
-  edgeRouting?: 'orthogonal' | 'straight';
+  edgeRouting?: 'orthogonal' | 'straight' | 'brace';
   agentName?: string;
 }
 
@@ -68,7 +68,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
         const metaMap = doc.getMap<unknown>('meta');
         const paradigm = metaMap.get('paradigm') as string | undefined;
         const orientation = metaMap.get('orientation') as string | undefined;
-        const metaEdgeRouting = metaMap.get('edgeRouting') as 'orthogonal' | 'straight' | undefined;
+        const metaEdgeRouting = metaMap.get('edgeRouting') as 'orthogonal' | 'straight' | 'brace' | undefined;
         const children: Array<{
           id: string;
           type: string;
@@ -196,10 +196,13 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
       );
       const mainBizEdges = bizEdges.filter((e) => !earlyIds.has(e.targets[0]));
       const routingPool = mainBizEdges.length > 0 ? mainBizEdges : bizEdges;
+      const braceCount = routingPool.filter((e) => e.routing === 'brace').length;
       const straightCount = routingPool.filter((e) => e.routing === 'straight').length;
-      const inferredRouting: 'orthogonal' | 'straight' =
-        graph.metaEdgeRouting === 'straight' || graph.metaEdgeRouting === 'orthogonal'
+      const inferredRouting: 'orthogonal' | 'straight' | 'brace' =
+        graph.metaEdgeRouting === 'straight' || graph.metaEdgeRouting === 'orthogonal' || graph.metaEdgeRouting === 'brace'
           ? graph.metaEdgeRouting
+          : routingPool.length > 0 && braceCount / routingPool.length > 0.5
+          ? 'brace'
           : routingPool.length > 0 && straightCount / routingPool.length > 0.5
           ? 'straight'
           : 'orthogonal';
@@ -662,12 +665,12 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
               ? 'straight'
               : plan?.routingType === 'orthogonal' && effectiveEdgeRouting === 'straight'
               ? 'orthogonal'
-              : prevRouting === 'straight' || prevRouting === 'orthogonal'
+              : prevRouting === 'straight' || prevRouting === 'orthogonal' || prevRouting === 'brace'
               ? prevRouting
               : effectiveEdgeRouting;
-          if (targetRouting === 'straight') {
-            edgeMap.set('type', 'straight');
-            nextData.routingType = 'straight';
+          if (targetRouting === 'straight' || targetRouting === 'brace') {
+            edgeMap.set('type', targetRouting);
+            nextData.routingType = targetRouting;
             delete nextData.waypoints;
           } else {
             edgeMap.set('type', 'orthogonal');

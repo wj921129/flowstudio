@@ -387,7 +387,7 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(tokensCss).toContain('.react-flow:not(.fs-cursor-pan):not(.fs-cursor-connect) .react-flow__node.draggable');
   });
 
-  it('底部工具栏连线模式固定正交且线型按钮采用悬停向上弹窗选择', () => {
+  it('底部工具栏连线模式与线型按钮均采用悬停向上弹窗选择，支持折线/直线/大括号', () => {
     const toolbarCode = fs.readFileSync(
       path.resolve(__dirname, '../src/features/toolbar/floating-toolbar.tsx'),
       'utf-8'
@@ -395,11 +395,9 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(toolbarCode).toContain('onMouseEnter={() => setOpen(true)}');
     expect(toolbarCode).toContain('onMouseLeave={() => setOpen(false)}');
     expect(toolbarCode).toContain('bottom-full left-1/2 -translate-x-1/2 pb-2');
-    expect(toolbarCode).not.toContain('EDGE_MODE_OPTIONS');
+    expect(toolbarCode).toContain('EDGE_MODE_OPTIONS');
     expect(toolbarCode).toContain('LINE_STYLE_OPTIONS');
-    expect(toolbarCode).toContain('label="正交连线"');
-    expect(toolbarCode).not.toContain('toggleEdgeConnectMode');
-    expect(toolbarCode).not.toContain('handleLineStyleCycle');
+    expect(toolbarCode).toContain('EDGE_ROUTING_LABELS');
     expect(toolbarCode).toMatch(/handleActivateConnectTool[\s\S]*?setActiveTool\('connect'\)/);
 
     useFlowStore.setState({
@@ -411,12 +409,13 @@ describe('画布交互体验与视觉改造回归测试', () => {
       edgeConnectMode: 'orthogonal',
       edgeLineStyle: 'solid',
     });
-    useFlowStore.getState().setEdgeConnectMode('straight');
-    expect(useFlowStore.getState().edgeConnectMode).toBe('orthogonal');
+    useFlowStore.getState().setEdgeConnectMode('brace' as any);
+    expect(useFlowStore.getState().edgeConnectMode).toBe('brace');
     useFlowStore.getState().setEdgeLineStyle('dashed');
     useFlowStore.getState().onConnect({ source: 'n1', target: 'n2', sourceHandle: null, targetHandle: null });
     const created = useFlowStore.getState().edges[0];
-    expect(created.type).toBe('orthogonal');
+    expect(created.type).toBe('brace');
+    expect(created.data?.routingType).toBe('brace');
     expect(created.data?.style?.strokeStyle).toBe('dashed');
   });
 

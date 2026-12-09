@@ -137,7 +137,9 @@ export function diffRendered(
     const exData = (ex.data as Record<string, unknown> | undefined) ?? {};
     const reData = (re.data as Record<string, unknown> | undefined) ?? {};
     const data: Record<string, unknown> = { ...exData, ...reData };
-    if (re.type === 'straight' || reData.routingType === 'straight') delete data.waypoints;
+    if (re.type === 'straight' || re.type === 'brace' || reData.routingType === 'straight' || reData.routingType === 'brace') {
+      delete data.waypoints;
+    }
     const exStyle = exData.style && typeof exData.style === 'object' ? (exData.style as Record<string, unknown>) : undefined;
     const reStyle = reData.style && typeof exData.style === 'object' ? (reData.style as Record<string, unknown>) : undefined;
     if (exStyle || reStyle) {

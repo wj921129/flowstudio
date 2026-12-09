@@ -3,7 +3,7 @@
  * @description 遵循 MCP JSON-RPC 2.0 规范，定义 FlowStudio 7 大协同操作工具
  */
 
-import type { EdgeStrokeStyle } from '@flowstudio/shared';
+import type { EdgeStrokeStyle, SpecEdgeRouting } from '@flowstudio/shared';
 
 export interface McpToolDefinition {
   name: string;
@@ -30,12 +30,12 @@ export type McpOp =
   | { op: 'add_node'; type?: string; title?: string; label?: string; content?: string; description?: string; id?: string; laneId?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
   | { op: 'update_node'; id: string; title?: string; label?: string; content?: string; description?: string; earlyExit?: boolean; style?: Record<string, unknown> }
   | { op: 'delete_node'; id: string }
-  | { op: 'connect'; source: string; target: string; sourceHandle?: string; targetHandle?: string; label?: string; kind?: 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree'; strokeStyle?: EdgeStrokeStyle; routingType?: 'orthogonal' | 'straight'; style?: Record<string, unknown> }
+  | { op: 'connect'; source: string; target: string; sourceHandle?: string; targetHandle?: string; label?: string; kind?: 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree'; strokeStyle?: EdgeStrokeStyle; routingType?: SpecEdgeRouting; style?: Record<string, unknown> }
   | { op: 'disconnect'; edgeId?: string; source?: string; target?: string }
   | { op: 'add_lane'; label: string; id?: string; poolId?: string }
   | { op: 'move_to_lane'; nodeId: string; laneId: string }
   | { op: 'move_node'; id: string; position: { x: number; y: number } }
-  | { op: 'update_edge'; id: string; label?: string; sourceHandle?: string; targetHandle?: string; strokeStyle?: EdgeStrokeStyle; routingType?: 'orthogonal' | 'straight'; style?: Record<string, unknown> }
+  | { op: 'update_edge'; id: string; label?: string; sourceHandle?: string; targetHandle?: string; strokeStyle?: EdgeStrokeStyle; routingType?: SpecEdgeRouting; style?: Record<string, unknown> }
   | {
       op: 'insert_between';
       source: string;
@@ -46,7 +46,7 @@ export type McpOp =
       downstreamLabel?: string;
       direction?: 'RIGHT' | 'DOWN';
       strokeStyle?: EdgeStrokeStyle;
-      routingType?: 'orthogonal' | 'straight';
+      routingType?: SpecEdgeRouting;
     };
 
 export interface CompactDiagram {
@@ -54,7 +54,7 @@ export interface CompactDiagram {
   title: string;
   paradigm?: string;
   orientation?: 'horizontal' | 'vertical';
-  edgeRouting?: 'orthogonal' | 'straight';
+  edgeRouting?: SpecEdgeRouting;
   mainOrder?: string[];
   lanes: Array<{ id: string; label: string }>;
   nodes: Array<{
@@ -79,6 +79,6 @@ export interface CompactDiagram {
     label?: string;
     kind?: 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree';
     strokeStyle?: EdgeStrokeStyle;
-    routingType?: 'orthogonal' | 'straight';
+    routingType?: SpecEdgeRouting;
   }>;
 }

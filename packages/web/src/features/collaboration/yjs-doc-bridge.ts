@@ -56,7 +56,7 @@ export class YjsDiagramBridge {
   private cachedThemeId: string = DEFAULT_THEME_ID;
   private cachedParadigm: string | undefined;
   private cachedOrientation: 'horizontal' | 'vertical' | undefined;
-  private cachedEdgeRouting: 'orthogonal' | 'straight' | undefined;
+  private cachedEdgeRouting: 'orthogonal' | 'straight' | 'brace' | undefined;
 
   constructor(doc: Y.Doc, options: YjsDiagramBridgeOptions) {
     this.doc = doc;
@@ -104,18 +104,18 @@ export class YjsDiagramBridge {
     });
   }
 
-  getDiagramMeta(): { paradigm?: string; orientation?: 'horizontal' | 'vertical'; edgeRouting?: 'orthogonal' | 'straight' } {
+  getDiagramMeta(): { paradigm?: string; orientation?: 'horizontal' | 'vertical'; edgeRouting?: 'orthogonal' | 'straight' | 'brace' } {
     const p = this.metaMap.get('paradigm');
     const o = this.metaMap.get('orientation');
     const r = this.metaMap.get('edgeRouting');
     return {
       paradigm: typeof p === 'string' ? p : undefined,
       orientation: o === 'horizontal' || o === 'vertical' ? o : undefined,
-      edgeRouting: r === 'orthogonal' || r === 'straight' ? r : undefined,
+      edgeRouting: r === 'orthogonal' || r === 'straight' || r === 'brace' ? r : undefined,
     };
   }
 
-  setDiagramMeta(patch: { paradigm?: string; orientation?: 'horizontal' | 'vertical'; edgeRouting?: 'orthogonal' | 'straight' }, origin: string = this.localClientId): void {
+  setDiagramMeta(patch: { paradigm?: string; orientation?: 'horizontal' | 'vertical'; edgeRouting?: 'orthogonal' | 'straight' | 'brace' }, origin: string = this.localClientId): void {
     this.transact(() => {
       if (patch.paradigm !== undefined) this.metaMap.set('paradigm', patch.paradigm);
       if (patch.orientation !== undefined) this.metaMap.set('orientation', patch.orientation);
@@ -275,7 +275,12 @@ export class YjsDiagramBridge {
         for (const [k, v] of Object.entries(patch.data)) {
           if (v === undefined) delete merged[k];
         }
-        if (patch.type === 'straight' || merged.routingType === 'straight') {
+        if (
+          patch.type === 'straight' ||
+          patch.type === 'brace' ||
+          merged.routingType === 'straight' ||
+          merged.routingType === 'brace'
+        ) {
           delete merged.waypoints;
         }
         this.setJsonField(edgeItem, 'data', merged);

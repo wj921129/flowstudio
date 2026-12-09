@@ -5,6 +5,7 @@
 
 import {
   getNodeRegistryEntry,
+  isBraceEdge,
   isStraightEdge,
   projectPointToNodeBorder,
   formatBorderAnchorHandle,
@@ -790,6 +791,130 @@ export function buildStraightEdgePath(
   };
 }
 
+function isHorizontalAnchor(dir?: EdgeAnchorDirection): boolean {
+  return dir === 'left' || dir === 'right';
+}
+
+function isVerticalAnchor(dir?: EdgeAnchorDirection): boolean {
+  return dir === 'top' || dir === 'bottom';
+}
+
+export function resolveBraceAxis(
+  source: XYPosition,
+  target: XYPosition,
+  sourcePosition?: EdgeAnchorDirection,
+  targetPosition?: EdgeAnchorDirection
+): 'horizontal' | 'vertical' {
+  if (isHorizontalAnchor(sourcePosition) && isHorizontalAnchor(targetPosition)) return 'horizontal';
+  if (isVerticalAnchor(sourcePosition) && isVerticalAnchor(targetPosition)) return 'vertical';
+  const dx = Math.abs(target.x - source.x);
+  const dy = Math.abs(target.y - source.y);
+  if (dx > dy + 4) return 'horizontal';
+  if (dy > dx + 4) return 'vertical';
+  if (isHorizontalAnchor(sourcePosition)) return 'horizontal';
+  if (isVerticalAnchor(sourcePosition)) return 'vertical';
+  return dx >= dy ? 'horizontal' : 'vertical';
+}
+
+function resolveBraceControls(
+  source: XYPosition,
+  target: XYPosition,
+  axis: 'horizontal' | 'vertical'
+): { c1: XYPosition; c2: XYPosition } {
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
+  if (axis === 'horizontal') {
+    return {
+      c1: { x: source.x + dx * 0.52, y: source.y },
+      c2: { x: source.x + dx * 0.42, y: target.y },
+    };
+  }
+  return {
+    c1: { x: source.x, y: source.y + dy * 0.52 },
+    c2: { x: target.x, y: source.y + dy * 0.42 },
+  };
+}
+
+function evalCubicBezier(p0: XYPosition, p1: XYPosition, p2: XYPosition, p3: XYPosition, t: number): XYPosition {
+  const u = 1 - t;
+  const uu = u * u;
+  const tt = t * t;
+  const uuu = uu * u;
+  const ttt = tt * t;
+  return {
+    x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+    y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
+  };
+}
+
+export function sampleBracePolyline(
+  source: XYPosition,
+  target: XYPosition,
+  sourcePosition?: EdgeAnchorDirection,
+  targetPosition?: EdgeAnchorDirection,
+  steps = 16
+): XYPosition[] {
+  if (Math.hypot(target.x - source.x, target.y - source.y) < 0.5) {
+    return [source, target];
+  }
+  const axis = resolveBraceAxis(source, target, sourcePosition, targetPosition);
+  const { c1, c2 } = resolveBraceControls(source, target, axis);
+  const count = Math.max(4, steps);
+  const pts: XYPosition[] = [source];
+  for (let i = 1; i < count; i++) {
+    pts.push(evalCubicBezier(source, c1, c2, target, i / count));
+  }
+  pts.push(target);
+  return pts;
+}
+
+export function buildBraceEdgePath(
+  source: XYPosition,
+  target: XYPosition,
+  sourcePosition?: EdgeAnchorDirection,
+  targetPosition?: EdgeAnchorDirection
+): {
+  path: string;
+  waypoints: XYPosition[];
+  labelPosition: XYPosition;
+  segments: PathSegment[];
+  polylinePoints: XYPosition[];
+} {
+  const dist = Math.hypot(target.x - source.x, target.y - source.y);
+  if (dist < 0.5) {
+    const midpoint = { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 };
+    return {
+      path: `M ${source.x} ${source.y} L ${target.x} ${target.y}`,
+      waypoints: [],
+      labelPosition: midpoint,
+      segments: [{ index: 0, start: source, end: target, midpoint }],
+      polylinePoints: [source, target],
+    };
+  }
+
+  const axis = resolveBraceAxis(source, target, sourcePosition, targetPosition);
+  const { c1, c2 } = resolveBraceControls(source, target, axis);
+  const path = `M ${source.x} ${source.y} C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${target.x} ${target.y}`;
+  const polylinePoints = sampleBracePolyline(source, target, sourcePosition, targetPosition, 16);
+  const labelPosition = evalCubicBezier(source, c1, c2, target, 0.5);
+  const segments: PathSegment[] = polylinePoints.slice(0, -1).map((a, index) => {
+    const b = polylinePoints[index + 1];
+    return {
+      index,
+      start: a,
+      end: b,
+      midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+  });
+  return {
+    path,
+    waypoints: [],
+    labelPosition,
+    segments,
+    polylinePoints,
+  };
+}
+
 export interface ResolveStaticEdgePointsParams {
   edge?: {
     type?: string | null;
@@ -814,6 +939,9 @@ export function resolveStaticEdgePoints({
 }: ResolveStaticEdgePointsParams): XYPosition[] {
   if (isStraightEdge(edge ?? undefined)) {
     return [source, target];
+  }
+  if (isBraceEdge(edge ?? undefined)) {
+    return sampleBracePolyline(source, target, sourcePosition, targetPosition);
   }
   const waypoints = edge?.data?.waypoints;
   if (Array.isArray(waypoints) && waypoints.length > 0) {

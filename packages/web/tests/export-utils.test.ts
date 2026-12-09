@@ -307,4 +307,25 @@ describe('export-utils: Pure Vector SVG & High-Fidelity 9-Node Geometry', () => 
     expect(svg).toContain('d="M 280 120 L 120 240"');
     expect(svg).not.toContain('888');
   });
+
+  it('generateDiagramSvg 对 brace 大括号连线输出平滑采样路径并忽略残余 waypoints', () => {
+    const nodes: FlowNode[] = [
+      { id: 'root', type: 'process', position: { x: 40, y: 100 }, width: 120, height: 60, data: { label: '根', type: 'process' } },
+      { id: 'leaf', type: 'process', position: { x: 280, y: 220 }, width: 120, height: 60, data: { label: '分支', type: 'process' } },
+    ];
+    const edges: FlowEdge[] = [
+      {
+        id: 'e-brace',
+        source: 'root',
+        target: 'leaf',
+        sourceHandle: 'right',
+        targetHandle: 'left',
+        type: 'brace',
+        data: { routingType: 'brace', waypoints: [{ x: 777, y: 777 }] },
+      },
+    ];
+    const svg = generateDiagramSvg(nodes, edges, '大括号SVG');
+    expect(svg).toContain('<path d="M 160 130 L ');
+    expect(svg).not.toContain('777');
+  });
 });

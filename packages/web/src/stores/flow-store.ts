@@ -19,10 +19,12 @@ import type {
   FlowNodeData,
   FlowEdgeData,
   FlowNodeType,
+  NodeLockMode,
+  SpecEdgeRouting,
   XYPosition,
   MermaidBridgeOp,
 } from '@flowstudio/shared';
-import { DEFAULT_EDGE_TYPE, isStraightEdge, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
+import { DEFAULT_EDGE_TYPE, isBraceEdge, isStraightEdge, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
 import { createNodeFromType, generateEdgeId, generateUniqueId, type CreateNodeOptions } from '../lib/node-utils';
 import {
   resolveNodeSemanticRoleFromCounts,
@@ -52,7 +54,7 @@ import { applyDiagramSpacingScale } from '../features/canvas/utils/node-spacing'
  * 画布操作工具模式枚举
  */
 export type ActiveTool = 'select' | 'pan' | 'connect';
-export type EdgeConnectMode = 'orthogonal' | 'straight';
+export type EdgeConnectMode = 'orthogonal' | 'straight' | 'brace';
 
 /**
  * 历史快照单元（用于单机撤销/重做）
@@ -99,7 +101,7 @@ export interface FlowStoreState {
   diagramTitle: string;
   diagramParadigm?: string;
   diagramOrientation?: 'horizontal' | 'vertical';
-  diagramEdgeRouting?: 'orthogonal' | 'straight';
+  diagramEdgeRouting?: SpecEdgeRouting;
 }
 
 /**
@@ -212,7 +214,7 @@ export interface FlowStoreActions {
   setDiagram: (nodes: FlowNode[], edges: FlowEdge[]) => void;
   /** 设置当前图表标题 */
   setDiagramTitle: (title: string) => void;
-  setDiagramMeta: (patch: { paradigm?: string; orientation?: 'horizontal' | 'vertical'; edgeRouting?: 'orthogonal' | 'straight' }) => void;
+  setDiagramMeta: (patch: { paradigm?: string; orientation?: 'horizontal' | 'vertical'; edgeRouting?: SpecEdgeRouting }) => void;
   /** 重置画布图表状态（用于切换图表或离开画布时的状态清理，杜绝跨图残留） */
   resetDiagramState: () => void;
   /** 切换因果链路聚光灯走查模式 */
@@ -223,6 +225,8 @@ export interface FlowStoreActions {
   setFollowingUser: (userId: string | null) => void;
   /** 循环切换选中节点的锁定模式 (none -> position -> full -> none) */
   toggleSelectedLockMode: () => void;
+  /** 批量设置选中节点的锁定模式 */
+  setSelectedLockMode: (mode: NodeLockMode) => void;
   /** 启停 AI 批次 Visual Diff 审阅台 */
   setAiReviewMode: (active: boolean, batchId?: string | null) => void;
   /** 标记保留指定 AI 实体，使其免受整批撤回影响 (FS-028) */
@@ -340,7 +344,7 @@ function syncEdgesWaypointsOnNodeMove(
   let hasCandidate = false;
   for (const e of edges) {
     if (skipEdgeIds?.has(e.id)) continue;
-    if (isStraightEdge(e)) continue;
+    if (isStraightEdge(e) || isBraceEdge(e)) continue;
     if (e.data?.waypoints && e.data.waypoints.length > 0) {
       hasCandidate = true;
       break;
@@ -355,7 +359,7 @@ function syncEdgesWaypointsOnNodeMove(
 
   const nextEdges = edges.map((edge) => {
     if (skipEdgeIds?.has(edge.id)) return edge;
-    if (isStraightEdge(edge)) return edge;
+    if (isStraightEdge(edge) || isBraceEdge(edge)) return edge;
     const waypoints = edge.data?.waypoints;
     if (!waypoints || waypoints.length === 0) return edge;
 
@@ -858,8 +862,9 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   onConnect: (connection: Connection) => {
     if (!connection.source || !connection.target) return;
 
-    const { nodes, edges, historyPast, edgeLineStyle } = get();
-    const newData = {
+    const { nodes, edges, historyPast, edgeLineStyle, edgeConnectMode } = get();
+    const newData: FlowEdgeData = {
+      ...(edgeConnectMode !== 'orthogonal' ? { routingType: edgeConnectMode } : {}),
       ...(edgeLineStyle !== 'solid' ? { style: { strokeStyle: edgeLineStyle } } : {}),
     };
 
@@ -869,7 +874,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       target: connection.target,
       sourceHandle: connection.sourceHandle ?? undefined,
       targetHandle: connection.targetHandle ?? undefined,
-      type: 'orthogonal',
+      type: edgeConnectMode,
       ...(Object.keys(newData).length ? { data: newData } : {}),
       markerEnd: { type: MarkerType.ArrowClosed },
       animated: false,
@@ -1461,16 +1466,20 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
         const nextAnimated =
           data.style?.animated !== undefined ? data.style.animated : e.animated;
         const nextLabel = 'label' in data ? (data.label || undefined) : e.label;
-        const nextType = 'routingType' in data && data.routingType ? 'orthogonal' : e.type;
+        const requestedRouting = 'routingType' in data && data.routingType ? data.routingType : undefined;
+        const nextType = requestedRouting ?? e.type;
         const mergedData: FlowEdgeData = {
           ...e.data,
           ...data,
-          ...( 'routingType' in data && data.routingType ? { routingType: 'orthogonal' as const } : {}),
+          ...(requestedRouting ? { routingType: requestedRouting } : {}),
           style: {
             ...e.data?.style,
             ...data.style,
           },
         };
+        if (requestedRouting === 'straight' || requestedRouting === 'brace') {
+          delete mergedData.waypoints;
+        }
         updatedEdge = {
           ...e,
           type: nextType,
@@ -1530,8 +1539,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     set({ activeTool: tool, alignmentGuides: [] });
   },
 
-  setEdgeConnectMode: (_mode: EdgeConnectMode) => {
-    set({ edgeConnectMode: 'orthogonal' });
+  setEdgeConnectMode: (mode: EdgeConnectMode) => {
+    set({ edgeConnectMode: mode });
   },
 
   setEdgeLineStyle: (style: EdgeStrokeStyle) => {
@@ -1539,7 +1548,10 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   },
 
   toggleEdgeConnectMode: () => {
-    set({ edgeConnectMode: 'orthogonal' });
+    const cur = get().edgeConnectMode;
+    const next: EdgeConnectMode =
+      cur === 'orthogonal' ? 'straight' : cur === 'straight' ? 'brace' : 'orthogonal';
+    set({ edgeConnectMode: next });
   },
 
   setShiftPressed: (pressed: boolean) => {
@@ -2296,6 +2308,19 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     const updates = targetNodes.map((n) => ({
       id: n.id,
       data: { lockMode: nextMode },
+    }));
+    get().batchUpdateNodeData(updates);
+  },
+
+  setSelectedLockMode: (mode: NodeLockMode) => {
+    const { nodes, selectedNodeIds } = get();
+    const selectedSet = new Set(selectedNodeIds);
+    const targetNodes = nodes.filter((n) => selectedSet.has(n.id) || n.selected);
+    if (targetNodes.length === 0) return;
+
+    const updates = targetNodes.map((n) => ({
+      id: n.id,
+      data: { lockMode: mode },
     }));
     get().batchUpdateNodeData(updates);
   },

@@ -8,7 +8,6 @@ import { Panel, useReactFlow } from '@xyflow/react';
 import {
   MousePointer2,
   Hand,
-  CornerDownRight,
   StickyNote,
   Undo2,
   Redo2,
@@ -19,16 +18,48 @@ import {
   Diamond,
 } from 'lucide-react';
 import {
+  EDGE_ROUTING_TYPES,
+  EDGE_ROUTING_LABELS,
   EDGE_STROKE_STYLES,
   EDGE_STROKE_STYLE_LABELS,
   getDefaultNodeSize,
   getEdgeDashArray,
+  resolveEdgeRoutingType,
   type EdgeStrokeStyle,
   type FlowNodeType,
+  type SpecEdgeRouting,
 } from '@flowstudio/shared';
 import { useFlowStore } from '../../stores/flow-store';
 import { useCommentsStore } from '../comments';
 import { ToolbarButton } from './toolbar-button';
+
+const EDGE_MODE_ICONS: Record<SpecEdgeRouting, React.FC<{ className?: string }>> = {
+  orthogonal: ({ className }) => (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 6h7v12h9" />
+      <path d="M17 15l3 3-3 3" />
+    </svg>
+  ),
+  straight: ({ className }) => (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <line x1="4" y1="18" x2="20" y2="6" />
+      <path d="M15 6h5v5" />
+    </svg>
+  ),
+  brace: ({ className }) => (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12 C 13 12, 11 5, 19 5" />
+      <path d="M5 12 C 13 12, 11 19, 19 19" />
+      <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+};
+
+const EDGE_MODE_OPTIONS: HoverMenuOption<SpecEdgeRouting>[] = EDGE_ROUTING_TYPES.map((rt) => ({
+  value: rt,
+  label: EDGE_ROUTING_LABELS[rt],
+  icon: EDGE_MODE_ICONS[rt],
+}));
 
 const LINE_STYLE_ICONS = Object.fromEntries(
   EDGE_STROKE_STYLES.map((s) => [
@@ -216,6 +247,25 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
     setActiveTool('connect');
   }, [setActiveTool]);
 
+  const edgeConnectMode = useFlowStore((s) => s.edgeConnectMode);
+  const selectedEdgeRouting = useFlowStore((s) => {
+    if (!s.selectedEdgeId) return null;
+    const edge = s.edges.find((e) => e.id === s.selectedEdgeId);
+    if (!edge) return null;
+    const rt = resolveEdgeRoutingType(edge);
+    return rt === 'straight' || rt === 'brace' ? rt : 'orthogonal';
+  });
+  const displayEdgeMode: SpecEdgeRouting = (selectedEdgeRouting ?? edgeConnectMode) as SpecEdgeRouting;
+  const handleSelectEdgeMode = useCallback(
+    (mode: SpecEdgeRouting) => {
+      if (isPanLocked) return;
+      const { setEdgeConnectMode, updateEdgeData } = useFlowStore.getState();
+      setEdgeConnectMode(mode);
+      if (selectedEdgeId) updateEdgeData(selectedEdgeId, { routingType: mode });
+    },
+    [isPanLocked, selectedEdgeId]
+  );
+
   const edgeLineStyle = useFlowStore((s) => s.edgeLineStyle);
   const selectedEdgeStyle = useFlowStore((s) =>
     s.selectedEdgeId ? (s.edges.find((e) => e.id === s.selectedEdgeId)?.data?.style?.strokeStyle ?? 'solid') : null
@@ -294,12 +344,16 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
           active={activeTool === 'pan' || isSpacePanning}
           onClick={() => setActiveTool('pan')}
         />
-        <ToolbarButton
-          icon={CornerDownRight}
-          label="正交连线"
+        <ToolbarHoverMenu
+          icon={EDGE_MODE_ICONS[displayEdgeMode] ?? EDGE_MODE_ICONS.orthogonal}
+          label={`连线方式：${EDGE_ROUTING_LABELS[displayEdgeMode] ?? '折线'}`}
           shortcut="C"
           active={activeTool === 'connect' && !isSpacePanning}
-          onClick={handleActivateConnectTool}
+          disabled={isPanLocked}
+          selectedValue={displayEdgeMode}
+          options={EDGE_MODE_OPTIONS}
+          onButtonClick={handleActivateConnectTool}
+          onSelect={handleSelectEdgeMode}
         />
         <ToolbarHoverMenu
           icon={LINE_STYLE_ICONS[displayLineStyle] ?? LINE_STYLE_ICONS.solid}

@@ -165,7 +165,7 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
   });
 
-  it('PropertyPanel 聚焦单元素精简排版并移除 Tab/颜色下拉，多选/平移/只读隐藏，全锁禁用操作', () => {
+  it('PropertyPanel 支持单选/多选锁定删除及连线方式切换，全锁禁用编辑但可解锁', () => {
     const n1 = makeNode('n1', { title: '扣减库存', content: '使用乐观锁版本号防超卖' });
     const n2 = makeNode('n2', { title: '并发节点' });
     useFlowStore.setState({ nodes: [n1, n2], selectedNodeIds: ['n1'], selectedEdgeId: null, activeTool: 'select', isSpacePanning: false });
@@ -176,6 +176,10 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(normalHtml).toContain('填充色');
     expect(normalHtml).toContain('边框色');
     expect(normalHtml).toContain('文字色');
+    expect(normalHtml).toContain('锁定模式');
+    expect(normalHtml).toContain('未锁定');
+    expect(normalHtml).toContain('坐标锁');
+    expect(normalHtml).toContain('完全锁');
     expect(normalHtml).toContain('扣减库存');
     expect(normalHtml).toContain('使用乐观锁版本号防超卖');
     expect(normalHtml).toContain('删除节点');
@@ -184,8 +188,20 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(normalHtml).not.toContain('折叠状态');
     expect(normalHtml).not.toContain('>默认底色</option>');
 
-    useFlowStore.setState({ selectedNodeIds: ['n1', 'n2'] });
-    expect(renderToStaticMarkup(React.createElement(PropertyPanel))).toBe('');
+    // 多选混合锁态：显示精简面板 + 混合状态提示 + 批量删除可用
+    const nLocked = makeNode('n2', { title: '并发节点', lockMode: 'full' });
+    useFlowStore.setState({ nodes: [n1, nLocked], selectedNodeIds: ['n1', 'n2'] });
+    const multiMixedHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(multiMixedHtml).toContain('已选 2 个节点');
+    expect(multiMixedHtml).toContain('当前为混合锁定状态');
+    expect(multiMixedHtml).toContain('删除已选节点');
+    expect(multiMixedHtml).not.toMatch(/<button[^>]*disabled[^>]*>[^<]*删除已选节点/);
+
+    // 全部为 full 锁定时才禁用批量删除
+    const n1Locked = makeNode('n1', { title: '扣减库存', lockMode: 'full' });
+    useFlowStore.setState({ nodes: [n1Locked, nLocked], selectedNodeIds: ['n1', 'n2'] });
+    const multiAllLockedHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(multiAllLockedHtml).toMatch(/disabled=""[^>]*>[\s\S]*?删除已选节点/);
 
     useFlowStore.setState({ selectedNodeIds: ['n1'], activeTool: 'pan' });
     expect(renderToStaticMarkup(React.createElement(PropertyPanel))).toBe('');
@@ -202,14 +218,37 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     const lockedHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
     expect(lockedHtml).toContain('删除节点');
     expect(lockedHtml).toContain('disabled=""');
+    expect(lockedHtml).toMatch(/aria-label="未锁定"[^>]*>/);
+    expect(lockedHtml).not.toMatch(/aria-label="未锁定"[^>]*disabled/);
+
+    // 单选连线时支持切换三种连线方式
+    useFlowStore.setState({
+      nodes: [n1, n2],
+      edges: [{ id: 'e1', source: 'n1', target: 'n2', type: 'orthogonal', data: { routingType: 'orthogonal' } }],
+      selectedNodeIds: [],
+      selectedEdgeId: 'e1',
+    });
+    const edgeHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(edgeHtml).toContain('连线方式');
+    expect(edgeHtml).toContain('折线');
+    expect(edgeHtml).toContain('直线');
+    expect(edgeHtml).toContain('大括号');
+    expect(edgeHtml).toContain('删除连线');
   });
 
-  it('ContextualActionBar 去掉顶部调色工具，保留锁定与删除操作', () => {
+  it('ContextualActionBar 去掉锁与删除按钮，单选普通节点隐藏、多选保留组合与对齐', () => {
     const n1 = makeNode('n1', { title: '节点1' });
-    useFlowStore.setState({ nodes: [n1], selectedNodeIds: ['n1'] });
-    const html = renderToStaticMarkup(React.createElement(ContextualActionBar));
-    expect(html).toContain('data-testid="contextual-action-bar"');
-    expect(html).toContain('删除选中');
-    expect(html).not.toContain('应用强调色');
+    const n2 = makeNode('n2', { title: '节点2' });
+    useFlowStore.setState({ nodes: [n1, n2], selectedNodeIds: ['n1'] });
+    expect(renderToStaticMarkup(React.createElement(ContextualActionBar))).toBe('');
+
+    useFlowStore.setState({ selectedNodeIds: ['n1', 'n2'] });
+    const multiHtml = renderToStaticMarkup(React.createElement(ContextualActionBar));
+    expect(multiHtml).toContain('data-testid="contextual-action-bar"');
+    expect(multiHtml).toContain('组合成组');
+    expect(multiHtml).toContain('左对齐');
+    expect(multiHtml).not.toContain('删除选中');
+    expect(multiHtml).not.toContain('未锁定');
+    expect(multiHtml).not.toContain('应用强调色');
   });
 });

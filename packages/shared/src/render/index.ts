@@ -66,11 +66,11 @@ export function renderSpec(spec: DiagramSpec, opts: RenderOptions = {}): RenderR
     const specEdge = specEdgesByKey.get(key);
     const routing =
       specEdge?.routingType ??
-      (edge.data?.routingType === 'straight' || edge.data?.routingType === 'orthogonal'
+      (edge.data?.routingType === 'straight' || edge.data?.routingType === 'orthogonal' || edge.data?.routingType === 'brace'
         ? (edge.data.routingType as SpecEdgeRouting)
         : undefined) ??
       n.edgeRouting ??
-      (edge.type === 'straight' ? 'straight' : 'orthogonal');
+      (edge.type === 'straight' ? 'straight' : edge.type === 'brace' ? 'brace' : 'orthogonal');
     const nextSourceHandle = specEdge?.sourceHandle ?? edge.sourceHandle;
     const nextTargetHandle = specEdge?.targetHandle ?? edge.targetHandle;
     if (specEdge?.sourceHandle && hasExplicitBorderOffset(specEdge.sourceHandle)) {
@@ -85,7 +85,7 @@ export function renderSpec(spec: DiagramSpec, opts: RenderOptions = {}): RenderR
     const nextStyle = strokeStyle ? { ...(prevStyle ?? {}), strokeStyle } : prevStyle;
     const baseData: Record<string, unknown> = { ...(edge.data ?? {}), routingType: routing };
     if (nextStyle) baseData.style = nextStyle;
-    if (routing === 'straight') delete baseData.waypoints;
+    if (routing === 'straight' || routing === 'brace') delete baseData.waypoints;
 
     return {
       ...edge,

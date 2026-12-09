@@ -211,7 +211,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
           targetHandle?: string,
           autoSourceHandle?: string,
           autoTargetHandle?: string,
-          routingType?: 'orthogonal' | 'straight',
+          routingType?: 'orthogonal' | 'straight' | 'brace',
         ) => {
           const edgeId = ctx.newEntityId('edge');
           const edgeMap = new Y.Map<unknown>();
@@ -778,7 +778,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               if (op.routingType !== undefined) {
                 edgeMap.set('type', op.routingType);
                 nextData.routingType = op.routingType;
-                if (op.routingType === 'straight') delete nextData.waypoints;
+                if (op.routingType === 'straight' || op.routingType === 'brace') delete nextData.waypoints;
               }
               if (
                 (op.sourceHandle !== undefined || op.targetHandle !== undefined)
@@ -1068,7 +1068,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
 
               let inheritedLabel: string | undefined;
               let inheritedStyle: Record<string, unknown> | undefined;
-              let inheritedRouting: 'orthogonal' | 'straight' | undefined;
+              let inheritedRouting: 'orthogonal' | 'straight' | 'brace' | undefined;
               for (const edgeId of originalEdgeIds) {
                 const edgeMap = edgesMap.get(edgeId);
                 if (!edgeMap) continue;
@@ -1082,7 +1082,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 }
                 if (!inheritedRouting) {
                   const r = data.routingType ?? edgeMap.get('type');
-                  if (r === 'straight' || r === 'orthogonal') inheritedRouting = r;
+                  if (r === 'straight' || r === 'orthogonal' || r === 'brace') inheritedRouting = r;
                 }
               }
 
