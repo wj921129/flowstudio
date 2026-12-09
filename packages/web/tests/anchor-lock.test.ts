@@ -106,4 +106,36 @@ describe('Anchor Lock (事前防线：节点/泳道锚定锁)', () => {
     expect(lockedResult.position.x).toBe(555);
     expect(lockedResult.position.y).toBe(777);
   });
+
+  it('updateEdgeData 切换 brace 会清除残余 waypoints，且移动节点不会重算 brace 折点', () => {
+    const store = useFlowStore.getState();
+    const n1 = store.addNode('process', { x: 100, y: 100 });
+    const n2 = store.addNode('process', { x: 360, y: 180 });
+    useFlowStore.setState({
+      edges: [
+        {
+          id: 'e-brace-clean',
+          source: n1.id,
+          target: n2.id,
+          type: 'orthogonal',
+          data: {
+            routingType: 'orthogonal',
+            waypoints: [{ x: 240, y: 100 }, { x: 240, y: 180 }],
+          },
+        },
+      ],
+    });
+
+    store.updateEdgeData('e-brace-clean', { routingType: 'brace' });
+    const switched = useFlowStore.getState().edges.find((e) => e.id === 'e-brace-clean')!;
+    expect(switched.type).toBe('brace');
+    expect(switched.data?.routingType).toBe('brace');
+    expect(switched.data?.waypoints).toBeUndefined();
+
+    useFlowStore.getState().onNodesChange([
+      { id: n1.id, type: 'position', position: { x: 150, y: 130 }, dragging: false },
+    ]);
+    const afterMove = useFlowStore.getState().edges.find((e) => e.id === 'e-brace-clean')!;
+    expect(afterMove.data?.waypoints).toBeUndefined();
+  });
 });

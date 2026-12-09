@@ -461,6 +461,7 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
       },
     });
     expect(scaf.isError, scaf.text).toBe(false);
+    expect(JSON.stringify(scaf.data.warnings ?? [])).not.toContain('同点连线重叠');
 
     const addEdgeRes = await callTool(server, 'apply_ops', {
       diagramId: id,
@@ -470,6 +471,7 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
       ],
     });
     expect(addEdgeRes.isError, addEdgeRes.text).toBe(false);
+    expect(JSON.stringify(addEdgeRes.data.warnings ?? [])).not.toContain('同点连线重叠');
 
     const layoutRes = await callTool(server, 'auto_layout', {
       diagramId: id,
@@ -478,6 +480,7 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
       edgeRouting: 'brace',
     });
     expect(layoutRes.isError, layoutRes.text).toBe(false);
+    expect(JSON.stringify(layoutRes.data.warnings ?? [])).not.toContain('同点连线重叠');
 
     const diag = await callTool(server, 'get_diagram', { diagramId: id });
     expect(diag.isError, diag.text).toBe(false);
@@ -486,6 +489,14 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     for (const edge of diag.data.edges) {
       expect(edge.routingType).toBe('brace');
     }
+
+    const rawAfterBrace = await server.writer.readDocument(id, (doc) => {
+      const list: FlowEdge[] = [];
+      doc.getMap<Y.Map<unknown>>('edges').forEach((m) => list.push(m.toJSON() as FlowEdge));
+      return list;
+    });
+    expect(rawAfterBrace.every((e) => e.type === 'brace' && e.data?.routingType === 'brace' && !e.data?.waypoints)).toBe(true);
+    expect(rawAfterBrace.every((e) => e.sourceHandle === 'right')).toBe(true);
 
     const firstEdgeId = diag.data.edges[0].id as string;
     const updRes = await callTool(server, 'apply_ops', {
@@ -499,5 +510,34 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
       ops: [{ op: 'update_edge', id: firstEdgeId, routingType: 'brace' }],
     });
     expect(backRes.isError, backRes.text).toBe(false);
+
+    const toOrthoRes = await callTool(server, 'auto_layout', {
+      diagramId: id,
+      direction: 'RIGHT',
+      mode: 'tree',
+      edgeRouting: 'orthogonal',
+    });
+    expect(toOrthoRes.isError, toOrthoRes.text).toBe(false);
+    const rawAfterOrtho = await server.writer.readDocument(id, (doc) => {
+      const list: FlowEdge[] = [];
+      doc.getMap<Y.Map<unknown>>('edges').forEach((m) => list.push(m.toJSON() as FlowEdge));
+      return list;
+    });
+    expect(rawAfterOrtho.every((e) => e.type === 'orthogonal' && e.data?.routingType === 'orthogonal')).toBe(true);
+    expect(new Set(rawAfterOrtho.map((e) => e.sourceHandle)).size).toBe(3);
+
+    const orthoBackToBrace = await callTool(server, 'auto_layout', {
+      diagramId: id,
+      direction: 'RIGHT',
+      mode: 'tree',
+      edgeRouting: 'brace',
+    });
+    expect(orthoBackToBrace.isError, orthoBackToBrace.text).toBe(false);
+    const rawReconverged = await server.writer.readDocument(id, (doc) => {
+      const list: FlowEdge[] = [];
+      doc.getMap<Y.Map<unknown>>('edges').forEach((m) => list.push(m.toJSON() as FlowEdge));
+      return list;
+    });
+    expect(rawReconverged.every((e) => e.type === 'brace' && e.sourceHandle === 'right')).toBe(true);
   });
 });

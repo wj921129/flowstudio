@@ -539,5 +539,30 @@ describe('waypoint-path-utils: Orthogonal Edge Waypoints and Routing', () => {
     expect(staticPts[0]).toEqual({ x: 100, y: 100 });
     expect(staticPts[staticPts.length - 1]).toEqual({ x: 300, y: 220 });
     expect(staticPts.some((p) => p.x === 999 || p.y === 999)).toBe(false);
+
+    // 反向连接（right -> left, dx < 0）：起点先向右外法向伸出，终点从左向右进入节点，不穿节点不反转箭头
+    const reverse = buildBraceEdgePath(
+      { x: 300, y: 100 },
+      { x: 100, y: 220 },
+      'right',
+      'left'
+    );
+    expect(reverse.polylinePoints[1].x).toBeGreaterThan(300);
+    expect(reverse.polylinePoints[reverse.polylinePoints.length - 2].x).toBeLessThan(100);
+    expect(reverse.path).not.toContain('NaN');
+
+    // 同侧连接（right -> right, dx = 0）：外绕形成对称 C 弧，不塌成零法向贴边线
+    const sameSide = buildBraceEdgePath(
+      { x: 260, y: 100 },
+      { x: 260, y: 300 },
+      'right',
+      'right'
+    );
+    expect(sameSide.polylinePoints[Math.floor(sameSide.polylinePoints.length / 2)].x).toBeGreaterThan(260);
+    expect(sameSide.polylinePoints[sameSide.polylinePoints.length - 2].x).toBeGreaterThan(260);
+
+    // 混合锚点（bottom -> left）：终点沿 left 锚点左外法向平滑向右进入目标
+    expect(mixedAnchor.polylinePoints[1].y).toBeGreaterThan(100);
+    expect(mixedAnchor.polylinePoints[mixedAnchor.polylinePoints.length - 2].x).toBeLessThan(240);
   });
 });

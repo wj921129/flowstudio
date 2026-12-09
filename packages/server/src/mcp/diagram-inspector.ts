@@ -5,6 +5,7 @@ import {
   type FlowEdge,
   type FlowNode,
   inferBestSides,
+  isBraceEdge,
   parseBorderAnchorHandle,
   resolveNodeTitle,
   resolveNodeWorldBoxes,
@@ -57,10 +58,11 @@ export function inspectDiagramSemantics(
     const target = edgeMap.get('target') as string;
     const sourceHandle = edgeMap.get('sourceHandle') as string | undefined;
     const targetHandle = edgeMap.get('targetHandle') as string | undefined;
+    const type = edgeMap.get('type') as FlowEdge['type'] | undefined;
     const data = (edgeMap.get('data') as Record<string, unknown>) || {};
     const label = typeof data.label === 'string' ? data.label.trim() : '';
     if (source && target) {
-      flowEdges.push({ id, source, target, sourceHandle, targetHandle, data: data as FlowEdge['data'] });
+      flowEdges.push({ id, source, target, ...(type ? { type } : {}), sourceHandle, targetHandle, data: data as FlowEdge['data'] });
     }
     if (source) {
       connectedIds.add(source);
@@ -97,12 +99,12 @@ export function inspectDiagramSemantics(
   }
 
   const boxes = resolveNodeWorldBoxes(flowNodes);
-  const portBuckets = new Map<string, number[]>();
-  const addPort = (nodeId: string, side: BorderSide, offset: number) => {
+  const portBuckets = new Map<string, Array<{ offset: number; isBrace: boolean }>>();
+  const addPort = (nodeId: string, side: BorderSide, offset: number, isBrace: boolean) => {
     const key = `${nodeId}::${side}`;
     const bucket = portBuckets.get(key);
-    if (bucket) bucket.push(offset);
-    else portBuckets.set(key, [offset]);
+    if (bucket) bucket.push({ offset, isBrace });
+    else portBuckets.set(key, [{ offset, isBrace }]);
   };
   for (const edge of flowEdges) {
     const sBox = boxes.get(edge.source);
@@ -110,18 +112,28 @@ export function inspectDiagramSemantics(
     const fallback = sBox && tBox ? inferBestSides(sBox, tBox) : { sourceSide: 'right' as BorderSide, targetSide: 'left' as BorderSide };
     const ps = parseBorderAnchorHandle(edge.sourceHandle);
     const pt = parseBorderAnchorHandle(edge.targetHandle);
-    addPort(edge.source, ps?.side ?? fallback.sourceSide, ps?.offset ?? 0.5);
-    addPort(edge.target, pt?.side ?? fallback.targetSide, pt?.offset ?? 0.5);
+    const braceEdge = isBraceEdge(edge);
+    addPort(edge.source, ps?.side ?? fallback.sourceSide, ps?.offset ?? 0.5, braceEdge);
+    addPort(edge.target, pt?.side ?? fallback.targetSide, pt?.offset ?? 0.5, braceEdge);
   }
   const overlappedPorts: string[] = [];
-  for (const [key, offsets] of portBuckets.entries()) {
-    if (offsets.length < 2) continue;
-    const sorted = [...offsets].sort((a, b) => a - b);
+  for (const [key, ports] of portBuckets.entries()) {
+    if (ports.length < 2) continue;
+    const sorted = [...ports].sort((a, b) => a.offset - b.offset);
     let hasOverlap = false;
     for (let i = 1; i < sorted.length; i++) {
-      if (sorted[i] - sorted[i - 1] < 0.03) {
-        hasOverlap = true;
-        break;
+      const prev = sorted[i - 1];
+      const curr = sorted[i];
+      if (curr.offset - prev.offset < 0.03) {
+        const bothCenteredBrace =
+          prev.isBrace &&
+          curr.isBrace &&
+          Math.abs(prev.offset - 0.5) < 0.002 &&
+          Math.abs(curr.offset - 0.5) < 0.002;
+        if (!bothCenteredBrace) {
+          hasOverlap = true;
+          break;
+        }
       }
     }
     if (hasOverlap) {

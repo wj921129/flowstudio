@@ -185,6 +185,7 @@ export function splitEdgeAndInsertNode({
 
   const routing = resolveEdgeRoutingType(targetEdge);
   const preservedRouting = routing === 'straight' || routing === 'brace' ? routing : undefined;
+  const { waypoints: _w, ...inheritedData } = (targetEdge.data ?? {}) as Record<string, unknown>;
   const inEdge: FlowEdge = {
     id: generateEdgeId(targetEdge.source, newNode.id),
     source: targetEdge.source,
@@ -195,7 +196,7 @@ export function splitEdgeAndInsertNode({
     markerEnd: targetEdge.markerEnd || { type: 'arrowclosed' as any },
     animated: targetEdge.animated,
     data: {
-      ...targetEdge.data, // 完整继承原连线上的标签（如“是/否/驳回”）与样式
+      ...(preservedRouting ? inheritedData : targetEdge.data),
       ...(preservedRouting ? { routingType: preservedRouting } : {}),
     },
   };
@@ -365,16 +366,18 @@ export function healOnDelete(
     const inEdge = incoming[0];
     const outEdge = outgoing[0];
 
-    // 重新连接上游与下游
+    const healedRouting = resolveEdgeRoutingType(inEdge);
+    const isSpecialRouting = healedRouting === 'straight' || healedRouting === 'brace';
     const directEdge: FlowEdge = {
       id: generateEdgeId(inEdge.source, outEdge.target),
       source: inEdge.source,
       target: outEdge.target,
       sourceHandle: inEdge.sourceHandle,
       targetHandle: outEdge.targetHandle,
-      type: inEdge.type || outEdge.type || 'orthogonal',
+      type: isSpecialRouting ? healedRouting : inEdge.type || outEdge.type || 'orthogonal',
       markerEnd: outEdge.markerEnd || inEdge.markerEnd || { type: 'arrowclosed' as any },
       data: {
+        ...(isSpecialRouting ? { routingType: healedRouting } : {}),
         ...(inEdge.data?.label ? { label: inEdge.data.label } : outEdge.data?.label ? { label: outEdge.data.label } : {}),
       },
     };

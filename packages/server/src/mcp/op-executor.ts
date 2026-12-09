@@ -253,10 +253,12 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
             const source = m.get('source') as string;
             const target = m.get('target') as string;
             if (!source || !target) return;
+            const edgeType = m.get('type') as FlowEdge['type'] | undefined;
             edges.push({
               id,
               source,
               target,
+              ...(edgeType ? { type: edgeType } : {}),
               sourceHandle: m.get('sourceHandle') as string | undefined,
               targetHandle: m.get('targetHandle') as string | undefined,
               data: m.get('data') as FlowEdge['data'],
@@ -620,6 +622,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 sourceHandle: op.sourceHandle,
                 targetHandle: op.targetHandle,
                 ...(explicitDir ? { flowDirection: explicitDir } : {}),
+                ...(op.routingType ? { routingType: op.routingType } : {}),
               });
               const edgeStyle = mergeEdgeStyle(op.style, op.strokeStyle, op.kind);
               createEdgeMap(
@@ -1106,6 +1109,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 sourceHandle: preferredSourceSide,
                 targetHandle: preferredTargetSide,
                 flowDirection: direction,
+                ...(betweenRouting ? { routingType: betweenRouting } : {}),
               });
               createEdgeMap(
                 op.source,
@@ -1127,6 +1131,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 sourceHandle: preferredSourceSide,
                 targetHandle: preferredTargetSide,
                 flowDirection: direction,
+                ...(betweenRouting ? { routingType: betweenRouting } : {}),
               });
               createEdgeMap(
                 nodeId,

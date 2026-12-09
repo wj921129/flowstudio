@@ -84,6 +84,7 @@ function refreshLayoutEdgePorts(
     nodeLocked.set(n.id, n.data?.lockMode === 'position' || n.data?.lockMode === 'full');
   }
   const planById = new Map<string, CircuitEdgePlan>();
+  const targetRoutingById = new Map<string, SpecEdgeRouting>();
   const prepared = edges.map((edge) => {
     if (nodeLocked.get(edge.source) || nodeLocked.get(edge.target)) {
       fixedEdgeIds.add(edge.id);
@@ -108,13 +109,27 @@ function refreshLayoutEdgePorts(
       if (sourceAuto) seededSource = plan.sourceHandle;
       if (targetAuto) seededTarget = plan.targetHandle;
     }
-    const nextData = edge.data ? { ...edge.data } : undefined;
-    if (nextData && bothAutoIds.has(edge.id) && 'waypoints' in nextData) delete nextData.waypoints;
+    const prevRouting = edge.data?.routingType ?? (edge.type as SpecEdgeRouting | undefined);
+    const targetRouting: SpecEdgeRouting = opts?.explicitEdgeRouting
+      ? plan?.routingType ?? opts.explicitEdgeRouting
+      : opts?.isCircuitMode && plan?.routingType === 'straight'
+      ? 'straight'
+      : plan?.routingType === 'orthogonal' && (opts?.inferredRouting === 'straight' || opts?.inferredRouting === 'brace')
+      ? 'orthogonal'
+      : prevRouting === 'straight' || prevRouting === 'orthogonal' || prevRouting === 'brace'
+      ? prevRouting
+      : opts?.inferredRouting ?? 'orthogonal';
+    targetRoutingById.set(edge.id, targetRouting);
+    const nextData: Record<string, unknown> = { ...(edge.data ?? {}), routingType: targetRouting };
+    if ((bothAutoIds.has(edge.id) || targetRouting === 'straight' || targetRouting === 'brace') && 'waypoints' in nextData) {
+      delete nextData.waypoints;
+    }
     return {
       ...edge,
+      type: targetRouting,
       ...(seededSource ? { sourceHandle: seededSource } : {}),
       ...(seededTarget ? { targetHandle: seededTarget } : {}),
-      ...(nextData ? { data: nextData } : {}),
+      data: nextData as FlowEdge['data'],
     };
   });
   const distributed = distributeEdgePorts(nodes, prepared, {
@@ -126,16 +141,7 @@ function refreshLayoutEdgePorts(
   return distributed.map((edge) => {
     if (fixedEdgeIds.has(edge.id)) return edge;
     const plan = planById.get(edge.id);
-    const prevRouting = edge.data?.routingType ?? (edge.type as SpecEdgeRouting | undefined);
-    const targetRouting = opts?.explicitEdgeRouting
-      ? plan?.routingType ?? opts.explicitEdgeRouting
-      : opts?.isCircuitMode && plan?.routingType === 'straight'
-      ? 'straight'
-      : plan?.routingType === 'orthogonal' && opts?.inferredRouting === 'straight'
-      ? 'orthogonal'
-      : prevRouting === 'straight' || prevRouting === 'orthogonal' || prevRouting === 'brace'
-      ? prevRouting
-      : opts?.inferredRouting ?? 'orthogonal';
+    const targetRouting = targetRoutingById.get(edge.id) ?? 'orthogonal';
     const nextData = { ...(edge.data ?? {}), routingType: targetRouting } as Record<string, unknown>;
     if (targetRouting === 'straight' || targetRouting === 'brace') {
       delete nextData.waypoints;

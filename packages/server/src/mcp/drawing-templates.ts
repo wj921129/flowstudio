@@ -145,7 +145,7 @@ function buildTemplate(
           { from: 'path-b', to: 'merge' },
           { from: 'merge', to: 'sync-ok' },
           { from: 'sync-ok', to: 'retry', kind: 'branch', label: '超时' },
-          { from: 'retry', to: 'sync-ok', kind: 'loop', label: '重试<3', ...(routing === 'straight' ? { routingType: 'orthogonal' as const } : {}) },
+          { from: 'retry', to: 'sync-ok', kind: 'loop', label: '重试<3', ...(routing === 'straight' || routing === 'brace' ? { routingType: 'orthogonal' as const } : {}) },
           { from: 'sync-ok', to: 'done', label: '成功' },
           { from: 'route', to: 'note-1', kind: 'annotate' },
         ],

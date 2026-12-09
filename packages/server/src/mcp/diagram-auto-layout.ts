@@ -12,6 +12,7 @@ import {
   layoutTreeGraph,
   resolveNodeTitle,
   resolveNodeWorldBoxes,
+  type SpecEdgeRouting,
 } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
 import type { AiBatchManager } from '../collaboration/ai-batch-manager.js';
@@ -547,8 +548,8 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           if (input.direction) metaMap.set('orientation', input.direction === 'RIGHT' ? 'horizontal' : 'vertical');
           if (input.mode === 'circuit') metaMap.set('paradigm', 'circuit-flow');
           else if (input.mode === 'tree') metaMap.set('paradigm', 'tree');
-          if (input.edgeRouting) metaMap.set('edgeRouting', input.edgeRouting);
         }
+        if (input.edgeRouting) metaMap.set('edgeRouting', input.edgeRouting);
 
         const nodeDiffCount = diffs.length;
         const liveNodes: FlowNode[] = [];
@@ -580,11 +581,13 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
         const bothAutoEdgeIds = new Set<string>();
         const liveEdges: FlowEdge[] = [];
         const circuitPlanByEdgeId = new Map<string, CircuitEdgePlan>();
+        const targetRoutingByEdgeId = new Map<string, SpecEdgeRouting>();
 
         edgesMap.forEach((m, id) => {
           const source = m.get('source') as string;
           const target = m.get('target') as string;
           if (!source || !target) return;
+          const edgeType = m.get('type') as FlowEdge['type'] | undefined;
           const rawData = (m.get('data') as Record<string, unknown> | undefined) ?? {};
           const sourceHandle = m.get('sourceHandle') as string | undefined;
           const targetHandle = m.get('targetHandle') as string | undefined;
@@ -595,6 +598,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
               id,
               source,
               target,
+              ...(edgeType ? { type: edgeType } : {}),
               sourceHandle,
               targetHandle,
               data: rawData as FlowEdge['data'],
@@ -609,6 +613,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           const kind = typeof rawData.kind === 'string' ? rawData.kind : undefined;
           let seededSource: string | undefined;
           let seededTarget: string | undefined;
+          let plan: CircuitEdgePlan | undefined;
           if (activeMode === 'tree') {
             const isBack = kind === 'loop' || treeBackEdgeKeys.has(`${source}|${target}|${kind ?? 'next'}`);
             const isRight = effectiveDirection === 'RIGHT';
@@ -623,20 +628,37 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
               seededTarget = isRight ? 'left' : 'top';
             }
           } else if (activeMode === 'circuit') {
-            const plan = circuitEdgePlans.get(`${source}|${target}|${kind ?? 'next'}`);
+            plan = circuitEdgePlans.get(`${source}|${target}|${kind ?? 'next'}`);
             if (plan) {
               circuitPlanByEdgeId.set(id, plan);
               seededSource = plan.sourceHandle;
               seededTarget = plan.targetHandle;
             }
           }
+          const prevRouting = (rawData.routingType as string | undefined) ?? edgeType;
+          const targetRouting: SpecEdgeRouting = input.edgeRouting
+            ? plan?.routingType ?? input.edgeRouting
+            : plan?.routingType === 'straight' && activeMode === 'circuit'
+            ? 'straight'
+            : plan?.routingType === 'orthogonal' &&
+              (effectiveEdgeRouting === 'straight' || effectiveEdgeRouting === 'brace')
+            ? 'orthogonal'
+            : prevRouting === 'straight' || prevRouting === 'orthogonal' || prevRouting === 'brace'
+            ? (prevRouting as SpecEdgeRouting)
+            : effectiveEdgeRouting;
+          targetRoutingByEdgeId.set(id, targetRouting);
+          const preparedData: Record<string, unknown> = { ...rawData, routingType: targetRouting };
+          if (targetRouting === 'straight' || targetRouting === 'brace') {
+            delete preparedData.waypoints;
+          }
           liveEdges.push({
             id,
             source,
             target,
+            type: targetRouting,
             ...(sourceAuto ? (seededSource ? { sourceHandle: seededSource } : {}) : { sourceHandle }),
             ...(targetAuto ? (seededTarget ? { targetHandle: seededTarget } : {}) : { targetHandle }),
-            data: rawData as FlowEdge['data'],
+            data: preparedData as FlowEdge['data'],
           });
         });
 
@@ -657,17 +679,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           if (nextEdge.targetHandle) edgeMap.set('targetHandle', nextEdge.targetHandle);
           const nextData = { ...(nextEdge.data ?? {}) } as Record<string, unknown>;
           const plan = circuitPlanByEdgeId.get(nextEdge.id);
-          const prevRouting = nextData.routingType ?? (edgeMap.get('type') as string | undefined);
-          const targetRouting =
-            input.edgeRouting
-              ? plan?.routingType ?? input.edgeRouting
-              : plan?.routingType === 'straight' && activeMode === 'circuit'
-              ? 'straight'
-              : plan?.routingType === 'orthogonal' && effectiveEdgeRouting === 'straight'
-              ? 'orthogonal'
-              : prevRouting === 'straight' || prevRouting === 'orthogonal' || prevRouting === 'brace'
-              ? prevRouting
-              : effectiveEdgeRouting;
+          const targetRouting = targetRoutingByEdgeId.get(nextEdge.id) ?? 'orthogonal';
           if (targetRouting === 'straight' || targetRouting === 'brace') {
             edgeMap.set('type', targetRouting);
             nextData.routingType = targetRouting;

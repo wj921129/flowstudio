@@ -183,7 +183,6 @@ export interface FlowStoreActions {
   /** 切换激活工具 */
   setActiveTool: (tool: ActiveTool) => void;
   setEdgeConnectMode: (mode: EdgeConnectMode) => void;
-  toggleEdgeConnectMode: () => void;
   setEdgeLineStyle: (style: EdgeStrokeStyle) => void;
   setShiftPressed: (pressed: boolean) => void;
   setSpacePanning: (panning: boolean) => void;
@@ -223,9 +222,7 @@ export interface FlowStoreActions {
   setSpotlightTarget: (targetId: string | null, branchFilter?: string | null) => void;
   /** 设置跟随协作者视角 */
   setFollowingUser: (userId: string | null) => void;
-  /** 循环切换选中节点的锁定模式 (none -> position -> full -> none) */
   toggleSelectedLockMode: () => void;
-  /** 批量设置选中节点的锁定模式 */
   setSelectedLockMode: (mode: NodeLockMode) => void;
   /** 启停 AI 批次 Visual Diff 审阅台 */
   setAiReviewMode: (active: boolean, batchId?: string | null) => void;
@@ -1547,13 +1544,6 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     set({ edgeLineStyle: style });
   },
 
-  toggleEdgeConnectMode: () => {
-    const cur = get().edgeConnectMode;
-    const next: EdgeConnectMode =
-      cur === 'orthogonal' ? 'straight' : cur === 'straight' ? 'brace' : 'orthogonal';
-    set({ edgeConnectMode: next });
-  },
-
   setShiftPressed: (pressed: boolean) => {
     set((s) => (s.isShiftPressed === pressed ? s : { isShiftPressed: pressed }));
   },
@@ -2296,20 +2286,12 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   toggleSelectedLockMode: () => {
     const { nodes, selectedNodeIds } = get();
     if (selectedNodeIds.length === 0) return;
-
     const targetNodes = nodes.filter((n) => selectedNodeIds.includes(n.id) || n.selected);
     if (targetNodes.length === 0) return;
-
-    // 循环切换顺序：none -> position (坐标锁 📌) -> full (完全锁 🔒) -> none
     const currentMode = targetNodes[0].data?.lockMode ?? 'none';
-    const nextMode: 'none' | 'position' | 'full' =
+    const nextMode: NodeLockMode =
       currentMode === 'none' ? 'position' : currentMode === 'position' ? 'full' : 'none';
-
-    const updates = targetNodes.map((n) => ({
-      id: n.id,
-      data: { lockMode: nextMode },
-    }));
-    get().batchUpdateNodeData(updates);
+    get().setSelectedLockMode(nextMode);
   },
 
   setSelectedLockMode: (mode: NodeLockMode) => {

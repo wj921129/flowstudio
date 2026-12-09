@@ -366,21 +366,19 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
   const deleteSelected = useFlowStore((s) => s.deleteSelected);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
-  const isSingleNodeSelected = selectedNodeIds.length === 1 && !selectedEdgeId;
-  const isMultiNodeSelected = selectedNodeIds.length >= 2 && !selectedEdgeId;
-  const isSingleEdgeSelected = selectedNodeIds.length === 0 && Boolean(selectedEdgeId);
+  const selectedIdSet = new Set(selectedNodeIds);
+  const resolvedNodes = nodes.filter((n) => selectedIdSet.has(n.id) || n.selected);
+  const isSingleNodeSelected = resolvedNodes.length === 1;
+  const isMultiNodeSelected = resolvedNodes.length >= 2;
 
-  const selectedNode: FlowNode | undefined = isSingleNodeSelected
-    ? nodes.find((n) => n.id === selectedNodeIds[0])
-    : undefined;
+  const selectedNode: FlowNode | undefined = isSingleNodeSelected ? resolvedNodes[0] : undefined;
 
-  const selectedNodes: FlowNode[] = isMultiNodeSelected
-    ? nodes.filter((n) => selectedNodeIds.includes(n.id))
-    : [];
+  const selectedNodes: FlowNode[] = isMultiNodeSelected ? resolvedNodes : [];
 
-  const selectedEdge: FlowEdge | undefined = isSingleEdgeSelected
-    ? edges.find((e) => e.id === selectedEdgeId)
-    : undefined;
+  const selectedEdge: FlowEdge | undefined =
+    resolvedNodes.length === 0 && selectedEdgeId
+      ? edges.find((e) => e.id === selectedEdgeId)
+      : undefined;
 
   const handleDeselect = useCallback(() => {
     setSelectedNodes([]);
@@ -391,7 +389,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
     isReadOnly ||
     activeTool === 'pan' ||
     isSpacePanning ||
-    (!selectedNode && selectedNodes.length < 2 && !selectedEdge)
+    (!selectedNode && !isMultiNodeSelected && !selectedEdge)
   ) {
     return null;
   }
@@ -399,7 +397,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
   const nodeDisabled = isNodeLocked(selectedNode, 'content');
   const nodeDeleteDisabled = selectedNode
     ? isNodeLocked(selectedNode, 'delete')
-    : selectedNodes.length >= 2
+    : isMultiNodeSelected
       ? selectedNodes.every((n) => isNodeLocked(n, 'delete'))
       : false;
   const singleLockMode: NodeLockMode = selectedNode?.data?.lockMode ?? 'none';
@@ -420,7 +418,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
             React.createElement(resolveNodeIcon(getNodeRegistryEntry(selectedNode.type)?.icon), {
               className: 'w-4 h-4 text-fs-primary shrink-0',
             })
-          ) : selectedNodes.length >= 2 ? (
+          ) : isMultiNodeSelected ? (
             <Layers className="w-4 h-4 text-fs-primary shrink-0" />
           ) : (
             <Spline className="w-4 h-4 text-fs-primary shrink-0" />
@@ -428,7 +426,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
           <span className="text-xs font-semibold text-fs-text truncate">
             {selectedNode
               ? getNodeRegistryEntry(selectedNode.type)?.label || '节点属性'
-              : selectedNodes.length >= 2
+              : isMultiNodeSelected
                 ? `已选 ${selectedNodes.length} 个节点`
                 : '连线属性'}
           </span>
@@ -677,7 +675,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
           </>
         )}
 
-        {selectedNodes.length >= 2 && (
+        {isMultiNodeSelected && (
           <div className="space-y-2">
             <p className="text-[11px] text-[var(--fs-text-muted)]">
               批量管理已选节点的锁定状态或删除，可在上方工具栏进行组合与对齐。
@@ -806,12 +804,12 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
       <div className="p-3 border-t border-[var(--fs-border)] mt-auto shrink-0 bg-[var(--fs-surface)]">
         <button
           type="button"
-          disabled={selectedNode || selectedNodes.length >= 2 ? nodeDeleteDisabled : false}
+          disabled={selectedNode || isMultiNodeSelected ? nodeDeleteDisabled : false}
           onClick={() => deleteSelected()}
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--fs-palette-4)] hover:bg-[var(--fs-palette-4)]/10 border border-[var(--fs-palette-4)]/30 hover:border-[var(--fs-palette-4)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Trash2 className="w-3.5 h-3.5" />
-          <span>{selectedNode ? '删除节点' : selectedNodes.length >= 2 ? '删除已选节点' : '删除连线'}</span>
+          <span>{selectedNode ? '删除节点' : isMultiNodeSelected ? '删除已选节点' : '删除连线'}</span>
         </button>
       </div>
     </aside>

@@ -221,7 +221,7 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(lockedHtml).toMatch(/aria-label="未锁定"[^>]*>/);
     expect(lockedHtml).not.toMatch(/aria-label="未锁定"[^>]*disabled/);
 
-    // 单选连线时支持切换三种连线方式
+    // 单选连线时支持切换三种连线方式（含历史 bezier 兜底）
     useFlowStore.setState({
       nodes: [n1, n2],
       edges: [{ id: 'e1', source: 'n1', target: 'n2', type: 'orthogonal', data: { routingType: 'orthogonal' } }],
@@ -234,6 +234,35 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(edgeHtml).toContain('直线');
     expect(edgeHtml).toContain('大括号');
     expect(edgeHtml).toContain('删除连线');
+
+    useFlowStore.setState({
+      edges: [{ id: 'e1', source: 'n1', target: 'n2', type: 'bezier', data: { routingType: 'bezier' } }],
+      selectedNodeIds: [],
+      selectedEdgeId: 'e1',
+    });
+    const bezierEdgeHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(bezierEdgeHtml).toContain('连线方式');
+    expect(bezierEdgeHtml).toContain('大括号');
+
+    // 框选多个节点同时带出连线（selectedNodeIds 与 selectedEdgeId 共存）时不隐藏面板
+    useFlowStore.setState({
+      nodes: [n1, n2],
+      selectedNodeIds: ['n1', 'n2'],
+      selectedEdgeId: 'e1',
+    });
+    const boxWithEdgeHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(boxWithEdgeHtml).toContain('已选 2 个节点');
+    expect(boxWithEdgeHtml).toContain('删除已选节点');
+
+    // selectedNodeIds 含失效 ID 时降级渲染有效单节点属性
+    useFlowStore.setState({
+      nodes: [n1, n2],
+      selectedNodeIds: ['n1', 'missing-id'],
+      selectedEdgeId: null,
+    });
+    const degradedSingleHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(degradedSingleHtml).toContain('扣减库存');
+    expect(degradedSingleHtml).toContain('删除节点');
   });
 
   it('ContextualActionBar 去掉锁与删除按钮，单选普通节点隐藏、多选保留组合与对齐', () => {

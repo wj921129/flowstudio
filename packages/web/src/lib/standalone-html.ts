@@ -1,5 +1,5 @@
 import type { FlowEdge, FlowNode, FlowNodeType } from '@flowstudio/shared';
-import { getEdgeDashArray, getNodeRegistryEntry, resolveNodeTitle } from '@flowstudio/shared';
+import { getEdgeDashArray, getNodeRegistryEntry, parseBorderAnchorHandle, resolveNodeTitle } from '@flowstudio/shared';
 import { resolveStaticEdgePoints } from '../features/canvas/custom-edges/waypoint-path-utils.js';
 
 const esc = (s: unknown): string =>
@@ -182,6 +182,8 @@ const renderEdge = (e: FlowEdge, nodes: FlowNode[]): string => {
     edge: e,
     source: sc,
     target: tc,
+    sourcePosition: parseBorderAnchorHandle(e.sourceHandle)?.side,
+    targetPosition: parseBorderAnchorHandle(e.targetHandle)?.side,
     alignedFallbackStraight: true,
     ensureOrthogonal: true,
   });

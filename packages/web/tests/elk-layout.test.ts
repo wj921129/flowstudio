@@ -242,6 +242,16 @@ describe('elk-layout: Flowchart & Swimlane Auto-Layout Engine', () => {
       { mode: 'layered', direction: 'RIGHT', edgeRouting: 'brace' } as any,
     );
     expect(explicitRes.edges.every((e) => e.type === 'brace' && e.data?.routingType === 'brace' && !e.data?.waypoints)).toBe(true);
+    expect(explicitRes.edges.every((e) => e.sourceHandle === 'right')).toBe(true);
+
+    const backToOrtho = await layoutDiagram(
+      explicitRes.nodes,
+      explicitRes.edges,
+      { mode: 'layered', direction: 'RIGHT', edgeRouting: 'orthogonal' },
+    );
+    expect(backToOrtho.edges.every((e) => e.type === 'orthogonal' && e.data?.routingType === 'orthogonal')).toBe(true);
+    expect(new Set(backToOrtho.edges.map((e) => e.sourceHandle)).size).toBe(2);
+    expect(backToOrtho.edges.every((e) => e.sourceHandle?.includes('@'))).toBe(true);
   });
 
   it('前端新建泳道池与空画布新建泳道均默认 vertical 纵向布局', async () => {

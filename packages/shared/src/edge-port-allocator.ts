@@ -6,7 +6,7 @@ import {
   parseBorderAnchorHandle,
 } from './border-anchor.js';
 import { getDefaultNodeSize } from './node-registry.js';
-import { isBraceEdge } from './edge-routing.js';
+import { isBraceEdge, type EdgeRoutingType } from './edge-routing.js';
 import type { FlowEdge, FlowEdgeData, FlowNode, FlowNodeType, XYPosition } from './types.js';
 
 export interface NodeWorldBox {
@@ -32,6 +32,7 @@ export interface PickEdgePortsParams {
   sourceHandle?: string;
   targetHandle?: string;
   flowDirection?: 'DOWN' | 'RIGHT';
+  routingType?: EdgeRoutingType;
 }
 
 export interface PickedEdgePorts {
@@ -340,7 +341,7 @@ export function distributeEdgePorts(
     const total = list.length;
     const [min, max] = getSafeOffsetRange(nodeType, total);
 
-    if (fixedPorts.length === 0) {
+    if (fixedPorts.length === 0 && braceAutoPorts.length === 0) {
       const m = autoPorts.length;
       let offsets: number[];
       if (m === 1) offsets = [0.5];
@@ -355,6 +356,9 @@ export function distributeEdgePorts(
       });
     } else {
       const occupied = fixedPorts.map((p) => p.fixedOffset!);
+      if (braceAutoPorts.length > 0 && !occupied.some((o) => Math.abs(o - 0.5) < 0.002)) {
+        occupied.push(0.5);
+      }
       const autoCount = autoPorts.length;
       autoPorts.forEach((p, idx) => {
         const rank = list.indexOf(p);
@@ -464,6 +468,7 @@ export function pickEdgePortsForConnect(
   const tBox = boxes.get(params.targetId);
   const inferred = sBox && tBox ? inferBestSides(sBox, tBox, params.flowDirection) : { sourceSide: 'right' as BorderSide, targetSide: 'left' as BorderSide };
 
+  const isBrace = params.routingType === 'brace';
   let sourceHandle: string;
   let sourceAuto = false;
   const parsedSource = parseBorderAnchorHandle(params.sourceHandle);
@@ -472,8 +477,12 @@ export function pickEdgePortsForConnect(
   } else {
     sourceAuto = true;
     const sSide = parsedSource?.side ?? inferred.sourceSide;
-    const occupied = collectOccupiedOffsets(existingEdges, boxes, params.sourceId, sSide, params.flowDirection);
-    sourceHandle = pickFreeOffsetOnSide(sBox, tBox, sSide, occupied);
+    if (isBrace) {
+      sourceHandle = formatBorderAnchorHandle(sSide, 0.5);
+    } else {
+      const occupied = collectOccupiedOffsets(existingEdges, boxes, params.sourceId, sSide, params.flowDirection);
+      sourceHandle = pickFreeOffsetOnSide(sBox, tBox, sSide, occupied);
+    }
   }
 
   let targetHandle: string;
@@ -484,11 +493,16 @@ export function pickEdgePortsForConnect(
   } else {
     targetAuto = true;
     const tSide = parsedTarget?.side ?? inferred.targetSide;
-    const occupied = collectOccupiedOffsets(existingEdges, boxes, params.targetId, tSide, params.flowDirection);
-    if (params.sourceId === params.targetId && parseBorderAnchorHandle(sourceHandle)?.side === tSide) {
-      occupied.push(parseBorderAnchorHandle(sourceHandle)?.offset ?? 0.5);
+    const isSelfSameSide = params.sourceId === params.targetId && parseBorderAnchorHandle(sourceHandle)?.side === tSide;
+    if (isBrace && !isSelfSameSide) {
+      targetHandle = formatBorderAnchorHandle(tSide, 0.5);
+    } else {
+      const occupied = collectOccupiedOffsets(existingEdges, boxes, params.targetId, tSide, params.flowDirection);
+      if (isSelfSameSide) {
+        occupied.push(parseBorderAnchorHandle(sourceHandle)?.offset ?? 0.5);
+      }
+      targetHandle = pickFreeOffsetOnSide(tBox, sBox, tSide, occupied);
     }
-    targetHandle = pickFreeOffsetOnSide(tBox, sBox, tSide, occupied);
   }
 
   return { sourceHandle, targetHandle, sourceAuto, targetAuto };

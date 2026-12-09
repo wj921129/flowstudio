@@ -816,22 +816,58 @@ export function resolveBraceAxis(
   return dx >= dy ? 'horizontal' : 'vertical';
 }
 
+function anchorNormal(dir?: EdgeAnchorDirection): XYPosition | null {
+  if (dir === 'left') return { x: -1, y: 0 };
+  if (dir === 'right') return { x: 1, y: 0 };
+  if (dir === 'top') return { x: 0, y: -1 };
+  if (dir === 'bottom') return { x: 0, y: 1 };
+  return null;
+}
+
 function resolveBraceControls(
   source: XYPosition,
   target: XYPosition,
-  axis: 'horizontal' | 'vertical'
+  sourcePosition?: EdgeAnchorDirection,
+  targetPosition?: EdgeAnchorDirection
 ): { c1: XYPosition; c2: XYPosition } {
   const dx = target.x - source.x;
   const dy = target.y - source.y;
-  if (axis === 'horizontal') {
+  const axis = resolveBraceAxis(source, target, sourcePosition, targetPosition);
+  const bothUnset = !sourcePosition && !targetPosition;
+  const forwardHoriz =
+    (sourcePosition === 'right' && targetPosition === 'left' && dx > 0) ||
+    (sourcePosition === 'left' && targetPosition === 'right' && dx < 0) ||
+    (bothUnset && axis === 'horizontal');
+  if (forwardHoriz) {
     return {
       c1: { x: source.x + dx * 0.52, y: source.y },
       c2: { x: source.x + dx * 0.42, y: target.y },
     };
   }
+  const forwardVert =
+    (sourcePosition === 'bottom' && targetPosition === 'top' && dy > 0) ||
+    (sourcePosition === 'top' && targetPosition === 'bottom' && dy < 0) ||
+    (bothUnset && axis === 'vertical');
+  if (forwardVert) {
+    return {
+      c1: { x: source.x, y: source.y + dy * 0.52 },
+      c2: { x: target.x, y: source.y + dy * 0.42 },
+    };
+  }
+  const stub = Math.min(120, Math.max(36, Math.hypot(dx, dy) * 0.4));
+  const sn = anchorNormal(sourcePosition);
+  const tn = anchorNormal(targetPosition);
   return {
-    c1: { x: source.x, y: source.y + dy * 0.52 },
-    c2: { x: target.x, y: source.y + dy * 0.42 },
+    c1: sn
+      ? { x: source.x + sn.x * stub, y: source.y + sn.y * stub }
+      : axis === 'horizontal'
+      ? { x: source.x + dx * 0.52, y: source.y }
+      : { x: source.x, y: source.y + dy * 0.52 },
+    c2: tn
+      ? { x: target.x + tn.x * stub, y: target.y + tn.y * stub }
+      : axis === 'horizontal'
+      ? { x: source.x + dx * 0.42, y: target.y }
+      : { x: target.x, y: source.y + dy * 0.42 },
   };
 }
 
@@ -847,6 +883,22 @@ function evalCubicBezier(p0: XYPosition, p1: XYPosition, p2: XYPosition, p3: XYP
   };
 }
 
+function sampleCubicPoints(
+  source: XYPosition,
+  c1: XYPosition,
+  c2: XYPosition,
+  target: XYPosition,
+  steps = 16
+): XYPosition[] {
+  const count = Math.max(4, steps);
+  const pts: XYPosition[] = [source];
+  for (let i = 1; i < count; i++) {
+    pts.push(evalCubicBezier(source, c1, c2, target, i / count));
+  }
+  pts.push(target);
+  return pts;
+}
+
 export function sampleBracePolyline(
   source: XYPosition,
   target: XYPosition,
@@ -857,15 +909,8 @@ export function sampleBracePolyline(
   if (Math.hypot(target.x - source.x, target.y - source.y) < 0.5) {
     return [source, target];
   }
-  const axis = resolveBraceAxis(source, target, sourcePosition, targetPosition);
-  const { c1, c2 } = resolveBraceControls(source, target, axis);
-  const count = Math.max(4, steps);
-  const pts: XYPosition[] = [source];
-  for (let i = 1; i < count; i++) {
-    pts.push(evalCubicBezier(source, c1, c2, target, i / count));
-  }
-  pts.push(target);
-  return pts;
+  const { c1, c2 } = resolveBraceControls(source, target, sourcePosition, targetPosition);
+  return sampleCubicPoints(source, c1, c2, target, steps);
 }
 
 export function buildBraceEdgePath(
@@ -892,10 +937,9 @@ export function buildBraceEdgePath(
     };
   }
 
-  const axis = resolveBraceAxis(source, target, sourcePosition, targetPosition);
-  const { c1, c2 } = resolveBraceControls(source, target, axis);
+  const { c1, c2 } = resolveBraceControls(source, target, sourcePosition, targetPosition);
   const path = `M ${source.x} ${source.y} C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${target.x} ${target.y}`;
-  const polylinePoints = sampleBracePolyline(source, target, sourcePosition, targetPosition, 16);
+  const polylinePoints = sampleCubicPoints(source, c1, c2, target, 16);
   const labelPosition = evalCubicBezier(source, c1, c2, target, 0.5);
   const segments: PathSegment[] = polylinePoints.slice(0, -1).map((a, index) => {
     const b = polylinePoints[index + 1];

@@ -657,6 +657,19 @@ export class YjsDiagramBridge {
     this.setField(item, 'label', edge.label);
     this.setField(item, 'animated', edge.animated);
     this.setField(item, 'style', edge.style);
+    if (
+      edge.data &&
+      (edge.type === 'straight' ||
+        edge.type === 'brace' ||
+        edge.data.routingType === 'straight' ||
+        edge.data.routingType === 'brace') &&
+      'waypoints' in edge.data
+    ) {
+      const cleanData = { ...edge.data } as Record<string, unknown>;
+      delete cleanData.waypoints;
+      this.setJsonField(item, 'data', cleanData);
+      return;
+    }
     this.setJsonField(item, 'data', edge.data);
   }
 
@@ -692,7 +705,15 @@ export class YjsDiagramBridge {
     if (style) edge.style = style;
 
     const data = item.get('data') as FlowEdge['data'] | undefined;
-    if (data) edge.data = data;
+    if (data) {
+      if ((type === 'straight' || type === 'brace') && (data.routingType !== type || 'waypoints' in data)) {
+        const cleanData = { ...data, routingType: type } as Record<string, unknown>;
+        delete cleanData.waypoints;
+        edge.data = cleanData as FlowEdge['data'];
+      } else {
+        edge.data = data;
+      }
+    }
 
     return edge;
   }

@@ -930,8 +930,8 @@ export function layoutCircuitFlowGraph(
       }
     } else if (isBypass) {
       const blockedStraight = Math.abs(scx - tcx) < 24 && hasObstacleBetween(a, b, e.from, e.to);
-      if (routingMode === 'straight' && !blockedStraight) {
-        plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: 'straight' };
+      if ((routingMode === 'straight' || routingMode === 'brace') && !blockedStraight) {
+        plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: routingMode };
       } else {
         const corridorX = globalMaxRight + LOOP_SIDE + jumpIdx++ * REG_LANE_STEP;
         plan = {
@@ -948,11 +948,12 @@ export function layoutCircuitFlowGraph(
       const toRight = b.x >= a.x + a.width - 1;
       if (hasHorizObstacleBetween(a, b, e.from, e.to)) {
         const riseY = Math.min(a.y, b.y) - Math.round(mainGap * 0.45);
+        const isDirect = routingMode === 'straight' || routingMode === 'brace';
         plan = {
           sourceHandle: 'top',
           targetHandle: 'top',
-          routingType: routingMode === 'straight' ? 'straight' : 'orthogonal',
-          ...(routingMode === 'straight'
+          routingType: isDirect ? routingMode : 'orthogonal',
+          ...(isDirect
             ? {}
             : {
                 waypoints: [
