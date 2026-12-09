@@ -59,7 +59,7 @@ function buildRoutingSummary(type: DrawingTemplateType, routing: SpecEdgeRouting
     return '正交折线（推荐）：主干直连、分支直角对齐汇合、循环与跨段连线自动避让；个别边可用 routingType:"straight" 单独覆盖。';
   }
   if (routing === 'brace') {
-    return '大括号汇流曲线（推荐一对多 / 多对一展示）：同一端共享居中锚点，每条边以对称 S 形贝塞尔曲线优雅展开并保留独立标签与高亮；可对单边用 routingType:"orthogonal" 覆盖回环边。';
+    return '弧线汇流曲线（推荐一对多 / 多对一及多支线分流展示）：同一端共享居中锚点，每条边以对称平滑弧线优雅展开并保留独立标签与高亮；可对单边用 routingType:"orthogonal" 覆盖回环边。';
   }
   if (type === 'tree') {
     return '纯直线（树状图推荐）：父子与多父共享汇聚节点直接直线连接；若存在回环边，可对该单边加 routingType:"orthogonal"。';
@@ -77,7 +77,7 @@ function buildRules(type: DrawingTemplateType, routing: SpecEdgeRouting, orienta
       return [
         dirRule,
         '唯一入口与出口共主轴；单边守卫/throw/return 节点标 earlyExit:true（主流程直下、早退与判断同行向左右直线延伸）。',
-        '平级多路分叉标 kind:"branch" 自动居中对称横展并在汇合点回归主轴；循环回退标 kind:"loop"；跨段跳过标 kind:"jump"；附注用 type:"comment" + attachTo + kind:"annotate"。',
+        '平级多路分叉标 kind:"branch" 自动居中对称横展并在汇合点回归主轴（同级支线 ≥ 4 条时自动拉长纵距并优先以 brace 弧线分流/汇合）；循环回退标 kind:"loop"；跨段跳过标 kind:"jump"（自动按目标相对方位选最短无障碍侧廊）；附注用 type:"comment" + attachTo + kind:"annotate"。',
         ...COMMON_RULES,
       ];
     case 'swimlane':

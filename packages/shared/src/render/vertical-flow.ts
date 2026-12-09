@@ -164,8 +164,8 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
   }
 
   const edges: FlowEdge[] = [];
-  const maxRight = Math.max(0, ...[...pos.values()].map((p) => p.x + p.width));
-  let jumpLane = 0;
+  let leftJumpLane = 0;
+  let rightJumpLane = 0;
   for (const e of n.edges) {
     const a = pos.get(e.from);
     const b = pos.get(e.to);
@@ -198,13 +198,35 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
         ];
       }
     } else if (e.kind === 'jump') {
-      sourceHandle = 'right';
-      targetHandle = 'right';
-      const sideX = maxRight + LOOP_SIDE * ++jumpLane;
-      waypoints = [
-        { x: sideX, y: a.y + a.height / 2 },
-        { x: sideX, y: b.y + b.height / 2 },
-      ];
+      const scx = a.x + a.width / 2;
+      const tcx = b.x + b.width / 2;
+      const yMin = Math.min(a.y, b.y) - 20;
+      const yMax = Math.max(a.y + a.height, b.y + b.height) + 20;
+      let localMinLeft = Math.min(a.x, b.x);
+      let localMaxRight = Math.max(a.x + a.width, b.x + b.width);
+      for (const p of pos.values()) {
+        if (p.y + p.height >= yMin && p.y <= yMax) {
+          localMinLeft = Math.min(localMinLeft, p.x);
+          localMaxRight = Math.max(localMaxRight, p.x + p.width);
+        }
+      }
+      if (tcx < scx - 16) {
+        sourceHandle = 'left';
+        targetHandle = 'left';
+        const sideX = localMinLeft - LOOP_SIDE * ++leftJumpLane;
+        waypoints = [
+          { x: sideX, y: a.y + a.height / 2 },
+          { x: sideX, y: b.y + b.height / 2 },
+        ];
+      } else {
+        sourceHandle = 'right';
+        targetHandle = 'right';
+        const sideX = localMaxRight + LOOP_SIDE * ++rightJumpLane;
+        waypoints = [
+          { x: sideX, y: a.y + a.height / 2 },
+          { x: sideX, y: b.y + b.height / 2 },
+        ];
+      }
     } else if (e.kind === 'annotate') {
       sourceHandle = 'right';
       targetHandle = 'left';

@@ -22,7 +22,7 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 > **省 Token 最佳实践**：画图前直接调用一次工具 \`get_drawing_template\`（传入 \`diagramType\` 与 \`edgeRouting\`），即可一次性获取目标范式的精简模板与规范，**无需遍历 \`resources/list\` 逐个读取模板资源**。
 
 ## 1. 范式选型口诀
-- **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴；\`while/for\` 回环标注 \`kind:"loop"\`。支持 \`edgeRouting:"orthogonal" | "straight" | "brace"\`。
+- **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴（支线 ≥ 4 条时自动拉长纵距并优先用 \`brace\` 弧线分流/汇合）；\`while/for\` 回环标注 \`kind:"loop"\`；跨段 \`kind:"jump"\` 自动按目标方位就近无障碍绕行。支持 \`edgeRouting:"orthogonal" | "straight" | "brace"\`。
 - **tree（树状纯直线调用图）**：适用于接口调用链/架构树/组织架构，推荐 \`edgeRouting:"straight"\`，支持多父汇聚节点与单边 \`routingType:"orthogonal"\` 回环。
 - **swimlane（跨角色泳道图）**：按角色/系统分道（\`lanes\` 必填，默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右同步转置；支持早退/结束边按左右旁路直连、主干严格居中共轴、附注居中并列）。
 - **tiered-dag（分层部署拓扑）**：纯 DAG 居中分层展示组件架构（默认 \`vertical\`，可选 \`horizontal\`）。
@@ -52,7 +52,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'get_drawing_template',
     description:
-      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线 / brace 大括号），直接返回对应的精简标杆模板与绘图说明，避免重复拉取或试探其他入口',
+      '【画图前优先调用，仅需调用一次】一次性确定画图模板类型（flowchart 流程图 / swimlane 泳道图 / tree 树状图 / topology 分层拓扑 / timeline 时间线）与连线方式（orthogonal 折线 / straight 直线 / brace 弧线），直接返回对应的精简标杆模板与绘图说明，避免重复拉取或试探其他入口',
     inputSchema: {
       type: 'object',
       properties: {
@@ -66,7 +66,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           type: 'string',
           enum: ['orthogonal', 'straight', 'brace'],
           description:
-            '连线方式：orthogonal(正交折线，流程图/泳道图/拓扑图默认推荐) | straight(纯直线，树状调用图默认推荐) | brace(大括号汇流曲线，一对多/多对一展示推荐)',
+            '连线方式：orthogonal(正交折线，流程图/泳道图/拓扑图默认推荐) | straight(纯直线，树状调用图默认推荐) | brace(弧线汇流曲线，一对多/多对一及多支线分流推荐)',
         },
         orientation: {
           type: 'string',
@@ -117,8 +117,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'scaffold_diagram',
     description:
-      '【整图生成前先调用一次 get_drawing_template 明确图类型与折线/直线/大括号并获取对应模板与规范，无需遍历 resources/list】' +
-      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线 / straight 纯直线 / brace 大括号、vertical/horizontal 方向及节点 title+content 双层文案，同级节点自动居中且同侧连线均匀分摊防重叠）。',
+      '【整图生成前先调用一次 get_drawing_template 明确图类型与折线/直线/弧线并获取对应模板与规范，无需遍历 resources/list】' +
+      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线 / straight 纯直线 / brace 弧线、vertical/horizontal 方向及节点 title+content 双层文案，多支线自动拉长间距并优先以弧线分流/汇合，同级节点自动居中且同侧连线均匀分摊防重叠）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -141,7 +141,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'auto_layout',
     description:
-      '对指定图表执行服务端自动排版（circuit 电路控制流 / layered 分层正交 / tree 树状纯直线；省略 edgeRouting 时保留原图折线、直线或大括号状态不误洗），并刷新未锁定、未人工手调的连线端口分布以消除同点重叠',
+      '对指定图表执行服务端自动排版（circuit 电路控制流 / layered 分层正交 / tree 树状纯直线；省略 edgeRouting 时保留原图折线、直线或弧线状态不误洗，多支线分流自动拉长纵距并优先切换为弧线、跨段 jump 按就近无障碍侧廊绕行），并刷新未锁定、未人工手调的连线端口分布以消除同点重叠',
     inputSchema: {
       type: 'object',
       properties: {

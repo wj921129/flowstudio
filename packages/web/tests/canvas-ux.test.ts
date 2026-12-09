@@ -387,7 +387,7 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(tokensCss).toContain('.react-flow:not(.fs-cursor-pan):not(.fs-cursor-connect) .react-flow__node.draggable');
   });
 
-  it('底部工具栏连线模式与线型按钮均采用悬停向上弹窗选择，支持折线/直线/大括号', () => {
+  it('底部工具栏连线模式与线型按钮均采用悬停向上弹窗选择，支持折线/直线/弧线', () => {
     const toolbarCode = fs.readFileSync(
       path.resolve(__dirname, '../src/features/toolbar/floating-toolbar.tsx'),
       'utf-8'

@@ -429,4 +429,101 @@ describe('circuit-flow 电路式控制流引擎与树状加固', () => {
     expect(loopEdge.targetHandle).toMatch(/^top(@|$)/);
     expect(loopEdge.data!.waypoints!.every((p) => p.y < rd.position.y)).toBe(true);
   });
+
+  it('高扇出/扇入支线自动拉长纵距并优先升级为 brace 弧线，同时 jump 按目标方位走最短无障碍侧廊', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 'd-prd', title: '附带需求文档/PRD？', type: 'decision' },
+        { id: 'd-scene', title: '场景识别分流', type: 'decision' },
+        { id: 's-feature', title: 'feature 需求改造', type: 'subprocess' },
+        { id: 's-refactor', title: 'refactor 存量重构', type: 'subprocess' },
+        { id: 's-epic', title: 'epic 宏大目标', type: 'subprocess' },
+        { id: 's-bug', title: 'bug 缺陷排障', type: 'subprocess' },
+        { id: 's-batch', title: 'batch 并行任务', type: 'subprocess' },
+        { id: 's-review', title: 'review 代码审查', type: 'subprocess' },
+        { id: 's-explore', title: 'explore 模块深挖', type: 'subprocess' },
+        { id: 's-ui', title: 'ui 页面改版', type: 'subprocess' },
+        { id: 's-skill', title: 'skill 技能维护', type: 'subprocess' },
+        { id: 'exec', title: '按节点执行' },
+        { id: 'note-multi', title: '多场景命中取靠前者', type: 'comment', attachTo: 'd-scene' },
+      ],
+      edges: [
+        { from: 'd-prd', to: 'd-scene', label: '否' },
+        { from: 'd-prd', to: 's-feature', kind: 'jump', label: '是（铁律直达）' },
+        { from: 'd-scene', to: 's-feature', kind: 'branch', label: '新功能' },
+        { from: 'd-scene', to: 's-refactor', kind: 'branch', label: '重构' },
+        { from: 'd-scene', to: 's-epic', kind: 'branch', label: '宏大' },
+        { from: 'd-scene', to: 's-bug', kind: 'branch', label: '排障' },
+        { from: 'd-scene', to: 's-batch', kind: 'branch', label: '并行' },
+        { from: 'd-scene', to: 's-review', kind: 'branch', label: '审查' },
+        { from: 'd-scene', to: 's-explore', kind: 'branch', label: '深挖' },
+        { from: 'd-scene', to: 's-ui', kind: 'branch', label: 'UI' },
+        { from: 'd-scene', to: 's-skill', kind: 'branch', label: 'skill' },
+        { from: 's-feature', to: 'exec' },
+        { from: 's-refactor', to: 'exec' },
+        { from: 's-epic', to: 'exec' },
+        { from: 's-bug', to: 'exec' },
+        { from: 's-batch', to: 'exec' },
+        { from: 's-review', to: 'exec' },
+        { from: 's-explore', to: 'exec' },
+        { from: 's-ui', to: 'exec' },
+        { from: 's-skill', to: 'exec' },
+        { from: 'd-scene', to: 'note-multi', kind: 'annotate' },
+      ],
+    };
+    const r = renderSpec(spec);
+    expect(noOverlap(r.nodes)).toBe(true);
+    const dScene = byId(r, 'd-scene');
+    const sFeature = byId(r, 's-feature');
+    const exec = byId(r, 'exec');
+    expect(sFeature.position.y - (dScene.position.y + dScene.height!)).toBeGreaterThanOrEqual(120);
+    expect(exec.position.y - (sFeature.position.y + sFeature.height!)).toBeGreaterThanOrEqual(120);
+
+    const fanOutEdges = r.edges.filter((e) => e.source === 'd-scene' && e.data?.kind === 'branch');
+    const fanInEdges = r.edges.filter((e) => e.target === 'exec');
+    expect(fanOutEdges).toHaveLength(9);
+    expect(fanInEdges).toHaveLength(9);
+    for (const edge of [...fanOutEdges, ...fanInEdges]) {
+      expect(edge.type).toBe('brace');
+      expect(edge.data?.routingType).toBe('brace');
+      expect(edge.data?.waypoints).toBeUndefined();
+    }
+    expect(new Set(fanOutEdges.map((e) => e.sourceHandle))).toEqual(new Set(['bottom']));
+    expect(new Set(fanInEdges.map((e) => e.targetHandle))).toEqual(new Set(['top']));
+
+    const jumpEdge = r.edges.find((e) => e.source === 'd-prd' && e.target === 's-feature')!;
+    expect(jumpEdge.sourceHandle).toMatch(/^left(@|$)/);
+    expect(jumpEdge.targetHandle).toMatch(/^left(@|$)/);
+    expect(jumpEdge.data?.waypoints?.every((p) => p.x < sFeature.position.x)).toBe(true);
+
+    const rightJumpSpec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 'd0', title: '前置判断', type: 'decision' },
+        { id: 'd1', title: '分流', type: 'decision' },
+        { id: 'b1', title: '左分支' },
+        { id: 'b2', title: '右分支' },
+        { id: 'm', title: '汇合' },
+      ],
+      edges: [
+        { from: 'd0', to: 'd1' },
+        { from: 'd0', to: 'b2', kind: 'jump' },
+        { from: 'd1', to: 'b1', kind: 'branch' },
+        { from: 'd1', to: 'b2', kind: 'branch' },
+        { from: 'b1', to: 'm' },
+        { from: 'b2', to: 'm' },
+      ],
+    };
+    const rj = renderSpec(rightJumpSpec);
+    const rJumpEdge = rj.edges.find((e) => e.source === 'd0' && e.target === 'b2')!;
+    const b2 = byId(rj, 'b2');
+    expect(rJumpEdge.sourceHandle).toMatch(/^right(@|$)/);
+    expect(rJumpEdge.targetHandle).toMatch(/^right(@|$)/);
+    expect(rJumpEdge.data?.waypoints?.every((p) => p.x > b2.position.x + b2.width!)).toBe(true);
+    const b1 = byId(rj, 'b1');
+    const b1Edge = rj.edges.find((e) => e.source === 'd1' && e.target === 'b1')!;
+    expect(b1Edge.type).toBe('orthogonal');
+    expect(b1.position.y - (byId(rj, 'd1').position.y + byId(rj, 'd1').height!)).toBe(50);
+  });
 });

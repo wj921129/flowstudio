@@ -9,8 +9,8 @@ FlowStudio 专为局域网团队设计，结合现代 Web 技术与分布式 CRD
 ## ✨ 核心功能与特性
 
 - 👥 **多人实时协同**：基于 Yjs CRDT + Hocuspocus WebSocket，支持多人同时编辑、光标移动、头像气泡与实时选中高亮。
-- 🎨 **丰富图形与泳道**：支持 9 种基础流程节点（矩形、圆角、判定、圆形、菱形、圆柱体等）、横向/竖向毛玻璃 Pool/Lane 泳道、正交折线 / 纯直线 / 大括号（一对多汇流）三种连线方式（线段横/纵向拖拽，实线/虚线/点线线型），以及右侧属性栏单/多选三档锁定与删除控制。
-- 🤖 **AI 人机共治**：通过 Fastify MCP 端点默认暴露 9 大核心 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线/大括号后直接返回对应精简模板与规范；默认隐藏全库列表 `list_diagrams` 与 `resources/list` 入口，防模型空跑探测浪费 token，需要时可通过环境变量按需开启）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
+- 🎨 **丰富图形与泳道**：支持 9 种基础流程节点（矩形、圆角、判定、圆形、菱形、圆柱体等）、横向/竖向毛玻璃 Pool/Lane 泳道、正交折线 / 纯直线 / 弧线（一对多/多支线汇流）三种连线方式（线段横/纵向拖拽，实线/虚线/点线线型），以及右侧属性栏单/多选三档锁定与删除控制。
+- 🤖 **AI 人机共治**：通过 Fastify MCP 端点默认暴露 9 大核心 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线/弧线后直接返回对应精简模板与规范；默认隐藏全库列表 `list_diagrams` 与 `resources/list` 入口，防模型空跑探测浪费 token，需要时可通过环境变量按需开启）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合、多支线自动拉长间距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍绕行）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
 - 📸 **无损差异快照引擎**：恢复历史快照时全员 WebSocket 连接不断连，通过单一协同事务平滑应用差量，并支持快照另存为新图。
 - 📐 **泳道感知自动排版**：集成 `elkjs` 分层排版引擎，先拓扑计算因果流向再投影至局部泳道，杜绝跨泳道倒流重叠。
 - 🚀 **局域网一键开箱即用**：自动探测局域网 IP，单进程拉起 Web 静态资源托管与后端协同服务，自动唤起浏览器。
@@ -139,14 +139,14 @@ FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Conte
 
 | 工具名称 | 功能描述 |
 |---|---|
-| `get_drawing_template` | **画图前优先单次调用**：一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线 / `brace` 大括号）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与绘图规范 |
+| `get_drawing_template` | **画图前优先单次调用**：一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线 / `brace` 弧线）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与绘图规范 |
 | `create_diagram` | **仅确定新建图表时调用一次**：创建空白图表并返回访问直连 URL，紧接调用 `scaffold_diagram` 写入内容 |
 | `get_diagram` | **仅已知 `diagramId` 且需改全图时调用**：获取指定图表的全部节点（含 `title` / `content`）、连线与泳道结构数据（局部查找优先 `search_nodes`） |
 | `search_nodes` | 按关键词（同步匹配 `title`/`label`/`content`）、泳道或节点类型局部检索节点及直接关联连线 |
 | `get_selection` | **仅用户提及选区时调用**：获取指定客户端或全体在线同事当前选中的节点 ID 与数据（禁止作为前置探测） |
-| `scaffold_diagram` | 依据 DiagramSpec 语义规范生成或重渲染图表（支持 `title` + `content` 双层表达、`circuit-flow` 电路控制流与同级居中对齐、`tree` 纯直线树展开、横/竖泳道 `swimlane`、`tiered-dag` 与 `timeline-annotated` 五范式；支持 `earlyExit` 早退向左右纯直线延伸与 `edgeRouting` 折线/纯直线/大括号） |
+| `scaffold_diagram` | 依据 DiagramSpec 语义规范生成或重渲染图表（支持 `title` + `content` 双层表达、`circuit-flow` 电路控制流与同级居中对齐、多支线自动拉长纵距与优先 `brace` 弧线、跨段 `jump` 最短无障碍侧廊、`tree` 纯直线树展开、横/竖泳道 `swimlane`、`tiered-dag` 与 `timeline-annotated` 五范式；支持 `earlyExit` 早退向左右纯直线延伸与 `edgeRouting` 折线/纯直线/弧线） |
 | `apply_ops` | 原子事务级执行批量增量操作（仅用于局部增量编辑；`add_node`/`update_node`/`insert_between` 支持 `title` + `content` 与 `earlyExit`，`connect` 自动按流向选边并避让回环，含几何重叠/越界/逆流软体检 `warnings`） |
-| `auto_layout` | 触发服务端智能排版（支持 `circuit` 电路控制流、`layered` 分层正交与 `tree` 树状纯直线；自动保留原图直线/折线/大括号不被误洗，支持 `direction` 与 `meta` 回写并刷新端口分布） |
+| `auto_layout` | 触发服务端智能排版（支持 `circuit` 电路控制流、`layered` 分层正交与 `tree` 树状纯直线；自动保留原图直线/折线/弧线不被误洗，多支线自动拉长间距并优先以弧线分流/汇合，跨段 `jump` 就近无障碍绕行，支持 `direction` 与 `meta` 回写并刷新端口分布） |
 | `undo_ai_batch` | 撤回指定或最近一条活跃 AI 批次（字段级防冲突保留人类同事修改） |
 
 ---

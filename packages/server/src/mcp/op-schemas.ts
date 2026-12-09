@@ -161,7 +161,7 @@ export const autoLayoutInputSchema = z.object({
   diagramId: z.string().min(1),
   direction: z.enum(['RIGHT', 'DOWN']).optional().describe('排版方向：DOWN (纵向默认) 或 RIGHT (横向)'),
   mode: z.enum(['circuit', 'layered', 'tree']).optional().describe('排版模式：circuit (电路控制流) / layered (ELK分层) / tree (树状纯直线)'),
-  edgeRouting: z.enum(EDGE_ROUTING_TYPES).optional().describe('可选覆盖连线路由：orthogonal 正交折线 / straight 纯直线 / brace 大括号；省略则自动保留原图路由'),
+  edgeRouting: z.enum(EDGE_ROUTING_TYPES).optional().describe('可选覆盖连线路由：orthogonal 正交折线 / straight 纯直线 / brace 弧线；省略则自动保留原图路由'),
   agentName: z.string().optional(),
 });
 

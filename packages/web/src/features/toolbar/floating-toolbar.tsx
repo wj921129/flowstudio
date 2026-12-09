@@ -48,8 +48,8 @@ const EDGE_MODE_ICONS: Record<SpecEdgeRouting, React.FC<{ className?: string }>>
   ),
   brace: ({ className }) => (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 12 C 13 12, 11 5, 19 5" />
-      <path d="M5 12 C 13 12, 11 19, 19 19" />
+      <path d="M5 12 C 11 12, 12 5, 19 5" />
+      <path d="M5 12 C 11 12, 12 19, 19 19" />
       <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
     </svg>
   ),

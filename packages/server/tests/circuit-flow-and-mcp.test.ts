@@ -432,7 +432,7 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     expect(snap2.find((n) => n.id === 'pool')!.height).toBe(pool1.height);
   });
 
-  it('MCP 工具全链路支持 brace 大括号连线（get_drawing_template / scaffold_diagram / apply_ops / auto_layout / get_diagram）', async () => {
+  it('MCP 工具全链路支持 brace 弧线连线（get_drawing_template / scaffold_diagram / apply_ops / auto_layout / get_diagram）', async () => {
     const tplRes = await callTool(server, 'get_drawing_template', {
       diagramType: 'tree',
       edgeRouting: 'brace',
@@ -440,9 +440,9 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     });
     expect(tplRes.isError, tplRes.text).toBe(false);
     expect(tplRes.data.edgeRouting).toBe('brace');
-    expect(tplRes.data.routingSummary).toContain('大括号');
+    expect(tplRes.data.routingSummary).toContain('弧线');
 
-    const id = await newDiagram('大括号MCP链路');
+    const id = await newDiagram('弧线MCP链路');
     const scaf = await callTool(server, 'scaffold_diagram', {
       diagramId: id,
       spec: {
@@ -539,5 +539,74 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
       return list;
     });
     expect(rawReconverged.every((e) => e.type === 'brace' && e.sourceHandle === 'right')).toBe(true);
+  });
+
+  it('auto_layout(mode="circuit") 对存量多支线与右绕左侧 jump 图重排后拉长纵距、升级弧线并就近左接', async () => {
+    const id = await newDiagram('存量多支线与jump优化');
+    const scaf = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        orientation: 'vertical',
+        edgeRouting: 'orthogonal',
+        nodes: [
+          { id: 'd-prd', title: '附带需求文档/PRD？', type: 'decision' },
+          { id: 'd-scene', title: '场景识别分流', type: 'decision' },
+          { id: 's-1', title: 'feature', type: 'subprocess' },
+          { id: 's-2', title: 'refactor', type: 'subprocess' },
+          { id: 's-3', title: 'epic', type: 'subprocess' },
+          { id: 's-4', title: 'bug', type: 'subprocess' },
+          { id: 's-5', title: 'batch', type: 'subprocess' },
+          { id: 's-6', title: 'review', type: 'subprocess' },
+          { id: 's-7', title: 'explore', type: 'subprocess' },
+          { id: 's-8', title: 'ui', type: 'subprocess' },
+          { id: 's-9', title: 'skill', type: 'subprocess' },
+          { id: 'exec', title: '执行' },
+        ],
+        edges: [
+          { from: 'd-prd', to: 'd-scene', label: '否' },
+          { from: 'd-prd', to: 's-1', kind: 'jump', label: '是' },
+          { from: 'd-scene', to: 's-1', kind: 'branch' },
+          { from: 'd-scene', to: 's-2', kind: 'branch' },
+          { from: 'd-scene', to: 's-3', kind: 'branch' },
+          { from: 'd-scene', to: 's-4', kind: 'branch' },
+          { from: 'd-scene', to: 's-5', kind: 'branch' },
+          { from: 'd-scene', to: 's-6', kind: 'branch' },
+          { from: 'd-scene', to: 's-7', kind: 'branch' },
+          { from: 'd-scene', to: 's-8', kind: 'branch' },
+          { from: 'd-scene', to: 's-9', kind: 'branch' },
+          { from: 's-1', to: 'exec' },
+          { from: 's-2', to: 'exec' },
+          { from: 's-3', to: 'exec' },
+          { from: 's-4', to: 'exec' },
+          { from: 's-5', to: 'exec' },
+          { from: 's-6', to: 'exec' },
+          { from: 's-7', to: 'exec' },
+          { from: 's-8', to: 'exec' },
+          { from: 's-9', to: 'exec' },
+        ],
+      },
+    });
+    expect(scaf.isError, scaf.text).toBe(false);
+
+    const layoutRes = await callTool(server, 'auto_layout', {
+      diagramId: id,
+      mode: 'circuit',
+      direction: 'DOWN',
+    });
+    expect(layoutRes.isError, layoutRes.text).toBe(false);
+
+    const diag = await callTool(server, 'get_diagram', { diagramId: id });
+    const dScene = diag.data.nodes.find((n: any) => n.id === 'd-scene');
+    const s1 = diag.data.nodes.find((n: any) => n.id === 's-1');
+    expect(s1.position.y - (dScene.position.y + 80)).toBeGreaterThanOrEqual(120);
+
+    const fanEdges = diag.data.edges.filter((e: any) => e.source === 'd-scene' || e.target === 'exec');
+    expect(fanEdges).toHaveLength(18);
+    expect(fanEdges.every((e: any) => e.routingType === 'brace')).toBe(true);
+
+    const jumpEdge = diag.data.edges.find((e: any) => e.source === 'd-prd' && e.target === 's-1');
+    expect(jumpEdge.sourceHandle).toBe('left');
+    expect(jumpEdge.targetHandle).toBe('left');
   });
 });

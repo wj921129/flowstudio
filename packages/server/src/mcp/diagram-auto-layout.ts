@@ -638,8 +638,8 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           const prevRouting = (rawData.routingType as string | undefined) ?? edgeType;
           const targetRouting: SpecEdgeRouting = input.edgeRouting
             ? plan?.routingType ?? input.edgeRouting
-            : plan?.routingType === 'straight' && activeMode === 'circuit'
-            ? 'straight'
+            : (plan?.routingType === 'straight' || plan?.routingType === 'brace') && activeMode === 'circuit'
+            ? plan.routingType
             : plan?.routingType === 'orthogonal' &&
               (effectiveEdgeRouting === 'straight' || effectiveEdgeRouting === 'brace')
             ? 'orthogonal'

@@ -232,7 +232,7 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(edgeHtml).toContain('连线方式');
     expect(edgeHtml).toContain('折线');
     expect(edgeHtml).toContain('直线');
-    expect(edgeHtml).toContain('大括号');
+    expect(edgeHtml).toContain('弧线');
     expect(edgeHtml).toContain('删除连线');
 
     useFlowStore.setState({
@@ -242,7 +242,7 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     });
     const bezierEdgeHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
     expect(bezierEdgeHtml).toContain('连线方式');
-    expect(bezierEdgeHtml).toContain('大括号');
+    expect(bezierEdgeHtml).toContain('弧线');
 
     // 框选多个节点同时带出连线（selectedNodeIds 与 selectedEdgeId 共存）时不隐藏面板
     useFlowStore.setState({

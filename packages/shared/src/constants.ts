@@ -79,7 +79,7 @@ export const EDGE_ROUTING_TYPES = ['orthogonal', 'straight', 'brace'] as const;
 export const EDGE_ROUTING_LABELS: Record<(typeof EDGE_ROUTING_TYPES)[number], string> = {
   orthogonal: '折线',
   straight: '直线',
-  brace: '大括号',
+  brace: '弧线',
 };
 
 export function getEdgeDashArray(strokeStyle: unknown): string | undefined {

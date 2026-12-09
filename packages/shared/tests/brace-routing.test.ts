@@ -12,13 +12,13 @@ import {
 } from '../src/index.js';
 import type { FlowEdge, FlowNode } from '../src/types.js';
 
-describe('brace 大括号连线共享契约与端口汇聚', () => {
+describe('brace 弧线连线共享契约与端口汇聚', () => {
   it('resolveEdgeRoutingType 与 isBraceEdge 正确识别 brace 路由与常量标签', () => {
     expect(EDGE_ROUTING_TYPES).toEqual(['orthogonal', 'straight', 'brace']);
     expect(EDGE_ROUTING_LABELS).toEqual({
       orthogonal: '折线',
       straight: '直线',
-      brace: '大括号',
+      brace: '弧线',
     });
     expect(resolveEdgeRoutingType({ type: 'brace' })).toBe('brace');
     expect(resolveEdgeRoutingType({ type: 'orthogonal', data: { routingType: 'brace' } })).toBe('brace');

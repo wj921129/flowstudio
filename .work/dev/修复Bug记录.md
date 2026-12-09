@@ -4,6 +4,7 @@
 
 | 日期 | 编号/模块 | 问题描述与修复摘要 | 关联文档 |
 | --- | --- | --- | --- |
+| 2026-12-09 | circuit-flow / vertical-flow 跨段 jump 绕行缺陷 | 修复 `circuit-flow-layout.ts`（`isBypass`）与 `vertical-flow.ts`（`kind: "jump"`）硬编码使用全图最右外廓（`globalMaxRight + LOOP_SIDE`）和 `right -> right` 端口导致目标在源左侧时（如 `d-prd -> s-feature`）被迫向右绕远并水平贯穿整排下游节点的缺陷；改为计算局部纵带边界与左右侧廊障碍穿切成本，按目标相对方位自动选择最短无障碍侧廊（左侧目标走 `left -> left`，右侧目标走 `right -> right`，同排内侧遮挡自动回退顶入避让） | — |
 | 2026-11-28 | 画布直线快路径与四端渲染对齐 | 修复树状图 `straight` 斜线因 `OrthogonalEdge` 与离线 HTML 的 `isAlignedStraight` 门禁及 SVG 导出未分流导致“首页缩略图呈斜线树状图、画布与导出变回 90° 电路折线/拱桥”的分裂缺陷；抽离 `shared/edge-routing` 与 `resolveStaticEdgePoints` 统一画布、缩略图、SVG/PNG 与离线 HTML 直连逻辑，并将 `StraightEdgeView` 从 `EdgeRoutingManager` 与全图重叠订阅中解耦短路至 `O(1)` 直线渲染，同时屏蔽 `straight` 边残余 `waypoints` | — |
 | 2026-11-27 | MCP auto_layout 与前端正交折线兜底 | 修复 `circuit-flow` 执行 `auto_layout` 时用未对齐偏心端口的原始 `plan.waypoints` 覆写 `distributeEdgePorts` 结果导致产生非 90° 斜线的缺陷（回写前通过 `alignWaypointsToAnchors` 对齐并补齐单拐点正交对齐/拆段）；新增 `ensureOrthogonalWaypoints` 接入画布路由管理器与 SVG / 离线 HTML 导出链路兜底矫正存量或异常非 90° 折线 | — |
 | 2026-11-26 | 节点边角缩放与空格平移焦点保持 | 修复选中长方形等形状时边框连线点热区压住/抢占边角缩放手柄（`BaseNodeWrapper` 提升角柄至 `!z-40` 并扩热区、新增 `isInResizeCornerZone` 四角避让 `hoverAnchor`、调整 `RichCardNode` 裁切层级）；修复选中元素后按住空格平移画布丢失流程走势及流向动画效果（`selectedChainFocus` 解除平移态置空，且平移态拦截误清选中事件） | — |
