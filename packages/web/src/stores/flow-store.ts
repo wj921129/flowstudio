@@ -545,7 +545,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       activeTool,
     } = get();
 
-    const isPanSelectionLocked = isSpacePanning || activeTool === 'pan';
+    const isPanSelectionLocked = isSpacePanning;
+    const isPanEditLocked = isSpacePanning || activeTool === 'pan';
 
     // 锚定锁守卫：过滤掉被锁定节点自身以及包含锁定子节点的容器的 position 变更 (B3)
     const lockedNodeIds = new Set(nodes.filter((n) => isNodeLocked(n, 'position')).map((n) => n.id));
@@ -563,6 +564,9 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
 
     const safeChanges = changes.filter((c) => {
       if (isPanSelectionLocked && c.type === 'select') {
+        return false;
+      }
+      if (isPanEditLocked && (c.type === 'remove' || (c.type === 'position' && (c as { dragging?: boolean }).dragging))) {
         return false;
       }
       if (c.type === 'position' || c.type === 'dimensions') {
@@ -801,10 +805,13 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     if (changes.length === 0) return;
 
     const { nodes, edges, historyPast, isSpacePanning, activeTool } = get();
-    const isPanSelectionLocked = isSpacePanning || activeTool === 'pan';
-    const safeChanges = isPanSelectionLocked
-      ? changes.filter((c) => c.type !== 'select')
-      : changes;
+    const isPanSelectionLocked = isSpacePanning;
+    const isPanEditLocked = isSpacePanning || activeTool === 'pan';
+    const safeChanges = changes.filter((c) => {
+      if (isPanSelectionLocked && c.type === 'select') return false;
+      if (isPanEditLocked && c.type !== 'select') return false;
+      return true;
+    });
     if (safeChanges.length === 0) return;
 
     const isSelectionOnly =
@@ -1504,9 +1511,6 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       nodes: nextNodes,
       selectedNodeIds: ids,
       selectedEdgeLabelId: ids.length > 0 ? null : s.selectedEdgeLabelId,
-      contentPopoverNodeId: ids.length === 1 && s.contentPopoverNodeId === ids[0] ? s.contentPopoverNodeId : null,
-      contentPopoverDismissedNodeId:
-        ids.length === 1 && s.contentPopoverDismissedNodeId === ids[0] ? s.contentPopoverDismissedNodeId : null,
     }));
   },
 

@@ -366,28 +366,17 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
         </div>
       )}
 
-      {/* 节点详细说明角标 */}
+      {/* 节点详细说明只读提示角标 */}
       {hasDetailContent && !isContainer && (
-        <button
-          type="button"
+        <div
           data-testid={`node-content-badge-${id}`}
-          aria-label="查看节点详细说明"
-          title="查看节点详细说明"
-          onMouseDown={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            if (isSpacePanning || activeTool === 'pan') return;
-            e.stopPropagation();
-            useFlowStore.getState().openContentPopover(id);
-          }}
-          className={`nodrag nopan absolute -top-2 ${
+          title="悬停 0.5 秒查看详细说明"
+          className={`pointer-events-none absolute -top-2 ${
             isLocked ? 'right-4' : '-right-2'
-          } z-40 flex items-center justify-center w-5 h-5 rounded-full bg-[var(--fs-surface)] border border-[var(--fs-primary)]/70 text-[var(--fs-primary)] shadow-sm hover:bg-[var(--fs-primary)] hover:text-white transition-colors ${
-            isSpacePanning || activeTool === 'pan' ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'
-          }`}
+          } z-40 flex items-center justify-center w-5 h-5 rounded-full bg-[var(--fs-surface)] border border-[var(--fs-primary)]/70 text-[var(--fs-primary)] shadow-sm`}
         >
           <FileText className="w-2.5 h-2.5" />
-        </button>
+        </div>
       )}
 
       {/* 节点锚定锁精致微型徽章 */}

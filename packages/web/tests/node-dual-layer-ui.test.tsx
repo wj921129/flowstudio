@@ -36,6 +36,7 @@ import { useFlowStore } from '../src/stores/flow-store';
 import { usePresentationStore } from '../src/features/presentation/presentation-store';
 import { NodeContentPopover } from '../src/features/canvas/node-content-popover';
 import { PropertyPanel } from '../src/features/sidebar/property-panel';
+import { ContextualActionBar } from '../src/features/canvas/floating-toolbar/contextual-action-bar';
 import { ProcessNode } from '../src/features/canvas/custom-nodes/process-node';
 
 function makeNode(id: string, overrides: Partial<FlowNode['data']> = {}): FlowNode {
@@ -128,62 +129,87 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(htmlEmpty).not.toContain('data-testid="node-content-badge-n2"');
   });
 
-  it('NodeContentPopover 单选含详情节点自动打开、无详情静默、支持关闭/点徽标重开及只读演示受控', () => {
+  it('NodeContentPopover 不再因点击选中自动弹出，悬停触发后支持普通/平移/只读纯查看且在空格/演示态屏蔽', () => {
     const nWith = makeNode('n1', { title: '网关校验', content: '验证 HMAC-SHA256 签名' });
     const nWithout = makeNode('n2', { title: '空说明节点', content: '' });
     const containerRef = { current: null };
 
-    useFlowStore.setState({ nodes: [nWith, nWithout], selectedNodeIds: ['n2'] });
+    useFlowStore.setState({ nodes: [nWith, nWithout], selectedNodeIds: ['n1'] });
     expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
 
-    useFlowStore.getState().setSelectedNodes(['n1']);
+    useFlowStore.getState().openContentPopover('n2');
+    expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
+
+    useFlowStore.getState().openContentPopover('n1');
     const openHtml = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
     expect(openHtml).toContain('data-testid="node-content-popover"');
     expect(openHtml).toContain('网关校验');
     expect(openHtml).toContain('验证 HMAC-SHA256 签名');
-    expect(openHtml).toContain('aria-label="编辑详细说明"');
+    expect(openHtml).not.toContain('aria-label="编辑详细说明"');
 
-    useFlowStore.getState().dismissContentPopover('n1');
-    expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
-
-    useFlowStore.getState().openContentPopover('n1');
+    useFlowStore.setState({ activeTool: 'pan' });
     expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toContain('data-testid="node-content-popover"');
 
     usePresentationStore.setState({ isReadOnly: true, isPresenting: false });
-    const roHtml = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
-    expect(roHtml).toContain('data-testid="node-content-popover"');
-    expect(roHtml).not.toContain('aria-label="编辑详细说明"');
+    expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toContain('data-testid="node-content-popover"');
 
-    usePresentationStore.setState({ isReadOnly: true, isPresenting: true });
-    useFlowStore.setState({ contentPopoverNodeId: null, selectedNodeIds: ['n1'] });
+    useFlowStore.setState({ isSpacePanning: true });
     expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
 
-    useFlowStore.getState().openContentPopover('n1');
-    const presExplicitHtml = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
-    expect(presExplicitHtml).toContain('data-testid="node-content-popover"');
-    expect(presExplicitHtml).not.toContain('aria-label="编辑详细说明"');
+    useFlowStore.setState({ isSpacePanning: false });
+    usePresentationStore.setState({ isReadOnly: true, isPresenting: true });
+    expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
+
+    usePresentationStore.setState({ isReadOnly: false, isPresenting: false });
+    useFlowStore.getState().dismissContentPopover('n1');
+    expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
   });
 
-  it('PropertyPanel 同步展示标题与详细说明，并在只读或全锁状态下禁用编辑与删除', () => {
+  it('PropertyPanel 聚焦单元素精简排版并移除 Tab/颜色下拉，多选/平移/只读隐藏，全锁禁用操作', () => {
     const n1 = makeNode('n1', { title: '扣减库存', content: '使用乐观锁版本号防超卖' });
-    useFlowStore.setState({ nodes: [n1], selectedNodeIds: ['n1'], selectedEdgeId: null });
+    const n2 = makeNode('n2', { title: '并发节点' });
+    useFlowStore.setState({ nodes: [n1, n2], selectedNodeIds: ['n1'], selectedEdgeId: null, activeTool: 'select', isSpacePanning: false });
 
     const normalHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
-    expect(normalHtml).toContain('标题 (Title)');
-    expect(normalHtml).toContain('详细说明 (Content)');
+    expect(normalHtml).toContain('标题');
+    expect(normalHtml).toContain('详细说明');
+    expect(normalHtml).toContain('填充色');
+    expect(normalHtml).toContain('边框色');
+    expect(normalHtml).toContain('文字色');
     expect(normalHtml).toContain('扣减库存');
     expect(normalHtml).toContain('使用乐观锁版本号防超卖');
-    expect(normalHtml).toContain('删除当前选中的节点');
+    expect(normalHtml).toContain('删除节点');
+    expect(normalHtml).not.toContain('Mermaid');
+    expect(normalHtml).not.toContain('评审');
+    expect(normalHtml).not.toContain('折叠状态');
+    expect(normalHtml).not.toContain('>默认底色</option>');
 
+    useFlowStore.setState({ selectedNodeIds: ['n1', 'n2'] });
+    expect(renderToStaticMarkup(React.createElement(PropertyPanel))).toBe('');
+
+    useFlowStore.setState({ selectedNodeIds: ['n1'], activeTool: 'pan' });
+    expect(renderToStaticMarkup(React.createElement(PropertyPanel))).toBe('');
+
+    useFlowStore.setState({ activeTool: 'select', isSpacePanning: true });
+    expect(renderToStaticMarkup(React.createElement(PropertyPanel))).toBe('');
+
+    useFlowStore.setState({ isSpacePanning: false });
     usePresentationStore.setState({ isReadOnly: true });
-    const roHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
-    expect(roHtml).not.toContain('删除当前选中的节点');
-    expect(roHtml).toContain('disabled=""');
+    expect(renderToStaticMarkup(React.createElement(PropertyPanel))).toBe('');
 
     usePresentationStore.setState({ isReadOnly: false });
     useFlowStore.setState({ nodes: [makeNode('n1', { title: '锁定节点', content: '仅读', lockMode: 'full' })] });
     const lockedHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
-    expect(lockedHtml).toContain('删除当前选中的节点');
+    expect(lockedHtml).toContain('删除节点');
     expect(lockedHtml).toContain('disabled=""');
+  });
+
+  it('ContextualActionBar 去掉顶部调色工具，保留锁定与删除操作', () => {
+    const n1 = makeNode('n1', { title: '节点1' });
+    useFlowStore.setState({ nodes: [n1], selectedNodeIds: ['n1'] });
+    const html = renderToStaticMarkup(React.createElement(ContextualActionBar));
+    expect(html).toContain('data-testid="contextual-action-bar"');
+    expect(html).toContain('删除选中');
+    expect(html).not.toContain('应用强调色');
   });
 });

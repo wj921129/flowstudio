@@ -147,14 +147,96 @@ export const FlowCanvas: React.FC = () => {
     setSpotlightTarget,
   ]);
 
+  const hoverPopoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverPopoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPointerInPopoverRef = useRef(false);
+
+  const clearHoverPopoverTimers = useCallback(() => {
+    if (hoverPopoverOpenTimerRef.current) {
+      clearTimeout(hoverPopoverOpenTimerRef.current);
+      hoverPopoverOpenTimerRef.current = null;
+    }
+    if (hoverPopoverCloseTimerRef.current) {
+      clearTimeout(hoverPopoverCloseTimerRef.current);
+      hoverPopoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearHoverPopoverTimers(), [clearHoverPopoverTimers]);
+
+  const scheduleCloseContentPopover = useCallback(() => {
+    if (hoverPopoverOpenTimerRef.current) {
+      clearTimeout(hoverPopoverOpenTimerRef.current);
+      hoverPopoverOpenTimerRef.current = null;
+    }
+    if (hoverPopoverCloseTimerRef.current) {
+      clearTimeout(hoverPopoverCloseTimerRef.current);
+    }
+    hoverPopoverCloseTimerRef.current = setTimeout(() => {
+      hoverPopoverCloseTimerRef.current = null;
+      if (!isPointerInPopoverRef.current) {
+        useFlowStore.getState().openContentPopover(null);
+      }
+    }, 180);
+  }, []);
+
+  const scheduleOpenContentPopover = useCallback(
+    (nodeId: string) => {
+      clearHoverPopoverTimers();
+      if (isSpacePanning || isPresenting || isReconnectingEdge || isConnectingEdge) {
+        useFlowStore.getState().openContentPopover(null);
+        return;
+      }
+      const store = useFlowStore.getState();
+      const target = store.nodes.find((n) => n.id === nodeId);
+      if (
+        !target ||
+        CONTAINER_NODE_TYPE_SET.has(target.type ?? '') ||
+        !resolveNodeContent(target.data).trim()
+      ) {
+        if (store.contentPopoverNodeId) store.openContentPopover(null);
+        return;
+      }
+      if (store.contentPopoverNodeId === nodeId) return;
+      if (store.contentPopoverNodeId) store.openContentPopover(null);
+      hoverPopoverOpenTimerRef.current = setTimeout(() => {
+        hoverPopoverOpenTimerRef.current = null;
+        const latest = useFlowStore.getState();
+        if (latest.isSpacePanning || usePresentationStore.getState().isPresenting) return;
+        latest.openContentPopover(nodeId);
+      }, 500);
+    },
+    [clearHoverPopoverTimers, isSpacePanning, isPresenting, isReconnectingEdge, isConnectingEdge]
+  );
+
+  const handlePopoverMouseEnter = useCallback(() => {
+    isPointerInPopoverRef.current = true;
+    if (hoverPopoverCloseTimerRef.current) {
+      clearTimeout(hoverPopoverCloseTimerRef.current);
+      hoverPopoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const handlePopoverMouseLeave = useCallback(() => {
+    isPointerInPopoverRef.current = false;
+    scheduleCloseContentPopover();
+  }, [scheduleCloseContentPopover]);
+
   useEffect(() => {
-    if (effectivePanMode || spotlightActive || isReconnectingEdge || isConnectingEdge) {
+    if (isSpacePanning || isPresenting || spotlightActive || isReconnectingEdge || isConnectingEdge) {
       setHoveredNodeId(null);
     }
-  }, [effectivePanMode, spotlightActive, isReconnectingEdge, isConnectingEdge]);
+    if (isSpacePanning || isPresenting || isReconnectingEdge || isConnectingEdge) {
+      clearHoverPopoverTimers();
+      isPointerInPopoverRef.current = false;
+      if (useFlowStore.getState().contentPopoverNodeId) {
+        useFlowStore.getState().openContentPopover(null);
+      }
+    }
+  }, [isSpacePanning, isPresenting, spotlightActive, isReconnectingEdge, isConnectingEdge, clearHoverPopoverTimers]);
 
   const activeHoveredNodeId =
-    effectivePanMode || spotlightActive || isReconnectingEdge || isConnectingEdge
+    isSpacePanning || isPresenting || spotlightActive || isReconnectingEdge || isConnectingEdge
       ? null
       : hoveredNodeId;
 
@@ -382,22 +464,30 @@ export const FlowCanvas: React.FC = () => {
   const handleMouseLeave = useCallback(() => {
     setHoveredEdgeForInsert(null);
     setHoveredNodeId(null);
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    useFlowStore.getState().openContentPopover(null);
     if (!collab) return;
     lastCursorBroadcastRef.current = 0;
     collab.broadcastCursor(null);
-  }, [collab]);
+  }, [collab, clearHoverPopoverTimers]);
 
   const handleNodeMouseEnter = useCallback(
     (_event: React.MouseEvent, node: { id: string; type?: string }) => {
       if (CONTAINER_NODE_TYPE_SET.has(node.type ?? '')) return;
       setHoveredNodeId(node.id);
+      scheduleOpenContentPopover(node.id);
     },
-    []
+    [scheduleOpenContentPopover]
   );
 
-  const handleNodeMouseLeave = useCallback((_event: React.MouseEvent, node: { id: string }) => {
-    setHoveredNodeId((prev) => (prev === node.id ? null : prev));
-  }, []);
+  const handleNodeMouseLeave = useCallback(
+    (_event: React.MouseEvent, node: { id: string }) => {
+      setHoveredNodeId((prev) => (prev === node.id ? null : prev));
+      scheduleCloseContentPopover();
+    },
+    [scheduleCloseContentPopover]
+  );
 
   /** 视口缩放随 pan/zoom 变化，对齐感应半径需要据此换算，并向协同者广播视口 */
   const handleViewportMove = useCallback(
@@ -411,11 +501,16 @@ export const FlowCanvas: React.FC = () => {
   /** 用户主动平移/拖动画布时自动退出主讲人视角跟随 */
   const handleMoveStart = useCallback(
     (event: unknown) => {
+      clearHoverPopoverTimers();
+      isPointerInPopoverRef.current = false;
+      if (useFlowStore.getState().contentPopoverNodeId) {
+        useFlowStore.getState().openContentPopover(null);
+      }
       if (event && followingUserId) {
         setFollowingUser(null);
       }
     },
-    [followingUserId, setFollowingUser]
+    [followingUserId, setFollowingUser, clearHoverPopoverTimers]
   );
 
   // 按住 Alt 期间临时关闭智能对齐吸附，回到逐像素自由落点
@@ -649,7 +744,7 @@ export const FlowCanvas: React.FC = () => {
    */
   const handleEdgeClick = useCallback(
     (event: React.MouseEvent, edge: { id: string }) => {
-      if (isReadOnly || isSpacePanning || activeTool === 'pan') return;
+      if (isSpacePanning || isPresenting) return;
       setSelectedNodes([]);
       setSelectedEdge(edge.id);
       setConnectSourceNodeId(null);
@@ -659,13 +754,13 @@ export const FlowCanvas: React.FC = () => {
         setSpotlightTarget(edge.id, 'all');
       }
     },
-    [isReadOnly, isSpacePanning, activeTool, setSelectedNodes, setSelectedEdge, toggleSpotlightMode, setSpotlightTarget]
+    [isSpacePanning, isPresenting, setSelectedNodes, setSelectedEdge, toggleSpotlightMode, setSpotlightTarget]
   );
 
   const handleSelectionChange = useCallback(
     ({ nodes: selectedNodes, edges: selectedEdges }: { nodes: FlowNode[]; edges: FlowEdge[] }) => {
-      const { isSpacePanning: spacePanningNow, activeTool: activeToolNow } = useFlowStore.getState();
-      if (spacePanningNow || activeToolNow === 'pan') return;
+      const { isSpacePanning: spacePanningNow } = useFlowStore.getState();
+      if (spacePanningNow) return;
       const nodeIds = selectedNodes.map((n) => n.id);
       setSelectedNodes(nodeIds);
       if (selectedEdges.length > 0) {
@@ -689,7 +784,10 @@ export const FlowCanvas: React.FC = () => {
     setConnectSourceNodeId(null);
     setHoveredNodeId(null);
     setIsConnectingEdge(true);
-  }, []);
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    useFlowStore.getState().openContentPopover(null);
+  }, [clearHoverPopoverTimers]);
 
   const handleConnectEnd = useCallback(() => {
     setIsConnectingEdge(false);
@@ -704,27 +802,17 @@ export const FlowCanvas: React.FC = () => {
    */
   const handleNodeClick = useCallback(
     (event: React.MouseEvent, node: { id: string }) => {
-      if (isSpacePanning || activeTool === 'pan') return;
-      const store = useFlowStore.getState();
-      if (isReadOnly) {
-        const fullNode = store.nodes.find((n) => n.id === node.id);
-        const hasContent = Boolean(fullNode && !CONTAINER_NODE_TYPE_SET.has(fullNode.type ?? '') && resolveNodeContent(fullNode.data).trim());
-        if (!isPresenting) {
-          setSelectedEdge(null);
-          setSelectedNodes([node.id]);
-        }
-        if (hasContent) {
-          store.openContentPopover(node.id);
-        } else {
-          store.openContentPopover(null);
-        }
-        return;
-      }
+      if (isSpacePanning || isPresenting) return;
       setSelectedEdge(null);
 
       if (event.altKey) {
         toggleSpotlightMode(true);
         setSpotlightTarget(node.id, 'all');
+        setSelectedNodes([node.id]);
+        return;
+      }
+
+      if (isReadOnly || activeTool === 'pan') {
         setSelectedNodes([node.id]);
         return;
       }
@@ -749,9 +837,6 @@ export const FlowCanvas: React.FC = () => {
         }
       } else {
         setSelectedNodes([node.id]);
-        if (store.contentPopoverDismissedNodeId === node.id) {
-          store.openContentPopover(node.id);
-        }
       }
     },
     [
@@ -824,7 +909,7 @@ export const FlowCanvas: React.FC = () => {
    * 画布空白区域点击事件处理器：清空所有节点与连线选中态及连线源状态
    */
   const handlePaneClick = useCallback(() => {
-    if (isSpacePanning || activeTool === 'pan') return;
+    if (isSpacePanning) return;
     const store = useFlowStore.getState();
     store.openContentPopover(null);
     setSelectedNodes([]);
@@ -836,7 +921,7 @@ export const FlowCanvas: React.FC = () => {
       toggleSpotlightMode(false);
       setSpotlightTarget(null);
     }
-  }, [isSpacePanning, activeTool, setSelectedNodes, setSelectedEdge, spotlightTargetId, toggleSpotlightMode, setSpotlightTarget]);
+  }, [isSpacePanning, setSelectedNodes, setSelectedEdge, spotlightTargetId, toggleSpotlightMode, setSpotlightTarget]);
 
   const handleCanvasPointerDownCapture = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
@@ -1302,7 +1387,7 @@ export const FlowCanvas: React.FC = () => {
         panOnDrag={effectivePanMode ? [0, 1, 2] : [1, 2]}
         panOnScroll={effectivePanMode}
         nodesDraggable={!isSpacePanning && !isReadOnly && activeTool === 'select'}
-        elementsSelectable={!isSpacePanning && !isPresenting && activeTool === 'select'}
+        elementsSelectable={!isSpacePanning && !isPresenting && (activeTool === 'select' || activeTool === 'pan' || isReadOnly)}
         nodesConnectable={!isSpacePanning && !isReadOnly && activeTool !== 'pan'}
         connectionRadius={35}
         selectionMode={SelectionMode.Partial}
@@ -1382,7 +1467,11 @@ export const FlowCanvas: React.FC = () => {
       {!isPresenting && <SnapshotDiffSidebar />}
 
       {/* 节点详细说明浮层 */}
-      <NodeContentPopover containerRef={canvasContainerRef} />
+      <NodeContentPopover
+        containerRef={canvasContainerRef}
+        onMouseEnter={handlePopoverMouseEnter}
+        onMouseLeave={handlePopoverMouseLeave}
+      />
 
       {/* 动态安全防泄密水印图层 */}
       <WatermarkLayer />

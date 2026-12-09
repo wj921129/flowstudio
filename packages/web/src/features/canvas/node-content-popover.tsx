@@ -1,12 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReactFlow, useViewport } from '@xyflow/react';
 import { resolveNodeContent, resolveNodeTitle } from '@flowstudio/shared';
-import { FileText, Pencil, X } from 'lucide-react';
+import { FileText, X } from 'lucide-react';
 import { useFlowStore } from '../../stores/flow-store';
 import { usePresentationStore } from '../presentation';
 import { getNodeDimensions } from './utils/group-calculator';
 import { getNodeWorldPosition } from './utils/split-insert-manager';
-import { isNodeLocked } from './utils/node-lock-manager';
 
 const CONTAINER_NODE_TYPE_SET = new Set(['pool', 'lane', 'group']);
 const CARD_WIDTH = 288;
@@ -15,72 +14,57 @@ const NODE_GAP = 12;
 
 export interface NodeContentPopoverProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
 }
 
-export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({ containerRef }) => {
+export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
+  containerRef,
+  onMouseEnter,
+  onMouseLeave,
+}) => {
   const nodes = useFlowStore((s) => s.nodes);
-  const selectedNodeIds = useFlowStore((s) => s.selectedNodeIds);
   const contentPopoverNodeId = useFlowStore((s) => s.contentPopoverNodeId);
-  const contentPopoverDismissedNodeId = useFlowStore((s) => s.contentPopoverDismissedNodeId);
-  const activeTool = useFlowStore((s) => s.activeTool);
   const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
-  const updateNodeData = useFlowStore((s) => s.updateNodeData);
   const dismissContentPopover = useFlowStore((s) => s.dismissContentPopover);
-  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPresenting = usePresentationStore((s) => s.isPresenting);
 
   useViewport();
   const { flowToScreenPosition } = useReactFlow();
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const [cardHeight, setCardHeight] = useState(180);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [cardHeight, setCardHeight] = useState(140);
 
-  const explicitNode = contentPopoverNodeId ? nodes.find((n) => n.id === contentPopoverNodeId) : undefined;
-  const singleSelected =
-    !isReadOnly && !isPresenting && selectedNodeIds.length === 1
-      ? nodes.find((n) => n.id === selectedNodeIds[0])
-      : undefined;
-  const autoOpenSingle =
-    singleSelected &&
-    !CONTAINER_NODE_TYPE_SET.has(singleSelected.type ?? '') &&
-    Boolean(resolveNodeContent(singleSelected.data).trim()) &&
-    contentPopoverDismissedNodeId !== singleSelected.id;
-  const targetNode =
-    isSpacePanning || activeTool === 'pan'
+  const candidate =
+    isSpacePanning || isPresenting || !contentPopoverNodeId
       ? undefined
-      : explicitNode ?? (autoOpenSingle ? singleSelected : undefined);
+      : nodes.find((n) => n.id === contentPopoverNodeId);
+  const targetNode =
+    candidate &&
+    !CONTAINER_NODE_TYPE_SET.has(candidate.type ?? '') &&
+    Boolean(resolveNodeContent(candidate.data).trim())
+      ? candidate
+      : undefined;
 
   const targetId = targetNode?.id ?? null;
   const content = targetNode ? resolveNodeContent(targetNode.data) : '';
   const title = targetNode ? resolveNodeTitle(targetNode.data) : '';
-  const canEdit = Boolean(targetNode && !isReadOnly && !isPresenting && !isNodeLocked(targetNode, 'content'));
-
-  useEffect(() => {
-    setEditing(false);
-    setDraft(content);
-  }, [targetId, content]);
 
   useLayoutEffect(() => {
     if (cardRef.current) {
-      setCardHeight(cardRef.current.offsetHeight || 180);
+      setCardHeight(cardRef.current.offsetHeight || 140);
     }
-  }, [targetId, content, editing]);
+  }, [targetId, content]);
 
   useEffect(() => {
     if (!targetId) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (editing) {
-        setEditing(false);
-        setDraft(content);
-      } else {
+      if (e.key === 'Escape') {
         dismissContentPopover(targetId);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [targetId, editing, content, dismissContentPopover]);
+  }, [targetId, dismissContentPopover]);
 
   if (!targetNode) return null;
 
@@ -110,13 +94,6 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({ containe
   }
   top = Math.max(EDGE_MARGIN, Math.min(top, Math.max(EDGE_MARGIN, ch - cardHeight - EDGE_MARGIN)));
 
-  const commitEdit = () => {
-    setEditing(false);
-    if (draft !== content) {
-      updateNodeData(targetNode.id, { content: draft });
-    }
-  };
-
   return (
     <div
       ref={cardRef}
@@ -124,6 +101,8 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({ containe
       aria-label="节点详细说明"
       data-testid="node-content-popover"
       style={{ left: Math.round(left), top: Math.round(top), width: CARD_WIDTH }}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       onMouseDown={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -134,80 +113,21 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({ containe
           <FileText className="w-3.5 h-3.5 text-[var(--fs-primary)] shrink-0" />
           <span className="text-xs font-semibold truncate">{title || targetNode.id}</span>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {canEdit && !editing && (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              title="编辑详细说明"
-              aria-label="编辑详细说明"
-              className="p-1 rounded-md text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-bg)] transition-colors cursor-pointer"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => dismissContentPopover(targetNode.id)}
-            title="关闭详情"
-            aria-label="关闭详情"
-            className="p-1 rounded-md text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-bg)] transition-colors cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => dismissContentPopover(targetNode.id)}
+          title="关闭详情"
+          aria-label="关闭详情"
+          className="p-1 rounded-md text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-bg)] transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       <div className="p-3">
-        {editing ? (
-          <div className="space-y-2">
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  commitEdit();
-                } else if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  setEditing(false);
-                  setDraft(content);
-                }
-              }}
-              rows={5}
-              autoFocus
-              placeholder="输入该节点的详细业务逻辑、条件表达式或代码路径..."
-              className="w-full px-2.5 py-1.5 text-xs leading-relaxed rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[var(--fs-text)] outline-none focus:border-[var(--fs-primary)] resize-y"
-            />
-            <div className="flex items-center justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(false);
-                  setDraft(content);
-                }}
-                className="px-2 py-1 text-[11px] rounded-md border border-[var(--fs-border)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] cursor-pointer"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={commitEdit}
-                className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-[var(--fs-primary)] text-white hover:opacity-90 cursor-pointer"
-              >
-                保存
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="max-h-60 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--fs-text)]">
-            {content ? (
-              content
-            ) : (
-              <span className="text-[var(--fs-text-muted)]">暂无详细说明</span>
-            )}
-          </div>
-        )}
+        <div className="max-h-60 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--fs-text)]">
+          {content}
+        </div>
       </div>
     </div>
   );

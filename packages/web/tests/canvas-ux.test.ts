@@ -826,7 +826,7 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(richCardCode).toContain('rounded-[inherit] overflow-hidden');
   });
 
-  it('选中元素后按住空格平移或手型工具态保留流程走势高亮且不丢失选中态', () => {
+  it('手型平移模式开放只读选中并严格禁止修改，空格临时平移全量锁定选中与悬停', () => {
     const canvasCode = fs.readFileSync(
       path.resolve(__dirname, '../src/features/canvas/flow-canvas.tsx'),
       'utf-8'
@@ -834,7 +834,16 @@ describe('画布交互体验与视觉改造回归测试', () => {
     const chainFocusMatch = canvasCode.match(/const selectedChainFocus = useMemo\([\s\S]*?\n  \}/);
     expect(chainFocusMatch).toBeTruthy();
     expect(chainFocusMatch![0]).not.toContain('effectivePanMode');
-    expect(canvasCode).toMatch(/handlePaneClick = useCallback\(\(\) => \{\s*if \(isSpacePanning \|\| activeTool === 'pan'\) return;/);
+    expect(canvasCode).toMatch(/handlePaneClick = useCallback\(\(\) => \{\s*if \(isSpacePanning\) return;/);
+    expect(canvasCode).toContain("activeTool === 'select' || activeTool === 'pan' || isReadOnly");
+
+    const toolbarCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/toolbar/floating-toolbar.tsx'),
+      'utf-8'
+    );
+    expect(toolbarCode).toContain("const isPanLocked = activeTool === 'pan' || isSpacePanning;");
+    expect(toolbarCode).toContain('disabled={!hasSelection || isPanLocked}');
+    expect(toolbarCode).toContain('disabled={isPanLocked}');
 
     useFlowStore.setState({
       nodes: [
@@ -850,6 +859,7 @@ describe('画布交互体验与视觉改造回归测试', () => {
       isSpacePanning: true,
     });
 
+    // 空格临时平移屏蔽选中变更
     useFlowStore.getState().onNodesChange([{ id: 'n1', type: 'select', selected: false }]);
     useFlowStore.getState().onEdgesChange([{ id: 'e1', type: 'select', selected: false }]);
     expect(useFlowStore.getState().selectedNodeIds).toEqual(['n1']);
@@ -857,18 +867,28 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(useFlowStore.getState().selectedEdgeId).toBe('e1');
     expect(useFlowStore.getState().edges[0].selected).toBe(true);
 
+    // 手型平移模式允许选中与取消选中，但禁止删除和拖拽位移
     useFlowStore.setState({ isSpacePanning: false, activeTool: 'pan' });
-    useFlowStore.getState().onNodesChange([{ id: 'n1', type: 'select', selected: false }]);
+    useFlowStore.getState().onNodesChange([
+      { id: 'n1', type: 'remove' },
+      { id: 'n1', type: 'position', position: { x: 100, y: 100 }, dragging: true } as any,
+    ]);
+    useFlowStore.getState().onEdgesChange([{ id: 'e1', type: 'remove' }]);
+    expect(useFlowStore.getState().nodes).toHaveLength(2);
+    expect(useFlowStore.getState().nodes[0].position).toEqual({ x: 0, y: 0 });
+    expect(useFlowStore.getState().edges).toHaveLength(1);
+
+    useFlowStore.getState().onNodesChange([
+      { id: 'n1', type: 'select', selected: false },
+      { id: 'n2', type: 'select', selected: true },
+    ]);
     useFlowStore.getState().onEdgesChange([{ id: 'e1', type: 'select', selected: false }]);
-    expect(useFlowStore.getState().selectedNodeIds).toEqual(['n1']);
-    expect(useFlowStore.getState().selectedEdgeId).toBe('e1');
+    expect(useFlowStore.getState().selectedNodeIds).toEqual(['n2']);
+    expect(useFlowStore.getState().nodes[1].selected).toBe(true);
+    expect(useFlowStore.getState().selectedEdgeId).toBeNull();
 
     useFlowStore.setState({ activeTool: 'select', isSpacePanning: false });
-    useFlowStore.getState().onNodesChange([{ id: 'n1', type: 'select', selected: false }]);
-    useFlowStore.getState().onEdgesChange([{ id: 'e1', type: 'select', selected: false }]);
+    useFlowStore.getState().onNodesChange([{ id: 'n2', type: 'select', selected: false }]);
     expect(useFlowStore.getState().selectedNodeIds).toEqual([]);
-    expect(useFlowStore.getState().nodes[0].selected).toBe(false);
-    expect(useFlowStore.getState().selectedEdgeId).toBeNull();
-    expect(useFlowStore.getState().edges[0].selected).toBe(false);
   });
 });

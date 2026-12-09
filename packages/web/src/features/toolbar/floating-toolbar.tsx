@@ -58,6 +58,7 @@ function ToolbarHoverMenu<T extends string>({
   label,
   shortcut,
   active,
+  disabled = false,
   selectedValue,
   options,
   onButtonClick,
@@ -67,12 +68,17 @@ function ToolbarHoverMenu<T extends string>({
   label: string;
   shortcut?: string;
   active?: boolean;
+  disabled?: boolean;
   selectedValue: T;
   options: readonly HoverMenuOption<T>[];
   onButtonClick?: () => void;
   onSelect: (value: T) => void;
 }) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
 
   return (
     <div
@@ -85,17 +91,20 @@ function ToolbarHoverMenu<T extends string>({
         aria-label={label}
         aria-pressed={active}
         aria-expanded={open}
+        disabled={disabled}
         onClick={onButtonClick}
         className={`p-2 rounded-xl transition-all duration-150 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-[var(--fs-selection-ring)] ${
-          active
-            ? 'bg-[var(--fs-primary)]/15 text-[var(--fs-primary)] font-semibold shadow-xs ring-1 ring-[var(--fs-primary)]/30'
-            : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-bg)]'
+          disabled
+            ? 'text-[var(--fs-text-muted)] opacity-35 cursor-not-allowed'
+            : active
+              ? 'bg-[var(--fs-primary)]/15 text-[var(--fs-primary)] font-semibold shadow-xs ring-1 ring-[var(--fs-primary)]/30'
+              : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-bg)]'
         }`}
       >
         <Icon className="w-4 h-4 shrink-0 transition-transform active:scale-95" />
       </button>
 
-      {open && (
+      {open && !disabled && (
         <div
           role="menu"
           aria-label={label}
@@ -167,9 +176,11 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
 
   // 是否有图元被选中（用于判断删除按钮状态）
   const hasSelection = selectedNodeIds.length > 0 || Boolean(selectedEdgeId) || Boolean(selectedEdgeLabelId);
+  const isPanLocked = activeTool === 'pan' || isSpacePanning;
 
   const addNodeAtCenter = useCallback(
     (type: FlowNodeType) => {
+      if (isPanLocked) return;
       const canvasEl = document.querySelector('.react-flow');
       let screenCenter = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
       if (canvasEl) {
@@ -193,12 +204,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
         setSelectedEdge(null);
       }
     },
-    [screenToFlowPosition, addNode, setSelectedNodes, setSelectedEdge]
+    [isPanLocked, screenToFlowPosition, addNode, setSelectedNodes, setSelectedEdge]
   );
 
   const handleAddNote = useCallback(() => {
+    if (isPanLocked) return;
     addNodeAtCenter('comment');
-  }, [addNodeAtCenter]);
+  }, [isPanLocked, addNodeAtCenter]);
 
   const handleActivateConnectTool = useCallback(() => {
     setActiveTool('connect');
@@ -211,11 +223,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
   const displayLineStyle = (selectedEdgeStyle ?? edgeLineStyle) as EdgeStrokeStyle;
   const handleSelectLineStyle = useCallback(
     (style: EdgeStrokeStyle) => {
+      if (isPanLocked) return;
       const { setEdgeLineStyle, updateEdgeData } = useFlowStore.getState();
       setEdgeLineStyle(style);
       if (selectedEdgeId) updateEdgeData(selectedEdgeId, { style: { strokeStyle: style } });
     },
-    [selectedEdgeId]
+    [isPanLocked, selectedEdgeId]
   );
 
   // 绑定全局工具模式快捷键 (V: 选择, H: 漫游平移, C: 连线, T: 便签)
@@ -292,6 +305,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
           icon={LINE_STYLE_ICONS[displayLineStyle] ?? LINE_STYLE_ICONS.solid}
           label={`连线线型：${EDGE_STROKE_STYLE_LABELS[displayLineStyle] ?? '实线'}`}
           active={displayLineStyle !== 'solid'}
+          disabled={isPanLocked}
           selectedValue={displayLineStyle}
           options={LINE_STYLE_OPTIONS}
           onSelect={handleSelectLineStyle}
@@ -299,17 +313,20 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
         <ToolbarButton
           icon={Square}
           label="矩形节点"
+          disabled={isPanLocked}
           onClick={() => addNodeAtCenter('process')}
         />
         <ToolbarButton
           icon={Diamond}
           label="判断节点"
+          disabled={isPanLocked}
           onClick={() => addNodeAtCenter('decision')}
         />
         <ToolbarButton
           icon={StickyNote}
           label="快速便签"
           shortcut="T"
+          disabled={isPanLocked}
           onClick={handleAddNote}
         />
         <div className="relative flex items-center justify-center">
@@ -335,14 +352,14 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
           icon={Undo2}
           label="撤销"
           shortcut="Ctrl+Z"
-          disabled={!canUndo}
+          disabled={!canUndo || isPanLocked}
           onClick={undo}
         />
         <ToolbarButton
           icon={Redo2}
           label="重做"
           shortcut="Ctrl+Shift+Z"
-          disabled={!canRedo}
+          disabled={!canRedo || isPanLocked}
           onClick={redo}
         />
 
@@ -354,9 +371,11 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
           icon={Trash2}
           label="删除选中"
           shortcut="Delete"
-          disabled={!hasSelection}
+          disabled={!hasSelection || isPanLocked}
           danger
-          onClick={deleteSelected}
+          onClick={() => {
+            if (!isPanLocked) deleteSelected();
+          }}
         />
       </div>
     </Panel>
