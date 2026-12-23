@@ -163,6 +163,7 @@ describe('MCP stdio Bridge Script (flowstudio-mcp.cjs)', () => {
     const server = await buildServer({
       dbPath: tmpDbPath,
       serverBaseUrl: 'http://127.0.0.1:4567',
+      mcpAllowAnonymous: true,
     });
     await server.app.listen({ port: 0, host: '127.0.0.1' });
     const addr = server.app.server.address() as { port: number };

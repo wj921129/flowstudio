@@ -35,7 +35,7 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-circuit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {

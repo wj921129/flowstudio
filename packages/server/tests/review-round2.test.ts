@@ -140,7 +140,7 @@ describe('后端审查整改第二轮', () => {
   });
 
   it('N4: scaffold 把 ELK 全局坐标换算为泳道局部坐标，节点全部落在泳道内', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diagramId = (await callTool(server, 1, 'create_diagram', { title: '泳道坐标图' })).id;
 
     const result = await callTool(server, 2, 'scaffold_diagram', {
@@ -225,7 +225,7 @@ describe('后端审查整改第二轮', () => {
   }, 20000);
 
   it('N4: auto_layout 重排后泳道子节点仍保持局部坐标并落在泳道内', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '泳道自动排版图' });
     seedSwimlaneDoc(server.repo, diag.id);
 
@@ -330,7 +330,7 @@ describe('后端审查整改第二轮', () => {
   });
 
   it('N7: scaffold 保留完全锁定节点及其两端连线，并记录告警', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '骨架锁保护图' });
     const doc = new Y.Doc();
     const nodes = doc.getMap<Y.Map<unknown>>('nodes');
@@ -369,7 +369,7 @@ describe('后端审查整改第二轮', () => {
   }, 20000);
 
   it('N9a: insert_between 继承原连线分支标签（上游边）', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '断线标签继承图' });
     const doc = new Y.Doc();
     const nodes = doc.getMap<Y.Map<unknown>>('nodes');
@@ -407,7 +407,7 @@ describe('后端审查整改第二轮', () => {
   }, 20000);
 
   it('N9b: insert_between 下游顺推后自动撑开泳道与泳池', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '断线撑开图' });
     seedSwimlaneDoc(server.repo, diag.id, { laneWidth: 400 });
 
@@ -557,7 +557,7 @@ describe('后端审查整改第二轮', () => {
   });
 
   it('N11: add_node 拒绝 pool/lane 等容器类型，保护泳道层级', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '非法类型图' });
 
     const res = await server.app.inject({

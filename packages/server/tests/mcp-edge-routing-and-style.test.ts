@@ -27,7 +27,7 @@ describe('MCP 智能连线锚点分摊与虚线扩展全链路', () => {
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-edge-mcp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {

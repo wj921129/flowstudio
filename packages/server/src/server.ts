@@ -12,6 +12,7 @@ import { SaveStatusTracker } from './collaboration/save-status.js';
 import { diagramRoutes } from './routes/diagrams.js';
 import { folderRoutes } from './routes/folders.js';
 import { adminRoutes } from './routes/admin.js';
+import { signatureRoutes } from './routes/signatures.js';
 import { PermissionService, parseTrustProxy } from './auth/permission-service.js';
 import { mcpPlugin } from './mcp/mcp-server.js';
 import { AiBatchManager } from './collaboration/ai-batch-manager.js';
@@ -25,6 +26,8 @@ export interface BuildServerOptions {
   serverBaseUrl?: string;
   enableMcpListDiagrams?: boolean;
   enableMcpResources?: boolean;
+  mcpAllowAnonymous?: boolean;
+  signatureRateLimitMax?: number;
   adminPassword?: string;
   trustProxy?: boolean | string | string[];
 }
@@ -47,7 +50,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   // 初始化数据库与协同服务
   const db = initDatabase(options.dbPath);
   const repo = new DiagramRepository(db);
-  const permissionService = new PermissionService(repo, { adminPassword: options.adminPassword });
+  const permissionService = new PermissionService(repo, {
+    adminPassword: options.adminPassword,
+    signatureRateLimitMax: options.signatureRateLimitMax,
+  });
   const saveStatus = new SaveStatusTracker(repo);
   const hocuspocus = createCollaborationServer(repo, { saveStatus, permissionService });
   const writer = new DocumentWriter(repo, hocuspocus, saveStatus);
@@ -76,11 +82,18 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   await app.register(adminRoutes, {
     prefix: '/api/admin',
     permissionService,
+    hocuspocus,
+  });
+
+  await app.register(signatureRoutes, {
+    prefix: '/api/signatures',
+    permissionService,
   });
 
   await app.register(folderRoutes, {
     prefix: '/api/folders',
     repo,
+    permissionService,
   });
 
   await app.register(diagramRoutes, {
@@ -105,6 +118,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     serverBaseUrl: options.serverBaseUrl,
     enableListDiagrams: options.enableMcpListDiagrams,
     enableResources: options.enableMcpResources,
+    permissionService,
+    allowAnonymous: options.mcpAllowAnonymous,
   });
 
   // 辅助函数：将 Fastify WebSocket 连接转发至 Hocuspocus ClientConnection

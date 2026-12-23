@@ -86,7 +86,7 @@ describe('节点锚定锁与 MCP 增强操作', () => {
   });
 
   it('full 锁阻止修改与删除，position 锁阻止移动但允许改文案', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diagramId = seedDiagram(server, '锚定锁保护图', [
       { id: 'locked-full', label: '全锁节点', position: { x: 10, y: 10 }, lockMode: 'full' },
       { id: 'locked-pos', label: '锁坐标节点', position: { x: 50, y: 50 }, lockMode: 'position' },
@@ -128,7 +128,7 @@ describe('节点锚定锁与 MCP 增强操作', () => {
   });
 
   it('auto_layout 跳过全部锁定节点并给出中文告警', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diagramId = seedDiagram(
       server,
       '自动排版锁保护图',
@@ -155,7 +155,7 @@ describe('节点锚定锁与 MCP 增强操作', () => {
   });
 
   it('insert_between 断线串接与 update_edge 标签更新可用', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diagramId = seedDiagram(
       server,
       '断线串接图',

@@ -27,7 +27,7 @@ describe('真实案例闭环：SVN 时间线 15 步 + 25 附注', () => {
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-svn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {

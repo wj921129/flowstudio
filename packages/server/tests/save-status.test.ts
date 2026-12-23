@@ -12,6 +12,7 @@ import { AutoSnapshotScheduler } from '../src/collaboration/auto-snapshot.js';
 import { SaveStatusTracker } from '../src/collaboration/save-status.js';
 import { SqlitePersistenceExtension } from '../src/collaboration/sqlite-extension.js';
 import { buildServer } from '../src/server.js';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('保存状态信号与手动保存', () => {
   let tmpDbPath: string;
@@ -185,14 +186,16 @@ describe('保存状态信号与手动保存', () => {
     await server.app.listen({ port: 0, host: '127.0.0.1' });
     const addr = server.app.server.address() as { port: number };
 
+    const ownerHeaders = userSignHeaders(await issueTestUserSign(server.app));
     const createRes = await server.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: ownerHeaders,
       payload: { title: '待驱逐协同图' },
     });
     const created = createRes.json();
     const diagramId = created.id as string;
-    const authHeaders = { 'x-edit-sign': created.editSign as string };
+    const authHeaders = { ...ownerHeaders, 'x-edit-sign': created.editSign as string };
 
     const clientDoc = new Y.Doc();
     const provider = new HocuspocusProvider({

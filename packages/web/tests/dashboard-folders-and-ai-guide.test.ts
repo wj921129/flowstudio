@@ -79,12 +79,17 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
     expect(JSON.parse(claudeHttp.content).mcpServers.flowstudio).toEqual({
       type: 'http',
       url: 'https://flowd.fastutil.cc.cd/mcp',
+      headers: { 'x-user-sign': '<your-personal-sign>' },
     });
-    expect(remote.claudeCliCmd).toBe('claude mcp add --transport http flowstudio https://flowd.fastutil.cc.cd/mcp');
+    expect(remote.claudeCliCmd).toBe(
+      'claude mcp add --transport http --header "x-user-sign: <your-personal-sign>" flowstudio https://flowd.fastutil.cc.cd/mcp',
+    );
 
     const codexHttp = getClientConfigSnippet('codex', 'http', remote);
     expect(codexHttp.format).toBe('TOML');
-    expect(codexHttp.content).toBe('[mcp_servers.flowstudio]\nurl = "https://flowd.fastutil.cc.cd/mcp"');
+    expect(codexHttp.content).toBe(
+      '[mcp_servers.flowstudio]\nurl = "https://flowd.fastutil.cc.cd/mcp"\nhttp_headers = { "x-user-sign" = "<your-personal-sign>" }',
+    );
     expect(remote.codexCliCmd).toBe('codex mcp add flowstudio --url https://flowd.fastutil.cc.cd/mcp');
 
     const codexStdio = getClientConfigSnippet('codex', 'stdio', remote);

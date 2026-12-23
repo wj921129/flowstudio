@@ -121,7 +121,7 @@ describe('后端审查整改第三轮', () => {
   });
 
   it('S1: scaffold 保留锁定节点的祖先容器链，锁定节点本体与世界坐标零改写', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '锁定子节点悬挂图' });
 
     const doc = new Y.Doc();
@@ -195,7 +195,7 @@ describe('后端审查整改第三轮', () => {
   }, 20000);
 
   it('R2: scaffold 输入边引用锁定/不存在节点时不崩溃，布局阶段忽略并告警', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: 'ELK 缺端点图' });
 
     const doc = new Y.Doc();
@@ -246,7 +246,7 @@ describe('后端审查整改第三轮', () => {
   }, 20000);
 
   it('R3: insert_between 撑开泳道后按 laneOrder 重排兄弟泳道，避免重叠', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '泳道重排图' });
 
     const doc = new Y.Doc();
@@ -326,7 +326,7 @@ describe('后端审查整改第三轮', () => {
   }, 20000);
 
   it('R4: insert_between 跨泳道插入与顺推按世界坐标换算，落点不使用源泳道局部坐标', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '跨泳道顺推图' });
 
     const doc = new Y.Doc();

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import * as Y from 'yjs';
 import type {
+  AdminSignatureItem,
   AiBatchEntityDiff,
   AiBatchRecord,
   AiBatchStatus,
@@ -10,7 +11,35 @@ import type {
   FolderSummary,
   RotateSignResult,
   SnapshotSummary,
+  UserSignatureSource,
+  UserSignatureStatus,
 } from '@flowstudio/shared';
+
+export interface UserSignatureRecord {
+  id: string;
+  signHash: string;
+  signPrefix: string;
+  label: string;
+  source: UserSignatureSource;
+  status: UserSignatureStatus;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+interface UserSignatureRow {
+  id: string;
+  sign_hash: string;
+  sign_prefix: string;
+  label: string;
+  source: string;
+  status: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+interface AdminSignatureRow extends Omit<UserSignatureRow, 'sign_hash'> {
+  diagram_count: number;
+}
 
 export function generateEditSign(): string {
   return crypto.randomBytes(16).toString('base64url');
@@ -67,7 +96,11 @@ export class DiagramRepository {
   /**
    * 查询所有图表列表，支持按标题模糊搜索与分页
    */
-  listDiagrams(searchQuery?: string, options?: { limit?: number; offset?: number; folderId?: string | null }): DiagramSummary[] {
+  listDiagrams(
+    searchQuery?: string,
+    options?: { limit?: number; offset?: number; folderId?: string | null; ownerSignHash?: string },
+  ): DiagramSummary[] {
+    if (options?.ownerSignHash !== undefined && options.ownerSignHash.length === 0) return [];
     const limit = options?.limit ?? -1;
     const offset = options?.offset ?? 0;
     const trimmed = searchQuery?.trim();
@@ -84,6 +117,10 @@ export class DiagramRepository {
     } else if (typeof options?.folderId === 'string' && options.folderId.length > 0) {
       where.push(`folder_id = ?`);
       params.push(options.folderId);
+    }
+    if (options?.ownerSignHash !== undefined) {
+      where.push(`owner_sign_hash = ?`);
+      params.push(options.ownerSignHash);
     }
 
     const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -123,6 +160,7 @@ export class DiagramRepository {
     description?: string;
     thumbnail?: string;
     editSign?: string;
+    ownerSignHash?: string;
   }): CreateDiagramResult {
     const id = input.id ?? `diag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
@@ -130,6 +168,7 @@ export class DiagramRepository {
     const description = input.description?.trim() ?? '';
     const thumbnail = input.thumbnail ?? '';
     const editSign = input.editSign ?? generateEditSign();
+    const ownerSignHash = input.ownerSignHash ?? '';
 
     // 初始化一个空的 Y.Doc 并写入初始标题
     const doc = new Y.Doc();
@@ -137,11 +176,11 @@ export class DiagramRepository {
     const initialUpdate = Buffer.from(Y.encodeStateAsUpdate(doc));
 
     const stmt = this.db.prepare(`
-      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, edit_sign, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, edit_sign, owner_sign_hash, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(id, title, description, thumbnail, initialUpdate, editSign, now, now);
+    stmt.run(id, title, description, thumbnail, initialUpdate, editSign, ownerSignHash, now, now);
 
     return {
       id,
@@ -215,7 +254,7 @@ export class DiagramRepository {
   /**
    * 复制图表（深拷贝 Y.Doc 状态，标题追加“ (副本)”）
    */
-  duplicateDiagram(sourceId: string): CreateDiagramResult | null {
+  duplicateDiagram(sourceId: string, options?: { ownerSignHash?: string }): CreateDiagramResult | null {
     const src = this.getDiagramById(sourceId);
     if (!src) return null;
 
@@ -223,6 +262,7 @@ export class DiagramRepository {
     const now = new Date().toISOString();
     const newTitle = `${src.title} (副本)`;
     const editSign = generateEditSign();
+    const ownerSignHash = options?.ownerSignHash ?? '';
 
     let nextUpdateBuffer: Buffer;
     const srcState = this.getYDocState(sourceId);
@@ -238,12 +278,12 @@ export class DiagramRepository {
     }
 
     const stmt = this.db.prepare(`
-      INSERT INTO diagrams (id, title, description, thumbnail, folder_id, ydoc_state, edit_sign, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO diagrams (id, title, description, thumbnail, folder_id, ydoc_state, edit_sign, owner_sign_hash, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const folderId = src.folderId ?? null;
-    stmt.run(newId, newTitle, src.description, src.thumbnail, folderId, nextUpdateBuffer, editSign, now, now);
+    stmt.run(newId, newTitle, src.description, src.thumbnail, folderId, nextUpdateBuffer, editSign, ownerSignHash, now, now);
 
     return {
       id: newId,
@@ -351,6 +391,169 @@ export class DiagramRepository {
       .prepare<[string], { edit_sign: string }>(`SELECT edit_sign FROM diagrams WHERE id = ?`)
       .get(id);
     return row ? row.edit_sign : null;
+  }
+
+  getDiagramOwnerSignHash(id: string): string | null {
+    const row = this.db
+      .prepare<[string], { owner_sign_hash: string }>(`SELECT owner_sign_hash FROM diagrams WHERE id = ?`)
+      .get(id);
+    return row ? row.owner_sign_hash : null;
+  }
+
+  getDiagramAuthFields(id: string): { editSign: string; ownerSignHash: string } | null {
+    const row = this.db
+      .prepare<[string], { edit_sign: string; owner_sign_hash: string }>(
+        `SELECT edit_sign, owner_sign_hash FROM diagrams WHERE id = ?`,
+      )
+      .get(id);
+    return row ? { editSign: row.edit_sign, ownerSignHash: row.owner_sign_hash } : null;
+  }
+
+  listDiagramOwnerHashes(ids: string[]): Map<string, string> {
+    const result = new Map<string, string>();
+    if (ids.length === 0) return result;
+    const placeholders = ids.map(() => '?').join(', ');
+    const rows = this.db
+      .prepare<string[], { id: string; owner_sign_hash: string }>(
+        `SELECT id, owner_sign_hash FROM diagrams WHERE id IN (${placeholders})`,
+      )
+      .all(...ids);
+    for (const row of rows) result.set(row.id, row.owner_sign_hash);
+    return result;
+  }
+
+  listDiagramIdsByOwnerHash(ownerSignHash: string): string[] {
+    if (!ownerSignHash) return [];
+    const rows = this.db
+      .prepare<[string], { id: string }>(`SELECT id FROM diagrams WHERE owner_sign_hash = ?`)
+      .all(ownerSignHash);
+    return rows.map((r) => r.id);
+  }
+
+  createUserSignature(input: {
+    signHash: string;
+    signPrefix: string;
+    label?: string;
+    source: UserSignatureSource;
+  }): UserSignatureRecord {
+    const id = crypto.randomUUID();
+    const label = input.label?.trim() ?? '';
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO user_signatures (id, sign_hash, sign_prefix, label, source, status, created_at, last_used_at)
+         VALUES (?, ?, ?, ?, ?, 'active', ?, NULL)`,
+      )
+      .run(id, input.signHash, input.signPrefix, label, input.source, now);
+    return {
+      id,
+      signHash: input.signHash,
+      signPrefix: input.signPrefix,
+      label,
+      source: input.source,
+      status: 'active',
+      createdAt: now,
+      lastUsedAt: null,
+    };
+  }
+
+  getUserSignatureByHash(signHash: string): UserSignatureRecord | null {
+    if (!signHash) return null;
+    const row = this.db
+      .prepare<[string], UserSignatureRow>(
+        `SELECT id, sign_hash, sign_prefix, label, source, status, created_at, last_used_at
+         FROM user_signatures WHERE sign_hash = ?`,
+      )
+      .get(signHash);
+    return row ? this.mapUserSignatureRow(row) : null;
+  }
+
+  getUserSignatureById(id: string): UserSignatureRecord | null {
+    const row = this.db
+      .prepare<[string], UserSignatureRow>(
+        `SELECT id, sign_hash, sign_prefix, label, source, status, created_at, last_used_at
+         FROM user_signatures WHERE id = ?`,
+      )
+      .get(id);
+    return row ? this.mapUserSignatureRow(row) : null;
+  }
+
+  listUserSignatures(): AdminSignatureItem[] {
+    const rows = this.db
+      .prepare<[], AdminSignatureRow>(`
+        SELECT s.id, s.sign_prefix, s.label, s.source, s.status, s.created_at, s.last_used_at,
+               COUNT(d.id) AS diagram_count
+        FROM user_signatures s
+        LEFT JOIN diagrams d ON d.owner_sign_hash = s.sign_hash
+        GROUP BY s.id
+        ORDER BY s.created_at DESC
+      `)
+      .all();
+    return rows.map((r) => ({
+      id: r.id,
+      signPrefix: r.sign_prefix,
+      label: r.label,
+      source: r.source as UserSignatureSource,
+      status: r.status as UserSignatureStatus,
+      createdAt: r.created_at,
+      lastUsedAt: r.last_used_at,
+      diagramCount: Number(r.diagram_count ?? 0),
+    }));
+  }
+
+  touchUserSignatureLastUsed(id: string, nowMs = Date.now(), minIntervalMs = 60_000): boolean {
+    const row = this.db
+      .prepare<[string], { last_used_at: string | null }>(`SELECT last_used_at FROM user_signatures WHERE id = ?`)
+      .get(id);
+    if (!row) return false;
+    if (row.last_used_at) {
+      const prev = Date.parse(row.last_used_at);
+      if (Number.isFinite(prev) && nowMs - prev < minIntervalMs) return false;
+    }
+    this.db
+      .prepare(`UPDATE user_signatures SET last_used_at = ? WHERE id = ?`)
+      .run(new Date(nowMs).toISOString(), id);
+    return true;
+  }
+
+  updateUserSignatureLabel(signHash: string, label: string): UserSignatureRecord | null {
+    const existing = this.getUserSignatureByHash(signHash);
+    if (!existing) return null;
+    const clean = label.trim();
+    this.db.prepare(`UPDATE user_signatures SET label = ? WHERE id = ?`).run(clean, existing.id);
+    return { ...existing, label: clean };
+  }
+
+  setUserSignatureStatus(id: string, status: UserSignatureStatus): AdminSignatureItem | null {
+    const existing = this.getUserSignatureById(id);
+    if (!existing) return null;
+    this.db.prepare(`UPDATE user_signatures SET status = ? WHERE id = ?`).run(status, id);
+    const countRow = this.db
+      .prepare<[string], { cnt: number }>(`SELECT COUNT(*) AS cnt FROM diagrams WHERE owner_sign_hash = ?`)
+      .get(existing.signHash);
+    return {
+      id: existing.id,
+      signPrefix: existing.signPrefix,
+      label: existing.label,
+      source: existing.source,
+      status,
+      createdAt: existing.createdAt,
+      lastUsedAt: existing.lastUsedAt,
+      diagramCount: Number(countRow?.cnt ?? 0),
+    };
+  }
+
+  private mapUserSignatureRow(row: UserSignatureRow): UserSignatureRecord {
+    return {
+      id: row.id,
+      signHash: row.sign_hash,
+      signPrefix: row.sign_prefix,
+      label: row.label,
+      source: row.source as UserSignatureSource,
+      status: row.status as UserSignatureStatus,
+      createdAt: row.created_at,
+      lastUsedAt: row.last_used_at,
+    };
   }
 
   rotateDiagramEditSign(id: string): RotateSignResult | null {

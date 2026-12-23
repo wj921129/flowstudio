@@ -286,11 +286,13 @@ FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），
 
 ## 权限与环境变量
 
-### 图表授权与隐秘超级管理员模式
+### 个人签名、图表授权与隐秘超级管理员模式
 
-- **每图随机 `editSign`**：分享菜单区分「只读链接」（`#/diagram/:id`）与「可编辑授权链接」（`#/diagram/:id?sign=...`）；校验通过后立即从地址栏剔除 `sign` 并缓存至本地。一键重置签名会立即踢下线旧编辑连接并降级为只读。
-- **隐秘超级管理员入口**：按快捷键 `Ctrl+Shift+Alt+A`，或在 2 秒内连点左上角 Logo 5 次。管理员会话在 SQLite `admin_sessions` 表中仅存 Token 的 SHA-256 哈希，12 小时过期且登出即吊销。
-- **公网 / 云上部署建议**：务必设置 `FLOWSTUDIO_ADMIN_PASSWORD`；建议设置 `FLOWSTUDIO_PUBLIC_URL`（如 `https://flow.example.com`）以保证 MCP 返回准确的公网 `/#/diagram/:id` 链接；将 `FLOWSTUDIO_TRUST_PROXY` 配置为可信反代 IP/CIDR（避免盲目设为 `true` 导致 `X-Forwarded-For` 被伪造）；并通过内网隔离或反向代理鉴权保护 `/mcp` 端点。
+- **个人签名（`fs_sig_...`）**：首次访问弹窗询问是否已有签名，支持输入绑定、一键自助生成或跳过仅浏览；顶部栏持续保留「绑定签名 / 我的签名」入口。服务端在 `user_signatures` 表仅存 SHA-256 哈希，明文仅生成时返回一次并缓存于浏览器；网页与 MCP 新建图表自动记录 `owner_sign_hash`，凭同一签名即可跨端维护自己名下全部图表。未绑定签名时网页纯只读（新建、模板创建、创建副本与文件夹管理会弹窗引导绑定或生成）。
+- **每图随机 `editSign`（单图临时协作）**：分享菜单区分「只读链接」（`#/diagram/:id`）与「可编辑授权链接」（`#/diagram/:id?sign=...`）；校验通过后立即从地址栏剔除 `sign` 并缓存至本地。临时协作者（`collaborator`）可编辑画布、保存、快照与 AI 撤回，但不可删除图表、移动文件夹或重置分享链接；重置 `editSign` 不影响本人个人签名与 MCP 维护权限。
+- **MCP 个人签名鉴权**：`/mcp` 写工具默认校验 `x-user-sign` 或 `Authorization: Bearer <sign>`（stdio 桥接支持环境变量 `FLOWSTUDIO_USER_SIGN` 或 `--sign`）。仅公开免配置试用节点建议设置 `FLOWSTUDIO_MCP_ALLOW_ANONYMOUS=1`；即使在匿名兼容模式下，传入无效或已吊销签名仍会被拒绝。
+- **隐秘超级管理员入口**：按快捷键 `Ctrl+Shift+Alt+A`，或在 2 秒内连点左上角 Logo 5 次。管理员会话在 SQLite `admin_sessions` 表中仅存 Token 的 SHA-256 哈希，12 小时过期且登出即吊销；登录后可查看、主动派发、吊销（即时断开在线 WS 连接降级只读）与恢复全部个人签名。
+- **公网 / 云上部署建议**：务必设置 `FLOWSTUDIO_ADMIN_PASSWORD`；建议设置 `FLOWSTUDIO_PUBLIC_URL`（如 `https://flow.example.com`）以保证 MCP 返回准确的公网 `/#/diagram/:id` 链接；将 `FLOWSTUDIO_TRUST_PROXY` 配置为可信反代 IP/CIDR（避免盲目设为 `true` 导致 `X-Forwarded-For` 被伪造）。
 
 ### 环境变量一览
 
@@ -304,16 +306,18 @@ FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），
 | `FLOWSTUDIO_ADMIN_PASSWORD` | 服务端 | *(开发默认)* | **公网/生产必配**，覆盖超级管理员登录密码。 |
 | `FLOWSTUDIO_PUBLIC_URL` | 服务端 | *(按请求自动推导)* | 可选对外访问基址（如 `https://flow.example.com`），用于生成 MCP 返回的 `/#/diagram/:id` 链接；未设置时自动按 `X-Forwarded-Host`/`Forwarded`/`Host` 与 `X-Forwarded-Proto`/`Cf-Visitor` 推导。 |
 | `FLOWSTUDIO_TRUST_PROXY` | 服务端 | `false` | Fastify `trustProxy`（建议填写可信 Nginx/SLB IP 或 CIDR），用于登录限流识别真实客户端 IP。 |
-| `FLOWSTUDIO_MCP_ENABLE_LIST` | 服务端 | `0` | 设为 `1` 时在 `tools/list` 中重新暴露 `list_diagrams`。 |
+| `FLOWSTUDIO_MCP_ALLOW_ANONYMOUS` | 服务端 | `0` | 设为 `1` 时允许未传凭证的 MCP 写操作（公开试用节点）；无效或已吊销签名仍会被拒绝。 |
+| `FLOWSTUDIO_MCP_ENABLE_LIST` | 服务端 | `0` | 设为 `1` 时在 `tools/list` 中重新暴露 `list_diagrams`（带个人签名时仅返回本人名下图表）。 |
 | `FLOWSTUDIO_MCP_ENABLE_RESOURCES` | 服务端 | `0` | 设为 `1` 时启用 `resources/list` 与 `resources/read`。 |
 | `FLOWSTUDIO_MCP_URL` | 桥接脚本 | `http://127.0.0.1:3000/mcp` | `flowstudio-mcp.cjs` 默认连接的 MCP 端点地址。 |
+| `FLOWSTUDIO_USER_SIGN` | 桥接脚本 | *(无)* | 透传给 `/mcp` 的个人签名请求头 `x-user-sign`（同时支持 `--sign <sig>`，环境变量优先）。 |
 | `FLOWSTUDIO_MCP_AUTOSTART` | 桥接脚本 | `1` | 设为 `0`/`false`/`no` 时禁用本机自动拉起服务。 |
 
 ---
 
 ## 自动化测试
 
-项目内置 **96 个测试文件（601 个测试用例）**，覆盖 Zod 契约、确定性排版不变量、REST 与鉴权接口、Hocuspocus 协同同步、5 客户端并发协作及 MCP 人机共治端到端测试：
+项目内置 **98 个测试文件（618 个测试用例）**，覆盖 Zod 契约、确定性排版不变量、REST 与鉴权接口、Hocuspocus 协同同步、5 客户端并发协作及 MCP 人机共治端到端测试：
 
 ```bash
 # 运行全部自动化测试

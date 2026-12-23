@@ -127,6 +127,7 @@ const optionalIntParam = (min: number, max?: number) =>
 export const listQuerySchema = z.object({
   q: z.string().max(200, '搜索关键字不能超过 200 字符').optional(),
   folderId: z.string().max(100, '文件夹标识过长').optional(),
+  scope: z.enum(['all', 'mine']).optional(),
   limit: optionalIntParam(1, 200),
   offset: optionalIntParam(0),
 });
@@ -176,4 +177,12 @@ export const aiBatchEntityDiffSchema = z.object({
 
 export const adminLoginInputSchema = z.object({
   password: z.string().min(1, '请输入管理员密码').max(200, '密码长度不能超过 200 字符'),
+});
+
+export const issueSignatureInputSchema = z.object({
+  label: z.string().trim().max(40, '备注名不能超过 40 字符').optional(),
+});
+
+export const updateSignatureLabelInputSchema = z.object({
+  label: z.string().trim().max(40, '备注名不能超过 40 字符'),
 });

@@ -13,7 +13,7 @@ describe('工单08：apply_ops 原子事务模式、自纠契约与空批次/快
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-atomic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {

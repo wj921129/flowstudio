@@ -38,6 +38,7 @@ import {
   buildReadOnlyShareUrl,
   useAdminStore,
   useSecretTrigger,
+  useUserSignStore,
 } from '../auth';
 import { BrandLogo } from '../../components/brand-logo';
 import { ThemeToggle } from '../theme/theme-toggle';
@@ -89,6 +90,12 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
   const isAdmin = useAdminStore((s) => s.isAdmin);
   const openAdminModal = useAdminStore((s) => s.openModal);
   const triggerSecretAdmin = useSecretTrigger(openAdminModal);
+  const userSign = useUserSignStore((s) => s.userSign);
+  const userSignProfile = useUserSignStore((s) => s.profile);
+  const userSignRevoked = useUserSignStore((s) => s.isRevoked);
+  const userSignInvalid = useUserSignStore((s) => s.isInvalid);
+  const openUserSignModal = useUserSignStore((s) => s.openModal);
+  const canManageDiagram = isAdmin || collab?.permissionRole === 'owner';
 
   const [editingTitle, setEditingTitle] = useState(storeTitle);
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -464,6 +471,27 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
       </div>
 
       <div className="flex items-center gap-1.5 lg:gap-2 xl:gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => openUserSignModal()}
+          title={userSign ? '管理我的个人签名' : '绑定或生成个人签名'}
+          className={`relative inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+            userSignRevoked || userSignInvalid
+              ? 'border-rose-500/50 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+              : userSign
+                ? 'border-fs-border bg-fs-surface text-fs-text hover:bg-fs-bg'
+                : 'border-fs-primary/40 bg-fs-primary/10 text-fs-primary hover:bg-fs-primary/15'
+          }`}
+        >
+          <KeyRound className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden lg:inline max-w-[76px] truncate">
+            {userSign ? userSignProfile?.label || '我的签名' : '绑定签名'}
+          </span>
+          {(userSignRevoked || userSignInvalid) && (
+            <span className="w-2 h-2 rounded-full bg-rose-500 absolute -top-0.5 -right-0.5" />
+          )}
+        </button>
+
         {isAdmin && (
           <button
             type="button"
@@ -523,22 +551,26 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
                     </div>
                     <KeyRound className="w-3.5 h-3.5 text-fs-primary" />
                   </button>
-                  <div className="h-px bg-fs-border my-1" />
-                  <button
-                    type="button"
-                    onClick={handleRotateSign}
-                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-fs-bg transition-colors cursor-pointer text-amber-600 dark:text-amber-400"
-                  >
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-xs">
-                        {collab.hasSign ? '重置编辑签名' : '生成编辑签名'}
-                      </span>
-                      <span className="text-[10px] text-fs-text-muted">
-                        {collab.hasSign ? '立即收回历史编辑链接权限' : '为旧图启用签名编辑保护'}
-                      </span>
-                    </div>
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
+                  {canManageDiagram && (
+                    <>
+                      <div className="h-px bg-fs-border my-1" />
+                      <button
+                        type="button"
+                        onClick={handleRotateSign}
+                        className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-fs-bg transition-colors cursor-pointer text-amber-600 dark:text-amber-400"
+                      >
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-xs">
+                            {collab.hasSign ? '重置分享链接' : '生成分享签名'}
+                          </span>
+                          <span className="text-[10px] text-fs-text-muted">
+                            {collab.hasSign ? '收回临时链接，不影响个人签名' : '为旧图启用协作分享链接'}
+                          </span>
+                        </div>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </div>

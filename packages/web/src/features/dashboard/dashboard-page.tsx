@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import type { DiagramSummary, FolderSummary, UserIdentity } from '@flowstudio/shared';
 import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
-import { Plus, Search, Sun, Moon, X, AlertTriangle, FolderKanban, Clock, LayoutTemplate, ArrowRight, Sparkles, Shield, Bot, GripVertical, Folder } from 'lucide-react';
+import { Plus, Search, Sun, Moon, X, AlertTriangle, FolderKanban, Clock, LayoutTemplate, ArrowRight, Sparkles, Shield, Bot, GripVertical, Folder, KeyRound, UserCheck } from 'lucide-react';
 import { apiClient } from '../../lib/api-client.js';
 import { DiagramCard } from './diagram-card.js';
 import { TemplateCard } from './template-card.js';
@@ -11,10 +11,10 @@ import { AiGuidePanel } from './ai-guide-panel.js';
 import { getOrCreateUserIdentity, saveUserNickname } from '../collaboration/user-identity.js';
 import { NicknameModal } from '../collaboration/nickname-modal.js';
 import { BrandLogo } from '../../components/brand-logo.js';
-import { getDiagramSign, useAdminStore, useSecretTrigger } from '../auth/index.js';
+import { useAdminStore, useSecretTrigger, useUserSignStore } from '../auth/index.js';
 import { TEMPLATES_REGISTRY, type DiagramTemplate, type TemplateCategory } from '../sidebar/templates/index.js';
 
-type DashboardView = 'all' | 'recent' | 'templates' | 'ai-guide' | 'folder' | 'uncategorized';
+type DashboardView = 'all' | 'mine' | 'recent' | 'templates' | 'ai-guide' | 'folder' | 'uncategorized';
 
 const TEMPLATE_CATEGORY_ORDER: readonly TemplateCategory[] = ['flowchart', 'swimlane', 'topology', 'org-chart'];
 
@@ -28,6 +28,8 @@ const TEMPLATE_CATEGORY_LABELS: Record<'all' | TemplateCategory, string> = {
 
 export const DashboardPage: React.FC = () => {
   const [diagrams, setDiagrams] = useState<DiagramSummary[]>([]);
+  const [mineDiagrams, setMineDiagrams] = useState<DiagramSummary[]>([]);
+  const loadReqIdRef = useRef(0);
   const [folders, setFolders] = useState<FolderSummary[]>([]);
   const [uncategorizedCount, setUncategorizedCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,7 +42,10 @@ export const DashboardPage: React.FC = () => {
 
   const [currentUser, setCurrentUser] = useState<UserIdentity>(() => getOrCreateUserIdentity());
   const [nicknameModalOpen, setNicknameModalOpen] = useState(false);
-  const [activeView, setActiveView] = useState<DashboardView>('all');
+  const [activeView, setActiveView] = useState<DashboardView>(() => {
+    if (typeof window !== 'undefined' && window.location.hash.includes('view=ai-guide')) return 'ai-guide';
+    return 'all';
+  });
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [templateCategory, setTemplateCategory] = useState<'all' | TemplateCategory>('all');
   const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
@@ -49,8 +54,26 @@ export const DashboardPage: React.FC = () => {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const isAdmin = useAdminStore((s) => s.isAdmin);
+  const adminAuthVersion = useAdminStore((s) => s.authVersion);
   const openAdminModal = useAdminStore((s) => s.openModal);
   const triggerSecretAdmin = useSecretTrigger(openAdminModal);
+  const userSign = useUserSignStore((s) => s.userSign);
+  const userSignProfile = useUserSignStore((s) => s.profile);
+  const userSignRevoked = useUserSignStore((s) => s.isRevoked);
+  const userSignInvalid = useUserSignStore((s) => s.isInvalid);
+  const userSignAuthVersion = useUserSignStore((s) => s.authVersion);
+  const openUserSignModal = useUserSignStore((s) => s.openModal);
+  const requireUserSign = useUserSignStore((s) => s.requireUserSign);
+  const combinedAuthVersion = `${adminAuthVersion}:${userSignAuthVersion}`;
+
+  useEffect(() => {
+    const onOpenAiGuide = () => {
+      setActiveView('ai-guide');
+      setSelectedFolderId(null);
+    };
+    window.addEventListener('fs:open-ai-guide', onOpenAiGuide);
+    return () => window.removeEventListener('fs:open-ai-guide', onOpenAiGuide);
+  }, []);
 
   const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -90,14 +113,22 @@ export const DashboardPage: React.FC = () => {
   }, []);
 
   const loadDiagrams = useCallback(async (query?: string) => {
+    const reqId = ++loadReqIdRef.current;
     try {
       setLoading(true);
       const list = await apiClient.listDiagrams(query);
+      if (reqId !== loadReqIdRef.current) return;
       setDiagrams(list);
+      if (useUserSignStore.getState().userSign) {
+        const mine = await apiClient.listDiagrams(query, undefined, 'mine');
+        if (reqId === loadReqIdRef.current) setMineDiagrams(mine);
+      } else {
+        setMineDiagrams([]);
+      }
     } catch (err) {
-      console.error('[DashboardPage] 加载图表失败:', err);
+      if (reqId === loadReqIdRef.current) console.error('[DashboardPage] 加载图表失败:', err);
     } finally {
-      setLoading(false);
+      if (reqId === loadReqIdRef.current) setLoading(false);
     }
   }, []);
 
@@ -110,18 +141,33 @@ export const DashboardPage: React.FC = () => {
       loadDiagrams(searchQuery);
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchQuery, loadDiagrams]);
+  }, [searchQuery, loadDiagrams, combinedAuthVersion]);
+
+  const handleOpenCreateModal = () => {
+    if (!requireUserSign('新建流程图前，请先绑定或生成个人签名')) return;
+    setCreateModalOpen(true);
+  };
 
   const handleCreate = async (data: { title: string; description: string }) => {
-    const created = await apiClient.createDiagram(data);
-    if (activeView === 'folder' && selectedFolderId) {
-      try {
-        await apiClient.moveDiagramToFolder(created.id, selectedFolderId);
-      } catch {
-        showToast('图表已创建，但归入当前文件夹失败', 'error');
+    if (!requireUserSign('新建流程图前，请先绑定或生成个人签名')) return;
+    try {
+      const created = await apiClient.createDiagram(data);
+      if (activeView === 'folder' && selectedFolderId) {
+        try {
+          await apiClient.moveDiagramToFolder(created.id, selectedFolderId);
+        } catch {
+          showToast('图表已创建，但归入当前文件夹失败', 'error');
+        }
       }
+      window.location.hash = `#/diagram/${created.id}`;
+    } catch (err: any) {
+      if (err?.code === 'USER_SIGN_REQUIRED') {
+        setCreateModalOpen(false);
+        openUserSignModal(err.message);
+        return;
+      }
+      throw err;
     }
-    window.location.hash = `#/diagram/${created.id}`;
   };
 
   const handleInlineRename = async (id: string, newTitle: string) => {
@@ -134,9 +180,18 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleDuplicate = async (id: string) => {
-    await apiClient.duplicateDiagram(id);
-    loadDiagrams(searchQuery);
-    loadFolders();
+    if (!requireUserSign('创建副本前，请先绑定或生成个人签名')) return;
+    try {
+      await apiClient.duplicateDiagram(id);
+      loadDiagrams(searchQuery);
+      loadFolders();
+    } catch (err: any) {
+      if (err?.code === 'USER_SIGN_REQUIRED') {
+        openUserSignModal(err.message);
+        return;
+      }
+      showToast(err?.message || '复制失败', 'error');
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -163,22 +218,30 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleCreateFolder = async (name: string) => {
+    if (!requireUserSign('管理文件夹前，请先绑定或生成个人签名')) {
+      throw new Error('请先绑定或生成个人签名');
+    }
     try {
       const created = await apiClient.createFolder(name);
       setFolders((prev) => [...prev, created]);
       showToast(`已创建文件夹「${created.name}」`);
     } catch (err: any) {
+      if (err?.code === 'USER_SIGN_REQUIRED') openUserSignModal(err.message);
       showToast(err?.message || '创建文件夹失败', 'error');
       throw err;
     }
   };
 
   const handleRenameFolder = async (id: string, name: string) => {
+    if (!requireUserSign('管理文件夹前，请先绑定或生成个人签名')) {
+      throw new Error('请先绑定或生成个人签名');
+    }
     try {
       const updated = await apiClient.renameFolder(id, name);
       setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: updated.name, updatedAt: updated.updatedAt } : f)));
       showToast(`已重命名为「${updated.name}」`);
     } catch (err: any) {
+      if (err?.code === 'USER_SIGN_REQUIRED') openUserSignModal(err.message);
       showToast(err?.message || '重命名文件夹失败', 'error');
       throw err;
     }
@@ -207,6 +270,7 @@ export const DashboardPage: React.FC = () => {
   const handleMoveDiagramToFolder = useCallback(async (diagramId: string, targetFolderId: string | null) => {
     const prevDiagram = diagrams.find((d) => d.id === diagramId);
     if (!prevDiagram) return;
+    if (!isAdmin && prevDiagram.accessRole !== 'owner') return;
     const prevFolderId = prevDiagram.folderId ?? null;
     if (prevFolderId === targetFolderId) return;
 
@@ -229,7 +293,7 @@ export const DashboardPage: React.FC = () => {
       await Promise.all([loadDiagrams(searchQuery), loadFolders()]);
       showToast(err?.message || '移动流程图失败', 'error');
     }
-  }, [diagrams, folders, showToast, loadDiagrams, loadFolders, searchQuery]);
+  }, [diagrams, folders, isAdmin, showToast, loadDiagrams, loadFolders, searchQuery]);
 
   const handleOpenDiagram = (id: string) => {
     window.location.hash = `#/diagram/${id}`;
@@ -242,6 +306,7 @@ export const DashboardPage: React.FC = () => {
 
   const handleCreateFromTemplate = async (tpl: DiagramTemplate) => {
     if (creatingTemplateId) return;
+    if (!requireUserSign('从模板创建前，请先绑定或生成个人签名')) return;
     try {
       setCreatingTemplateId(tpl.id);
       const created = await apiClient.createDiagram({
@@ -249,8 +314,9 @@ export const DashboardPage: React.FC = () => {
         description: tpl.description,
       });
       window.location.hash = `#/diagram/${created.id}?template=${encodeURIComponent(tpl.id)}`;
-    } catch (err) {
-      console.error('[DashboardPage] 从模板创建失败:', err);
+    } catch (err: any) {
+      if (err?.code === 'USER_SIGN_REQUIRED') openUserSignModal(err.message);
+      else showToast(err?.message || '从模板创建失败', 'error');
       setCreatingTemplateId(null);
     }
   };
@@ -266,13 +332,14 @@ export const DashboardPage: React.FC = () => {
   );
 
   const visibleDiagrams = useMemo(() => {
+    if (activeView === 'mine') return mineDiagrams;
     if (activeView === 'recent') return recentDiagrams;
     if (activeView === 'uncategorized') return diagrams.filter((d) => !d.folderId);
     if (activeView === 'folder' && selectedFolderId) {
       return diagrams.filter((d) => d.folderId === selectedFolderId);
     }
     return diagrams;
-  }, [activeView, recentDiagrams, diagrams, selectedFolderId]);
+  }, [activeView, mineDiagrams, recentDiagrams, diagrams, selectedFolderId]);
 
   const draggingDiagram = useMemo(
     () => (draggingDiagramId ? diagrams.find((d) => d.id === draggingDiagramId) ?? null : null),
@@ -290,6 +357,7 @@ export const DashboardPage: React.FC = () => {
   );
 
   const currentHeading = useMemo(() => {
+    if (activeView === 'mine') return '我的流程图';
     if (activeView === 'recent') return '最近编辑';
     if (activeView === 'uncategorized') return '未分类';
     if (activeView === 'folder') return selectedFolder?.name ?? '文件夹';
@@ -428,7 +496,28 @@ export const DashboardPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setCreateModalOpen(true)}
+              onClick={() => openUserSignModal()}
+              className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                userSignRevoked || userSignInvalid
+                  ? 'border-rose-500/50 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                  : userSign
+                    ? 'border-[var(--fs-border)] text-[var(--fs-text)] hover:bg-black/5 dark:hover:bg-white/5'
+                    : 'border-fs-primary/40 bg-fs-primary/10 text-fs-primary hover:bg-fs-primary/15'
+              }`}
+              title={userSign ? '管理我的个人签名' : '绑定或生成个人签名'}
+            >
+              <KeyRound className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="hidden md:inline max-w-[96px] truncate">
+                {userSign ? userSignProfile?.label || '我的签名' : '绑定签名'}
+              </span>
+              {(userSignRevoked || userSignInvalid) && (
+                <span className="w-2 h-2 rounded-full bg-rose-500 absolute -top-0.5 -right-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenCreateModal}
               className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg text-sm font-medium text-white shadow-sm transition-transform active:scale-95 cursor-pointer bg-fs-primary hover:opacity-90"
             >
               <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -466,6 +555,7 @@ export const DashboardPage: React.FC = () => {
         >
           {[
             { id: 'all' as const, label: '全部流程图', icon: FolderKanban, badge: String(diagrams.length) },
+            { id: 'mine' as const, label: '我的流程图', icon: UserCheck, badge: String(mineDiagrams.length) },
             { id: 'recent' as const, label: '最近编辑', icon: Clock, badge: String(recentDiagrams.length) },
             { id: 'templates' as const, label: '模板库', icon: LayoutTemplate, badge: String(TEMPLATES_REGISTRY.length) },
             { id: 'ai-guide' as const, label: 'AI 接入说明', icon: Bot, badge: 'MCP' },
@@ -519,7 +609,10 @@ export const DashboardPage: React.FC = () => {
             }}
             onCreateFolder={handleCreateFolder}
             onRenameFolder={handleRenameFolder}
-            onRequestDeleteFolder={(folder) => setDeletingFolder(folder)}
+            onRequestDeleteFolder={(folder) => {
+              if (!requireUserSign('删除文件夹前，请先绑定或生成个人签名')) return;
+              setDeletingFolder(folder);
+            }}
           />
         </aside>
 
@@ -670,7 +763,7 @@ export const DashboardPage: React.FC = () => {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setCreateModalOpen(true)}
+                      onClick={handleOpenCreateModal}
                       className="px-4 py-2 rounded-lg text-sm font-medium text-white shadow-sm bg-fs-primary hover:opacity-90 transition-opacity cursor-pointer"
                     >
                       创建第一个流程图
@@ -684,13 +777,14 @@ export const DashboardPage: React.FC = () => {
                       key={d.id}
                       diagram={d}
                       folders={folders}
-                      canManage={isAdmin || Boolean(getDiagramSign(d.id))}
+                      canManage={isAdmin || d.accessRole === 'owner'}
+                      isOwner={d.accessRole === 'owner'}
                       onOpen={handleOpenDiagram}
                       onRenameTitle={handleInlineRename}
                       onDuplicate={handleDuplicate}
                       onDelete={handleDelete}
                       onRequestDelete={(diag) => setDeletingDiagram(diag)}
-                      onMoveToFolder={handleMoveDiagramToFolder}
+                      onMoveToFolder={isAdmin || d.accessRole === 'owner' ? handleMoveDiagramToFolder : undefined}
                     />
                   ))}
                 </div>

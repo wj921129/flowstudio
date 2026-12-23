@@ -24,7 +24,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   });
 
   it('handles MCP initialize handshake and lists 9 core tools without list_diagrams or resources by default', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
 
     // 1. 初始化握手
     const initRes = await server.app.inject({
@@ -82,7 +82,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   });
 
   it('returns 202 with empty body for notifications/initialized', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const res = await server.app.inject({
       method: 'POST',
       url: '/mcp',
@@ -94,7 +94,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   });
 
   it('answers ping with matching id and empty result', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const res = await server.app.inject({
       method: 'POST',
       url: '/mcp',
@@ -106,7 +106,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   });
 
   it('runs complete AI collaboration workflow: create -> scaffold -> get -> apply_ops -> auto_snapshot', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
 
     // 1. 创建图表
     const createRes = await server.app.inject({
@@ -246,7 +246,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   });
 
   it('supports search_nodes, undo_ai_batch and rejects retired tools', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const callTool = async (id: number, name: string, args: Record<string, unknown>) => {
       const res = await server.app.inject({
         method: 'POST',
@@ -299,7 +299,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   it('supports opt-in FLOWSTUDIO_MCP_ENABLE_LIST=1 to restore list_diagrams at tail', async () => {
     const prevList = process.env.FLOWSTUDIO_MCP_ENABLE_LIST;
     process.env.FLOWSTUDIO_MCP_ENABLE_LIST = '1';
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     try {
       const listToolsRes = await server.app.inject({
         method: 'POST',
@@ -334,7 +334,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
   });
 
   it('emits semantic soft warnings for isolated nodes, unlabeled decision branches, and unlaned nodes', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const callTool = async (id: number, name: string, args: Record<string, unknown>) => {
       const res = await server.app.inject({
         method: 'POST',
@@ -373,7 +373,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     const prevList = process.env.FLOWSTUDIO_MCP_ENABLE_LIST;
     delete process.env.FLOWSTUDIO_PUBLIC_URL;
     process.env.FLOWSTUDIO_MCP_ENABLE_LIST = '1';
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
 
     try {
       const proxyCreate = await server.app.inject({
@@ -477,7 +477,7 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     }
 
     process.env.FLOWSTUDIO_PUBLIC_URL = 'https://public.example.com///';
-    const serverWithEnv = await buildServer({ dbPath: tmpDbPath });
+    const serverWithEnv = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     try {
       const res = await serverWithEnv.app.inject({
         method: 'POST',

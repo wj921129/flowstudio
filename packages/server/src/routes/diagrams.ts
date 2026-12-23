@@ -9,12 +9,13 @@ import {
   restoreSnapshotInputSchema,
   revertBatchItemsRequestSchema,
   updateDiagramInputSchema,
+  type DiagramPermissionRole,
   type FlowNode,
   type FlowEdge,
   type SaveStatusSummary,
 } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
-import type { PermissionService } from '../auth/permission-service.js';
+import { safeEqualSecret, type PermissionService } from '../auth/permission-service.js';
 import type { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import type { DocumentWriter } from '../collaboration/document-writer.js';
 import type { SaveStatusTracker } from '../collaboration/save-status.js';
@@ -33,18 +34,43 @@ interface DiagramRouteOptions {
 export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fastify, opts) => {
   const { repo, permissionService } = opts;
 
-  const ensureEditPermission = (id: string, request: FastifyRequest, reply: FastifyReply): boolean => {
+  const ensureDiagramRole = (
+    id: string,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    allowCollaborator: boolean,
+  ): boolean => {
     if (!repo.getDiagramById(id)) {
       reply.status(404).send({ error: '图表不存在' });
       return false;
     }
     if (!permissionService) return true;
     const creds = permissionService.extractCredentialsFromHeaders(request.headers);
-    if (!permissionService.canEditDiagram(id, creds)) {
-      reply.status(403).send({ error: '无编辑权限，请使用有效签名链接或进入管理员模式' });
+    const perm = permissionService.resolveDiagramPermission(id, creds);
+    const allowed =
+      perm && (permissionService.canManageDiagram(perm.role) || (allowCollaborator && perm.role === 'collaborator'));
+    if (!allowed) {
+      reply.status(403).send({
+        error: allowCollaborator
+          ? '无编辑权限，请绑定本人签名、使用有效分享链接或进入管理员模式'
+          : '仅图表所属人或管理员可执行此操作',
+      });
       return false;
     }
     return true;
+  };
+
+  const resolveOwnerHashForWrite = (request: FastifyRequest, reply: FastifyReply): string | null => {
+    if (!permissionService) return '';
+    const creds = permissionService.extractCredentialsFromHeaders(request.headers);
+    const verified = permissionService.verifyUserSignature(creds.userSign, { touch: true });
+    if (verified.valid && verified.signHash) return verified.signHash;
+    if (permissionService.verifyAdminToken(creds.adminToken).valid) return '';
+    reply.status(403).send({
+      error: verified.status === 'revoked' ? '个人签名已吊销，请更换或重新生成签名' : '请先绑定或生成个人签名后再创建图表',
+      code: 'USER_SIGN_REQUIRED',
+    });
+    return null;
   };
 
   const buildSaveStatus = (diagramId: string): SaveStatusSummary => {
@@ -68,13 +94,40 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
         details: parsed.error.issues,
       });
     }
-    const { q, folderId, limit, offset } = parsed.data;
-    const diagrams = repo.listDiagrams(q, { limit, offset, folderId });
+    const { q, folderId, scope, limit, offset } = parsed.data;
+    const creds = permissionService?.extractCredentialsFromHeaders(request.headers) ?? {};
+    const isAdmin = permissionService ? permissionService.verifyAdminToken(creds.adminToken).valid : false;
+    const verifiedUser = permissionService?.verifyUserSignature(creds.userSign, { touch: true });
+    let ownerSignHash: string | undefined;
+    if (scope === 'mine') {
+      if (!verifiedUser?.valid || !verifiedUser.signHash) return { diagrams: [] };
+      ownerSignHash = verifiedUser.signHash;
+    }
+    const rawDiagrams = repo.listDiagrams(q, { limit, offset, folderId, ownerSignHash });
+    const ownerHashes =
+      permissionService && !isAdmin && verifiedUser?.valid && verifiedUser.signHash && rawDiagrams.length > 0
+        ? repo.listDiagramOwnerHashes(rawDiagrams.map((d) => d.id))
+        : null;
+    const diagrams = rawDiagrams.map((d) => {
+      if (!permissionService) return d;
+      let accessRole: DiagramPermissionRole = 'readonly';
+      if (isAdmin) {
+        accessRole = 'admin';
+      } else if (verifiedUser?.valid && verifiedUser.signHash && ownerHashes) {
+        const storedOwnerHash = ownerHashes.get(d.id) ?? '';
+        if (storedOwnerHash.length > 0 && safeEqualSecret(verifiedUser.signHash, storedOwnerHash)) {
+          accessRole = 'owner';
+        }
+      }
+      return { ...d, accessRole };
+    });
     return { diagrams };
   });
 
   // 创建新图表
   fastify.post('/', async (request, reply) => {
+    const ownerSignHash = resolveOwnerHashForWrite(request, reply);
+    if (ownerSignHash === null) return;
     const parsed = createDiagramInputSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
@@ -83,7 +136,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
       });
     }
 
-    const created = repo.createDiagram(parsed.data);
+    const created = repo.createDiagram({ ...parsed.data, ownerSignHash });
     return reply.status(201).send(created);
   });
 
@@ -94,7 +147,9 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
     if (!diagram) {
       return reply.status(404).send({ error: '图表不存在' });
     }
-    return diagram;
+    if (!permissionService) return diagram;
+    const creds = permissionService.extractCredentialsFromHeaders(request.headers);
+    return { ...diagram, accessRole: permissionService.resolveDiagramAccessRole(id, creds) };
   });
 
   fastify.get('/:id/permission', async (request, reply) => {
@@ -111,7 +166,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
 
   fastify.post('/:id/sign/rotate', async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, false)) return;
     const rotated = repo.rotateDiagramEditSign(id);
     if (!rotated) return reply.status(404).send({ error: '图表不存在' });
     opts.hocuspocus?.closeConnections(id);
@@ -121,7 +176,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 更新图表元数据（重命名、修改描述、更新缩略图）
   fastify.patch('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, true)) return;
     const parsed = updateDiagramInputSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
@@ -152,6 +207,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
 
   fastify.patch('/:id/folder', async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!ensureDiagramRole(id, request, reply, false)) return;
     const parsed = moveDiagramFolderInputSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
@@ -183,7 +239,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 手动保存：跳过协同防抖窗口，立即将在线文档落库
   fastify.post('/:id/save', async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, true)) return;
     const flushed = opts.writer ? await opts.writer.flushDocument(id) : false;
     return { success: true, flushed, status: buildSaveStatus(id) };
   });
@@ -191,7 +247,9 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 复制图表
   fastify.post('/:id/duplicate', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const duplicated = repo.duplicateDiagram(id);
+    const ownerSignHash = resolveOwnerHashForWrite(request, reply);
+    if (ownerSignHash === null) return;
+    const duplicated = repo.duplicateDiagram(id, { ownerSignHash });
     if (!duplicated) {
       return reply.status(404).send({ error: '原图表不存在，无法复制' });
     }
@@ -201,7 +259,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 删除图表
   fastify.delete('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, false)) return;
     const deleted = repo.deleteDiagram(id);
     if (!deleted) {
       return reply.status(404).send({ error: '图表不存在' });
@@ -262,7 +320,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 创建新快照
   fastify.post('/:id/snapshots', async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, true)) return;
     const parsed = createSnapshotInputSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({
@@ -285,7 +343,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 恢复快照（在线优先无损差异写回）
   fastify.post('/:id/snapshots/:snapshotId/restore', async (request, reply) => {
     const { id, snapshotId } = request.params as { id: string; snapshotId: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, true)) return;
     if (!opts.writer) {
       return reply.status(500).send({ error: '文档写入引擎未配置' });
     }
@@ -326,7 +384,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 撤回指定的 AI 批次（字段级防冲突）
   fastify.post('/:id/ai-batches/:batchId/revert', async (request, reply) => {
     const { id, batchId } = request.params as { id: string; batchId: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, true)) return;
     if (!opts.aiBatchManager) {
       return reply.status(400).send({ error: 'AI 批次管理器未配置' });
     }
@@ -340,7 +398,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 单点/多点精细化撤回（Cherry-Pick）
   fastify.post('/:id/ai-batches/:batchId/revert-items', async (request, reply) => {
     const { id, batchId } = request.params as { id: string; batchId: string };
-    if (!ensureEditPermission(id, request, reply)) return;
+    if (!ensureDiagramRole(id, request, reply, true)) return;
     if (!opts.aiBatchManager) {
       return reply.status(400).send({ error: 'AI 批次管理器未配置' });
     }

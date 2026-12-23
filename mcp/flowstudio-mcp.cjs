@@ -11,6 +11,7 @@ let targetUrl = process.env.FLOWSTUDIO_MCP_URL || 'http://127.0.0.1:3000/mcp';
 let autoStartEnabled = !['0', 'false', 'no'].includes(String(process.env.FLOWSTUDIO_MCP_AUTOSTART || '').toLowerCase());
 let startupTimeoutMs = Number(process.env.FLOWSTUDIO_MCP_STARTUP_TIMEOUT_MS) || 20000;
 let requestTimeoutMs = Number(process.env.FLOWSTUDIO_MCP_REQUEST_TIMEOUT_MS) || 30000;
+let cliUserSign = '';
 let serverEntry = path.resolve(__dirname, '../packages/server/dist/index.js');
 
 for (let i = 0; i < args.length; i++) {
@@ -22,10 +23,14 @@ for (let i = 0; i < args.length; i++) {
     startupTimeoutMs = Number(args[++i]) || startupTimeoutMs;
   } else if (args[i] === '--request-timeout' && args[i + 1]) {
     requestTimeoutMs = Number(args[++i]) || requestTimeoutMs;
+  } else if (args[i] === '--sign' && args[i + 1]) {
+    cliUserSign = args[++i];
   } else if (args[i] === '--server-entry' && args[i + 1]) {
     serverEntry = path.resolve(args[++i]);
   }
 }
+
+const userSign = String(process.env.FLOWSTUDIO_USER_SIGN || cliUserSign || '').trim();
 
 const parsedUrl = new URL(targetUrl);
 const repoRoot = path.resolve(__dirname, '..');
@@ -38,18 +43,22 @@ function isLocalHost(hostname) {
   return ['127.0.0.1', 'localhost', '::1', '[::1]', '0.0.0.0'].includes(String(hostname).toLowerCase());
 }
 
-function sendJsonRpcHttp(payload, timeoutMs) {
+function sendJsonRpcHttp(payload, timeoutMs, includeAuth = true) {
   return new Promise((resolve, reject) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      'Content-Length': payload.length,
+    };
+    if (includeAuth && userSign) {
+      headers['x-user-sign'] = userSign;
+    }
     const req = httpClient.request(
       {
         hostname: parsedUrl.hostname,
         port: targetPort,
         path: parsedUrl.pathname + parsedUrl.search,
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': payload.length,
-        },
+        headers,
         timeout: timeoutMs,
       },
       (res) => {
@@ -74,7 +83,7 @@ function sendJsonRpcHttp(payload, timeoutMs) {
 async function probeServer() {
   const payload = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: '__flowstudio_probe__', method: 'ping' }), 'utf8');
   try {
-    const res = await sendJsonRpcHttp(payload, 1500);
+    const res = await sendJsonRpcHttp(payload, 1500, false);
     if (res.statusCode !== 200) return 'occupied';
     const parsed = JSON.parse(res.body);
     return parsed && parsed.jsonrpc === '2.0' && !parsed.error ? 'ready' : 'occupied';

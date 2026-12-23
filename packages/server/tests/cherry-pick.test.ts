@@ -49,7 +49,7 @@ describe('AI 批次 Cherry-Pick 精细化撤回', () => {
   });
 
   it('只撤回指定节点并级联清理其同批次连线，其余成果保留且跨重启持久化', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
 
     const created = await callMcpTool(server.app, 1, 'create_diagram', { title: 'Cherry-Pick 验收图' });
     const diagramId = created.id as string;
@@ -139,7 +139,7 @@ describe('AI 批次 Cherry-Pick 精细化撤回', () => {
     await server.app.close();
 
     // 服务重启后，部分撤回结果必须完整持久化
-    const server2 = await buildServer({ dbPath: tmpDbPath });
+    const server2 = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const recovered = await callMcpTool(server2.app, 4, 'get_diagram', { diagramId });
     const recoveredDiagram = recovered as CompactDiagram;
     expect(recoveredDiagram.nodes.map((n) => n.id)).toEqual(['node-b']);

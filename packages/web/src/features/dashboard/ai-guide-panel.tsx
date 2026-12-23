@@ -13,7 +13,11 @@ import {
   Layers,
   Github,
   Star,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
+import { useUserSignStore } from '../auth/index.js';
 
 export const GITHUB_REPO_URL = 'https://github.com/wj921129/flowstudio';
 export const GITHUB_QUICK_START_URL = `${GITHUB_REPO_URL}#quick-start`;
@@ -57,10 +61,13 @@ export interface BuiltMcpConfigs {
   pingPowerShell: string;
 }
 
-export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
+export const PERSONAL_SIGN_PLACEHOLDER = '<your-personal-sign>';
+
+export function buildMcpConfigs(rawOrigin: string, rawUserSign?: string | null): BuiltMcpConfigs {
   const origin = rawOrigin.replace(/\/+$/, '');
   const mcpUrl = `${origin}/mcp`;
   const healthUrl = `${origin}/health`;
+  const sign = rawUserSign?.trim() || PERSONAL_SIGN_PLACEHOLDER;
 
   const stdioJson = JSON.stringify(
     {
@@ -68,6 +75,9 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
         flowstudio: {
           command: 'node',
           args: ['<project-root>/mcp/flowstudio-mcp.cjs', '--url', mcpUrl],
+          env: {
+            FLOWSTUDIO_USER_SIGN: sign,
+          },
         },
       },
     },
@@ -80,6 +90,9 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
       mcpServers: {
         flowstudio: {
           url: mcpUrl,
+          headers: {
+            'x-user-sign': sign,
+          },
         },
       },
     },
@@ -92,6 +105,9 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
       mcpServers: {
         flowstudio: {
           serverUrl: mcpUrl,
+          headers: {
+            'x-user-sign': sign,
+          },
         },
       },
     },
@@ -105,6 +121,9 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
         flowstudio: {
           type: 'http',
           url: mcpUrl,
+          headers: {
+            'x-user-sign': sign,
+          },
         },
       },
     },
@@ -112,13 +131,13 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
     2,
   );
 
-  const codexStdioToml = `[mcp_servers.flowstudio]\ncommand = "node"\nargs = ["<project-root>/mcp/flowstudio-mcp.cjs", "--url", "${mcpUrl}"]`;
-  const codexHttpToml = `[mcp_servers.flowstudio]\nurl = "${mcpUrl}"`;
-  const claudeCliCmd = `claude mcp add --transport http flowstudio ${mcpUrl}`;
+  const codexStdioToml = `[mcp_servers.flowstudio]\ncommand = "node"\nargs = ["<project-root>/mcp/flowstudio-mcp.cjs", "--url", "${mcpUrl}"]\nenv = { FLOWSTUDIO_USER_SIGN = "${sign}" }`;
+  const codexHttpToml = `[mcp_servers.flowstudio]\nurl = "${mcpUrl}"\nhttp_headers = { "x-user-sign" = "${sign}" }`;
+  const claudeCliCmd = `claude mcp add --transport http --header "x-user-sign: ${sign}" flowstudio ${mcpUrl}`;
   const codexCliCmd = `codex mcp add flowstudio --url ${mcpUrl}`;
 
-  const pingCurl = `curl -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
-  const pingPowerShell = `curl.exe -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
+  const pingCurl = `curl -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -H "x-user-sign: ${sign}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
+  const pingPowerShell = `curl.exe -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -H "x-user-sign: ${sign}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
 
   return {
     origin,
@@ -193,7 +212,7 @@ const CLIENT_CONFIG_PATHS: Record<ClientKind, { label: string; path: string; not
   codex: {
     label: 'Codex',
     path: '~/.codex/config.toml（或项目 .codex/config.toml）',
-    note: 'Codex 使用 TOML 配置；HTTP 模式亦可运行上方 CLI 命令添加，会话内输入 /mcp 或执行 codex mcp list 校验。',
+    note: 'Codex 使用 TOML 配置；HTTP 模式推荐写入上述含 http_headers 的 TOML，或在环境变量中配置后通过会话 /mcp 校验。',
   },
   antigravity: {
     label: 'Antigravity',
@@ -277,10 +296,14 @@ export const AiGuidePanel: React.FC = () => {
     origin.replace(/\/+$/, '') === ONLINE_TRIAL_BACKUP_URL ? 'aliyun' : 'primary',
   );
   const [client, setClient] = useState<ClientKind>('claude');
+  const userSign = useUserSignStore((s) => s.userSign);
+  const openUserSignModal = useUserSignStore((s) => s.openModal);
+  const [usePlaceholder, setUsePlaceholder] = useState(false);
+  const injectedSign = userSign && !usePlaceholder ? userSign : null;
 
-  const localConfigs = useMemo(() => buildMcpConfigs(origin), [origin]);
-  const primaryOnlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_URL), []);
-  const backupOnlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_BACKUP_URL), []);
+  const localConfigs = useMemo(() => buildMcpConfigs(origin, injectedSign), [origin, injectedSign]);
+  const primaryOnlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_URL, injectedSign), [injectedSign]);
+  const backupOnlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_BACKUP_URL, injectedSign), [injectedSign]);
 
   const isHttpLike = tab !== 'stdio';
   const effectiveMode: ConnectMode = isHttpLike ? 'http' : 'stdio';
@@ -400,6 +423,46 @@ export const AiGuidePanel: React.FC = () => {
             <code className="font-mono text-[13px] font-semibold text-fs-primary break-all">{localConfigs.mcpUrl}</code>
           </div>
           <CopyButton text={localConfigs.mcpUrl} label="复制地址" />
+        </div>
+
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-sm ${
+            userSign ? 'border-emerald-500/30 bg-emerald-500/8' : 'border-amber-500/35 bg-amber-500/8'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <KeyRound className={`w-4 h-4 shrink-0 ${userSign ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`} />
+            {userSign ? (
+              <span className="text-[var(--fs-text)]">
+                {usePlaceholder
+                  ? '配置片段当前使用占位符 <your-personal-sign>，点击右侧可切换回已绑定签名'
+                  : '已自动将当前浏览器的个人签名注入下方所有 MCP 配置片段，可直接复制使用'}
+              </span>
+            ) : (
+              <span className="text-[var(--fs-text)]">
+                尚未绑定个人签名：配置中暂以 <code className="font-mono text-[13px] text-amber-700 dark:text-amber-300">{PERSONAL_SIGN_PLACEHOLDER}</code> 占位，生成/绑定后自动填入
+              </span>
+            )}
+          </div>
+          {userSign ? (
+            <button
+              type="button"
+              onClick={() => setUsePlaceholder((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--fs-border)] bg-[var(--fs-surface)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] cursor-pointer shrink-0"
+            >
+              {usePlaceholder ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>{usePlaceholder ? '填入真实签名' : '切换为占位符'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openUserSignModal('生成或绑定个人签名后，AI 接入说明会自动将其写入 MCP 配置')}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-fs-primary text-white hover:opacity-90 cursor-pointer shrink-0"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>生成 / 绑定签名</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -756,11 +819,13 @@ export const AiGuidePanel: React.FC = () => {
               </p>
             </div>
             <div className="rounded-xl p-4 space-y-1.5" style={{ backgroundColor: 'var(--fs-bg)' }}>
-              <div className="font-semibold text-[var(--fs-text)]">公网试用与安全边界</div>
+              <div className="font-semibold text-[var(--fs-text)]">个人签名与安全边界</div>
               <p>
-                <code className="font-mono text-[13px] text-fs-primary">/mcp</code> 支持远程直连且不受前端签名锁拦截；默认关闭{' '}
-                <code className="font-mono text-[13px] text-fs-primary">list_diagrams</code> 防遍历他人图表，仅凭{' '}
-                <code className="font-mono text-[13px] text-fs-primary">diagramId</code> 读写。自托管敏感数据建议在反代层加鉴权或 IP 白名单。
+                <code className="font-mono text-[13px] text-fs-primary">/mcp</code> 默认启用个人签名校验（兼容{' '}
+                <code className="font-mono text-[13px] text-fs-primary">x-user-sign</code> 与{' '}
+                <code className="font-mono text-[13px] text-fs-primary">Authorization: Bearer</code>），仅可新建或维护本人名下图表；stdio 桥接请配置环境变量{' '}
+                <code className="font-mono text-[13px] text-fs-primary">FLOWSTUDIO_USER_SIGN</code>（或 <code className="font-mono text-[13px] text-fs-primary">--sign</code>）。公开免配置试用节点可设置{' '}
+                <code className="font-mono text-[13px] text-fs-primary">FLOWSTUDIO_MCP_ALLOW_ANONYMOUS=1</code> 放行未传凭证的请求。
               </p>
             </div>
           </div>

@@ -20,10 +20,12 @@ import {
   buildWsAuthToken,
   extractSignFromLocation,
   getDiagramSign,
+  hasPromptedUserSign,
   removeDiagramSign,
   setDiagramSign,
   stripSignFromLocation,
   useAdminStore,
+  useUserSignStore,
 } from '../auth/index.js';
 
 export interface CollaborationContextValue {
@@ -79,6 +81,10 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
   const [editSign, setEditSign] = useState<string | null>(null);
 
   const authVersion = useAdminStore((s) => s.authVersion);
+  const userSignAuthVersion = useUserSignStore((s) => s.authVersion);
+  const isUserSignModalOpen = useUserSignStore((s) => s.isModalOpen);
+  const userSign = useUserSignStore((s) => s.userSign);
+  const combinedAuthVersion = `${authVersion}:${userSignAuthVersion}`;
   const sessionRef = useRef<CollaborationSession | null>(null);
   sessionRef.current = session;
   const wsScopeRef = useRef<string | null>(null);
@@ -96,7 +102,7 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
       const perm = await apiClient.getDiagramPermission(diagramId, urlSign ?? undefined);
       if (reqId !== permissionReqIdRef.current) return;
       if (urlSign) {
-        if (perm.role === 'owner' && perm.canEdit) {
+        if (perm.role === 'collaborator' && perm.canEdit) {
           setDiagramSign(diagramId, urlSign);
         } else if (perm.role === 'readonly') {
           if (hadLocalSign) removeDiagramSign(diagramId);
@@ -158,7 +164,7 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
     return () => {
       permissionReqIdRef.current += 1;
     };
-  }, [diagramId, authVersion, refreshPermission]);
+  }, [diagramId, combinedAuthVersion, refreshPermission]);
 
   useEffect(() => {
     useSidebarStore.getState().reset();
@@ -271,14 +277,13 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
       useSidebarStore.getState().reset();
       setSession(null);
     };
-  }, [diagramId, wsUrl, currentUser.clientId, epochGeneration, authVersion]);
+  }, [diagramId, wsUrl, currentUser.clientId, epochGeneration, combinedAuthVersion]);
 
-  // 首次访问自动弹窗提醒
   useEffect(() => {
-    if (currentUser.isFirstVisit) {
+    if (currentUser.isFirstVisit && !isUserSignModalOpen && (hasPromptedUserSign() || Boolean(userSign))) {
       setIsNicknameModalOpen(true);
     }
-  }, [currentUser.isFirstVisit]);
+  }, [currentUser.isFirstVisit, isUserSignModalOpen, userSign]);
 
   // 协同感知 Hook
   const { broadcastCursor, broadcastViewport, broadcastAiPlanning } = useAwareness({

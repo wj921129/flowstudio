@@ -159,17 +159,62 @@ describe('DiagramRepository', () => {
       expect(legacyDb.pragma('user_version', { simple: true })).toBe(2);
 
       runDatabaseMigrations(legacyDb);
-      expect(legacyDb.pragma('user_version', { simple: true })).toBe(3);
+      expect(legacyDb.pragma('user_version', { simple: true })).toBe(4);
 
       const legacyRepo = new DiagramRepository(legacyDb);
       const list = legacyRepo.listDiagrams();
       expect(list).toHaveLength(1);
       expect(list[0].id).toBe('diag-legacy');
       expect(list[0].folderId).toBeNull();
+      expect(legacyRepo.getDiagramOwnerSignHash('diag-legacy')).toBe('');
       expect(legacyRepo.listFolders()).toEqual([]);
       expect(legacyRepo.countUncategorizedDiagrams()).toBe(1);
     } finally {
       legacyDb.close();
     }
+  });
+
+  it('supports user_signatures hash-only storage, owner filtering, label updates, and revoke/restore', () => {
+    const sigA = repo.createUserSignature({
+      signHash: 'hash-a',
+      signPrefix: 'fs_sig_aaaa...1111',
+      label: '张三',
+      source: 'self',
+    });
+    const sigB = repo.createUserSignature({
+      signHash: 'hash-b',
+      signPrefix: 'fs_sig_bbbb...2222',
+      label: '李四',
+      source: 'admin',
+    });
+    expect(repo.getUserSignatureByHash('hash-a')?.status).toBe('active');
+    expect(repo.getUserSignatureByHash('missing')).toBeNull();
+
+    const dA = repo.createDiagram({ title: 'A图', ownerSignHash: 'hash-a' });
+    repo.createDiagram({ title: 'B图', ownerSignHash: 'hash-b' });
+    repo.createDiagram({ title: '无主图' });
+    const copyA = repo.duplicateDiagram(dA.id, { ownerSignHash: 'hash-a' })!;
+
+    expect(repo.listDiagrams(undefined, { ownerSignHash: 'hash-a' }).map((d) => d.id).sort()).toEqual(
+      [dA.id, copyA.id].sort(),
+    );
+    expect(repo.listDiagramIdsByOwnerHash('hash-a').sort()).toEqual([dA.id, copyA.id].sort());
+    expect(repo.listDiagrams(undefined, { ownerSignHash: '' })).toEqual([]);
+    expect('owner_sign_hash' in (repo.getDiagramById(dA.id) as any)).toBe(false);
+    expect('ownerSignHash' in (repo.getDiagramById(dA.id) as any)).toBe(false);
+
+    expect(repo.updateUserSignatureLabel('hash-a', '张三-开发')?.label).toBe('张三-开发');
+    const items = repo.listUserSignatures();
+    expect(items.find((i) => i.id === sigA.id)?.diagramCount).toBe(2);
+    expect(items.find((i) => i.id === sigB.id)?.diagramCount).toBe(1);
+    expect('signHash' in (items[0] as any)).toBe(false);
+    expect('sign_hash' in (items[0] as any)).toBe(false);
+
+    const revoked = repo.setUserSignatureStatus(sigA.id, 'revoked');
+    expect(revoked?.status).toBe('revoked');
+    expect(repo.getUserSignatureByHash('hash-a')?.status).toBe('revoked');
+    expect(repo.setUserSignatureStatus(sigA.id, 'active')?.status).toBe('active');
+    expect(repo.touchUserSignatureLastUsed(sigA.id)).toBe(true);
+    expect(repo.touchUserSignatureLastUsed(sigA.id)).toBe(false);
   });
 });

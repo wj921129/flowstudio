@@ -19,7 +19,7 @@ import { instantiateTemplate, TEMPLATES_REGISTRY, type DiagramTemplate } from '.
 import { TemplateConfirmModal } from '../features/sidebar/components/template-confirm-modal';
 import { CopilotPanel } from '../features/copilot/copilot-panel';
 import { usePresentationStore, parseReadOnlyFromLocation } from '../features/presentation';
-import { AdminModal } from '../features/auth';
+import { AdminModal, UserSignModal, useUserSignStore } from '../features/auth';
 import { ErrorBoundary, exportEmergencyDiagramJson } from '../components/error-boundary';
 
 /**
@@ -198,6 +198,16 @@ export const App: React.FC = () => {
   const [currentHash, setCurrentHash] = useState(() => window.location.hash || '#/');
 
   useEffect(() => {
+    void useUserSignStore.getState().verifySign();
+    useUserSignStore.getState().maybePromptFirstVisit();
+  }, []);
+
+  const handleGoAiGuide = () => {
+    window.location.hash = '#/?view=ai-guide';
+    window.dispatchEvent(new CustomEvent('fs:open-ai-guide'));
+  };
+
+  useEffect(() => {
     const handleHashChange = () => {
       const nextHash = window.location.hash || '#/';
       setCurrentHash(nextHash);
@@ -231,6 +241,7 @@ export const App: React.FC = () => {
           <DashboardPage />
         )}
         <AdminModal />
+        <UserSignModal onGoAiGuide={handleGoAiGuide} />
       </Providers>
     </ErrorBoundary>
   );

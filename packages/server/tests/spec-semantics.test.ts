@@ -27,7 +27,7 @@ describe('apply_ops 语义化与 get_diagram 语义读回', () => {
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-sem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {

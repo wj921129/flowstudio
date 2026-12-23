@@ -1,5 +1,7 @@
 export const DIAGRAM_SIGNS_STORAGE_KEY = 'fs-diagram-signs';
 export const ADMIN_TOKEN_STORAGE_KEY = 'fs-admin-token';
+export const USER_SIGN_STORAGE_KEY = 'fs-user-sign';
+export const USER_SIGN_PROMPTED_KEY = 'fs-user-sign-prompted';
 
 function readSignsMap(): Record<string, string> {
   try {
@@ -69,10 +71,50 @@ export function clearAdminToken(): void {
   } catch {}
 }
 
+export function getUserSign(): string | null {
+  try {
+    const raw = localStorage.getItem(USER_SIGN_STORAGE_KEY);
+    return raw && raw.trim().length > 0 ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setUserSign(sign: string): void {
+  try {
+    const trimmed = sign.trim();
+    if (trimmed) localStorage.setItem(USER_SIGN_STORAGE_KEY, trimmed);
+    else localStorage.removeItem(USER_SIGN_STORAGE_KEY);
+  } catch {}
+}
+
+export function clearUserSign(): void {
+  try {
+    localStorage.removeItem(USER_SIGN_STORAGE_KEY);
+  } catch {}
+}
+
+export function hasPromptedUserSign(): boolean {
+  try {
+    return localStorage.getItem(USER_SIGN_PROMPTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markUserSignPrompted(): void {
+  try {
+    localStorage.setItem(USER_SIGN_PROMPTED_KEY, '1');
+  } catch {}
+}
+
 export function buildWsAuthToken(diagramId: string): string {
   const adminToken = getAdminToken();
   if (adminToken) return `admin:${adminToken}`;
+  const userSign = getUserSign();
   const sign = getDiagramSign(diagramId) || extractSignFromLocation();
+  if (userSign && sign) return `user:${userSign};sign:${sign}`;
+  if (userSign) return `user:${userSign}`;
   if (sign) return `sign:${sign}`;
   return '';
 }

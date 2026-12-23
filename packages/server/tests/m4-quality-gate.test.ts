@@ -37,7 +37,7 @@ describe('M4 Quality Gate: End-to-End Human-AI Co-Governance Verification', () =
 
   it('proves the golden rule: Scaffold -> Human edits -> AI increments -> Revert AI batch without wiping human changes', async () => {
     // 1. 启动完整的 FlowStudio 单进程服务
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     await server.app.listen({ port: 0, host: '127.0.0.1' });
     const addr = server.app.server.address() as { port: number };
     const wsUrl = `ws://127.0.0.1:${addr.port}/collaboration`;

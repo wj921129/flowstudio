@@ -239,7 +239,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   });
 
   it('S2: auto_layout 不移动含锁定子节点的泳道，锁定子节点世界坐标绝对不动', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '含锁泳道排版图' });
     seedPool(server.repo, diag.id, { laneBLockedChild: true });
 
@@ -267,7 +267,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('S3: insert_between 禁止撑开 position 锁定泳道并告警', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '锁定泳道禁撑图' });
     seedPool(server.repo, diag.id, { laneALock: 'position' });
 
@@ -297,7 +297,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('S4a: 兄弟泳道按重叠增量顺延，保留人工间距', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '人工间距图' });
     // lane-a 与 lane-b 之间保留 260px 人工间距
     seedPool(server.repo, diag.id, { laneBY: 500, poolHeight: 940 });
@@ -328,7 +328,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('S4b: 含锁定子节点的兄弟泳道不参与移动，锁定节点世界坐标不变', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '锁定兄弟泳道图' });
     seedPool(server.repo, diag.id, { laneBLockedChild: true });
 
@@ -362,7 +362,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('S5: 纵向池撑开后兄弟泳道沿 x 轴按重叠增量顺延', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '纵向池重排图' });
 
     const doc = new Y.Doc();
@@ -427,7 +427,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('T2a: insert_between 经 group 传递识别锁定后代，兄弟泳道禁止移动', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: 'group 嵌套顺延图' });
     seedNested(server.repo, diag.id, 'locked-inner');
 
@@ -458,7 +458,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('T2b: auto_layout 经 group 传递识别锁定后代，泳道与锁定节点均原位', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: 'group 嵌套排版图' });
     seedNested(server.repo, diag.id, 'locked-inner');
 
@@ -480,7 +480,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('T1a: 锁定 group 内部未锁定后代整体冻结，auto_layout 不重排', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '锁定分组排版图' });
     seedNested(server.repo, diag.id, 'locked-group');
 
@@ -502,7 +502,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('T1b: insert_between 顺推跳过锁定祖先下的后代节点', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '锁定容器顺推图' });
 
     const doc = new Y.Doc();
@@ -564,7 +564,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('T4: 泳道自身锁定同样在兄弟重排中保持原位', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '锁定泳道重排图' });
     seedPool(server.repo, diag.id, { laneBLock: 'position' });
 
@@ -593,7 +593,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('P0-1a: delete_node 含 full 锁后代的泳道/泳池被整体拦截', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '容器删除保护图' });
 
     const doc = new Y.Doc();
@@ -671,7 +671,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('P0-1b: delete_node 含 full 锁后代的 group 同样整体拦截', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '分组删除保护图' });
 
     const doc = new Y.Doc();
@@ -741,7 +741,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('B: add_node 按空闲位落点，跨调用不与既有节点重叠且不越出泳道', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '新增落点图' });
 
     const doc = new Y.Doc();
@@ -812,7 +812,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('并发复核-auto_layout 异步计算间隙删除节点与泳池/泳道，写回不崩溃且不复活已删图元', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '并发删节点排版图' });
     seedPool(server.repo, diag.id);
 
@@ -846,7 +846,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('并发复核-auto_layout 异步计算间隙新加 position 锁与含锁子节点，写回不覆写锁坐标并产出中文告警', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '并发加锁排版图' });
     seedPool(server.repo, diag.id);
 
@@ -895,7 +895,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('并发复核-scaffold_diagram 写回前人工新加 position/full 锁，不覆写坐标且不删除锁定节点', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '并发加锁骨架图' });
 
     const doc = new Y.Doc();
@@ -947,7 +947,7 @@ describe('后端审查整改第四轮·锚定锁容器语义', () => {
   }, 20000);
 
   it('并发复核-auto_layout 异步间隙新锁泳池与将节点移入锁定容器，写回保持泳池与节点原位', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diag = server.repo.createDiagram({ title: '并发锁泳池与容器图' });
     seedNested(server.repo, diag.id, 'locked-group');
 

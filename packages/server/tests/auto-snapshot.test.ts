@@ -90,7 +90,7 @@ describe('定时自动快照与自动排版前置备份', () => {
   });
 
   it('auto_layout 前置安全备份使用 auto 触发类型', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const diagram = server.repo.createDiagram({ title: '自动排版备份图' });
     const doc = new Y.Doc();
     for (const id of ['seed-a', 'seed-b']) {

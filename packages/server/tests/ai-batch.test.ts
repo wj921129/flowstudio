@@ -162,7 +162,7 @@ describe('AI Batch Management & Safe Rollback', () => {
   });
 
   it('provides REST endpoints for querying and reverting AI batches', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
 
     // 通过 MCP apply_ops 触发一次真实批次
     const createRes = await server.app.inject({

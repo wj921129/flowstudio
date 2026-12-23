@@ -286,11 +286,13 @@ For deployed servers or HTTP-capable MCP clients, connect straight to your insta
 
 ## Permissions & Environment Variables
 
-### Diagram Authorization & Super-Admin Mode
+### Diagram Authorization, Personal Signatures & Super-Admin Mode
 
-- **Per-diagram `editSign`**: Share links distinguish read-only URLs (`#/diagram/:id`) from editable links (`#/diagram/:id?sign=...`). Once verified, `sign` is immediately stripped from the browser address bar and saved locally. Rotating a diagram's sign immediately downgrades existing edit sessions.
-- **Hidden super-admin mode**: Press `Ctrl+Shift+Alt+A` (or click the top-left FlowStudio logo 5 times within 2 seconds). Admin sessions store only SHA-256 token hashes in SQLite (`admin_sessions`), expire after 12 hours, and support instant revocation on logout.
-- **Public / cloud deployments**: Always set `FLOWSTUDIO_ADMIN_PASSWORD`, set `FLOWSTUDIO_PUBLIC_URL` (e.g. `https://flow.example.com`) so MCP tools return exact public `/#/diagram/:id` links, configure `FLOWSTUDIO_TRUST_PROXY` to your trusted reverse-proxy IP/CIDR (avoid setting it blindly to `true` to prevent spoofed `X-Forwarded-For` headers), and restrict external access to `/mcp` via private networking or reverse-proxy authentication rules.
+- **Personal signatures (`fs_sig_...`)**: Any visitor can self-issue or bind a personal signature from the first-visit prompt or top-bar entry (`My Signature`). Servers store only SHA-256 hashes (`user_signatures`); plaintext is returned once at issuance and saved locally in the browser. Diagrams created via web or MCP record `owner_sign_hash` so one signature maintains all diagrams owned by that user across devices. Unbound visitors stay strictly read-only (create/template/duplicate/folder actions prompt to bind or issue).
+- **Per-diagram `editSign` (temporary collaboration)**: Share links distinguish read-only URLs (`#/diagram/:id`) from editable links (`#/diagram/:id?sign=...`). Once verified, `sign` is immediately stripped from the browser address bar and saved locally. Collaborators can edit, save, snapshot, and revert AI batches, while only owners/admins can delete, move folders, or rotate share links. Rotating `editSign` never affects personal signatures or MCP maintenance access.
+- **MCP signature auth**: `/mcp` write tools verify `x-user-sign` or `Authorization: Bearer <sign>` by default (stdio bridge forwards `FLOWSTUDIO_USER_SIGN` or `--sign`). Set `FLOWSTUDIO_MCP_ALLOW_ANONYMOUS=1` only on public zero-config trial nodes; invalid/revoked signatures are still rejected even in anonymous mode.
+- **Hidden super-admin mode**: Press `Ctrl+Shift+Alt+A` (or click the top-left FlowStudio logo 5 times within 2 seconds). Admin sessions store only SHA-256 token hashes in SQLite (`admin_sessions`), expire after 12 hours, and support instant revocation on logout, plus issuing, listing, revoking (instant WebSocket disconnect & downgrade), and restoring personal signatures.
+- **Public / cloud deployments**: Always set `FLOWSTUDIO_ADMIN_PASSWORD`, set `FLOWSTUDIO_PUBLIC_URL` (e.g. `https://flow.example.com`) so MCP tools return exact public `/#/diagram/:id` links, and configure `FLOWSTUDIO_TRUST_PROXY` to your trusted reverse-proxy IP/CIDR (avoid setting it blindly to `true` to prevent spoofed `X-Forwarded-For` headers).
 
 ### Environment Variables
 
@@ -304,16 +306,18 @@ For deployed servers or HTTP-capable MCP clients, connect straight to your insta
 | `FLOWSTUDIO_ADMIN_PASSWORD` | Server | *(dev default)* | **Required for production/cloud.** Overrides the super-admin login password. |
 | `FLOWSTUDIO_PUBLIC_URL` | Server | *(derived from request)* | Optional canonical public origin (e.g. `https://flow.example.com`) used when building MCP diagram URLs (`/#/diagram/:id`). When unset, derived from `X-Forwarded-Host`/`Forwarded`/`Host` and `X-Forwarded-Proto`/`Cf-Visitor`. |
 | `FLOWSTUDIO_TRUST_PROXY` | Server | `false` | Fastify `trustProxy` setting (recommended: trusted Nginx/SLB IP or CIDR) for accurate login rate limiting. |
-| `FLOWSTUDIO_MCP_ENABLE_LIST` | Server | `0` | Set to `1` to expose `list_diagrams` in `tools/list`. |
+| `FLOWSTUDIO_MCP_ALLOW_ANONYMOUS` | Server | `0` | Set to `1` to allow unauthenticated MCP writes (public trial nodes); invalid/revoked signatures are still rejected. |
+| `FLOWSTUDIO_MCP_ENABLE_LIST` | Server | `0` | Set to `1` to expose `list_diagrams` in `tools/list` (filtered to caller's own diagrams when using a personal signature). |
 | `FLOWSTUDIO_MCP_ENABLE_RESOURCES` | Server | `0` | Set to `1` to advertise & serve `resources/list` and `resources/read`. |
 | `FLOWSTUDIO_MCP_URL` | Bridge | `http://127.0.0.1:3000/mcp` | Default MCP endpoint URL for `flowstudio-mcp.cjs`. |
+| `FLOWSTUDIO_USER_SIGN` | Bridge | *(none)* | Personal signature forwarded by `flowstudio-mcp.cjs` as `x-user-sign` (also supports `--sign <sig>`, env takes priority). |
 | `FLOWSTUDIO_MCP_AUTOSTART` | Bridge | `1` | Set to `0`/`false`/`no` to disable silent auto-start on localhost. |
 
 ---
 
 ## Automated Testing
 
-The repository includes **96 test suites (601 test cases)** spanning Zod schemas, deterministic layout invariants, REST & auth APIs, Hocuspocus CRDT sync, 5-client concurrent collaboration, and MCP end-to-end co-governance:
+The repository includes **98 test suites (618 test cases)** spanning Zod schemas, deterministic layout invariants, REST & auth APIs, Hocuspocus CRDT sync, 5-client concurrent collaboration, and MCP end-to-end co-governance:
 
 ```bash
 # Run the full Vitest suite

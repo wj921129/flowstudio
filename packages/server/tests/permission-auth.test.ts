@@ -5,12 +5,15 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import { ADMIN_TOKEN_HEADER, EDIT_SIGN_HEADER } from '@flowstudio/shared';
 import { buildServer, type ServerContext } from '../src/server.js';
 import { DEFAULT_ADMIN_PASSWORD, sha256Hex } from '../src/auth/permission-service.js';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('Signature edit permission & admin auth', () => {
   let ctx: ServerContext;
+  let ownerHeaders: Record<string, string>;
 
   beforeEach(async () => {
     ctx = await buildServer({ dbPath: ':memory:', trustProxy: true });
+    ownerHeaders = userSignHeaders(await issueTestUserSign(ctx.app));
   });
 
   afterEach(async () => {
@@ -30,6 +33,7 @@ describe('Signature edit permission & admin auth', () => {
     const createRes = await ctx.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: ownerHeaders,
       payload: { title: '受保护图表' },
     });
     expect(createRes.statusCode).toBe(201);
@@ -40,6 +44,7 @@ describe('Signature edit permission & admin auth', () => {
     const dupRes = await ctx.app.inject({
       method: 'POST',
       url: `/api/diagrams/${created.id}/duplicate`,
+      headers: ownerHeaders,
     });
     expect(dupRes.statusCode).toBe(201);
     const dup = dupRes.json();
@@ -64,7 +69,7 @@ describe('Signature edit permission & admin auth', () => {
     });
     expect(ownerPerm.json()).toEqual({
       canEdit: true,
-      role: 'owner',
+      role: 'collaborator',
       hasSign: true,
       editSign: created.editSign,
     });
@@ -72,7 +77,7 @@ describe('Signature edit permission & admin auth', () => {
 
   it('全部 REST 写接口无签/错签返回 403，旧图空签名拒写且管理员可编辑并重置签名', async () => {
     const created = (
-      await ctx.app.inject({ method: 'POST', url: '/api/diagrams', payload: { title: '写拦截测试' } })
+      await ctx.app.inject({ method: 'POST', url: '/api/diagrams', headers: ownerHeaders, payload: { title: '写拦截测试' } })
     ).json();
     const snap = (
       await ctx.app.inject({
@@ -270,10 +275,11 @@ describe('Signature edit permission & admin auth', () => {
     expect(serverDoc?.getMap('nodes').has('ro-hack')).toBe(false);
     expect(serverDoc?.getMap('nodes').get('owner-node')).toBe('ok');
 
+    const { token: rotateAdminToken } = (await loginAdmin()).json();
     const rotateRes = await ctx.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagram.id}/sign/rotate`,
-      headers: { [EDIT_SIGN_HEADER]: diagram.editSign },
+      headers: { [ADMIN_TOKEN_HEADER]: rotateAdminToken },
     });
     expect(rotateRes.statusCode).toBe(200);
     const { editSign: nextSign } = rotateRes.json();
@@ -303,11 +309,12 @@ describe('Signature edit permission & admin auth', () => {
     const mcpRes = await ctx.app.inject({
       method: 'POST',
       url: '/mcp',
+      headers: ownerHeaders,
       payload: {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: { name: 'create_diagram', arguments: { title: 'MCP放行测试' } },
+        params: { name: 'create_diagram', arguments: { title: 'MCP鉴权放行测试' } },
       },
     });
     expect(mcpRes.statusCode).toBe(200);

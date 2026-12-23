@@ -8,6 +8,7 @@ import WebSocket from 'ws';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { buildServer } from '../src/server.js';
 import { registerShutdownSignals } from '../src/index.js';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('服务优雅停机与防抖落库刷新', () => {
   let tmpDbPath: string;
@@ -39,6 +40,7 @@ describe('服务优雅停机与防抖落库刷新', () => {
     const createRes = await server1.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: userSignHeaders(await issueTestUserSign(server1.app)),
       payload: { title: '防抖停机测试图' },
     });
     const created = createRes.json();
@@ -129,6 +131,7 @@ describe('服务优雅停机与防抖落库刷新', () => {
     const createRes = await server1.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: userSignHeaders(await issueTestUserSign(server1.app)),
       payload: { title: '异步落库竞态测试' },
     });
     const created = createRes.json();
@@ -193,6 +196,7 @@ describe('服务优雅停机与防抖落库刷新', () => {
     const createRes = await server1.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: userSignHeaders(await issueTestUserSign(server1.app)),
       payload: { title: '信号停机测试图' },
     });
     const created = createRes.json();

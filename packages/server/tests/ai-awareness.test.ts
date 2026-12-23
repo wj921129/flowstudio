@@ -59,7 +59,7 @@ describe('MCP get_selection 实时 Awareness 选区感知', () => {
   });
 
   it('从在线客户端 Awareness 读取真实选中节点并支持昵称过滤', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     await server.app.listen({ port: 0, host: '127.0.0.1' });
     const addr = server.app.server.address() as { port: number };
 
@@ -115,7 +115,7 @@ describe('MCP get_selection 实时 Awareness 选区感知', () => {
   }, 20000);
 
   it('无客户端在线时返回空选区而非报错', async () => {
-    const server = await buildServer({ dbPath: tmpDbPath });
+    const server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
     const created = await callTool(server, 1, 'create_diagram', { title: '离线选区图' });
     const diagramId = created.id as string;
 

@@ -1,13 +1,28 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { createFolderInputSchema, updateFolderInputSchema } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
+import type { PermissionService } from '../auth/permission-service.js';
 
 interface FolderRouteOptions {
   repo: DiagramRepository;
+  permissionService?: PermissionService;
 }
 
 export const folderRoutes: FastifyPluginAsync<FolderRouteOptions> = async (fastify, opts) => {
-  const { repo } = opts;
+  const { repo, permissionService } = opts;
+
+  const ensureFolderWrite = (request: FastifyRequest, reply: FastifyReply): boolean => {
+    if (!permissionService) return true;
+    const creds = permissionService.extractCredentialsFromHeaders(request.headers);
+    if (!permissionService.canCreateOrManageFolders(creds)) {
+      reply.status(403).send({
+        error: '请先绑定或生成个人签名后再管理文件夹',
+        code: 'USER_SIGN_REQUIRED',
+      });
+      return false;
+    }
+    return true;
+  };
 
   fastify.get('/', async () => ({
     folders: repo.listFolders(),
@@ -15,6 +30,7 @@ export const folderRoutes: FastifyPluginAsync<FolderRouteOptions> = async (fasti
   }));
 
   fastify.post('/', async (request, reply) => {
+    if (!ensureFolderWrite(request, reply)) return;
     const parsed = createFolderInputSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
@@ -34,6 +50,7 @@ export const folderRoutes: FastifyPluginAsync<FolderRouteOptions> = async (fasti
   });
 
   fastify.patch('/:id', async (request, reply) => {
+    if (!ensureFolderWrite(request, reply)) return;
     const { id } = request.params as { id: string };
     const parsed = updateFolderInputSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -55,6 +72,7 @@ export const folderRoutes: FastifyPluginAsync<FolderRouteOptions> = async (fasti
   });
 
   fastify.delete('/:id', async (request, reply) => {
+    if (!ensureFolderWrite(request, reply)) return;
     const { id } = request.params as { id: string };
     const deleted = repo.deleteFolder(id);
     if (!deleted) return reply.status(404).send({ error: '文件夹不存在' });

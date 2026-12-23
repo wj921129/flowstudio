@@ -7,6 +7,7 @@ import { initDatabase } from '../src/db/database.js';
 import { DiagramRepository } from '../src/db/diagram-repository.js';
 import { DocumentWriter, applySnapshotDelta } from '../src/collaboration/document-writer.js';
 import { buildServer } from '../src/server.js';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('Server Snapshots & Lossless Delta Rollback', () => {
   let tmpDbPath: string;
@@ -99,6 +100,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const createRes = await server.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: userSignHeaders(await issueTestUserSign(server.app)),
       payload: { title: 'REST 快照图' },
     });
     const created = createRes.json();
@@ -142,6 +144,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const createRes = await server.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: userSignHeaders(await issueTestUserSign(server.app)),
       payload: { title: '差量恢复图' },
     });
     const created = createRes.json();

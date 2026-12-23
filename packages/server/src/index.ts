@@ -84,12 +84,16 @@ async function main() {
   const adminPassword = process.env.FLOWSTUDIO_ADMIN_PASSWORD || undefined;
   const trustProxy = process.env.FLOWSTUDIO_TRUST_PROXY;
   const publicBaseUrl = process.env.FLOWSTUDIO_PUBLIC_URL?.trim() || undefined;
+  const mcpAllowAnonymous = ['1', 'true', 'yes'].includes(
+    String(process.env.FLOWSTUDIO_MCP_ALLOW_ANONYMOUS ?? '').trim().toLowerCase(),
+  );
 
   const { app } = await buildServer({
     dbPath,
     webDistPath,
     autoSnapshotIntervalMs,
     serverBaseUrl: publicBaseUrl,
+    mcpAllowAnonymous,
     adminPassword,
     trustProxy,
   });
@@ -106,6 +110,7 @@ async function main() {
     console.log(`  🤖 AI MCP 端点: http://${lanIp}:${port}/mcp`);
     console.log(`  ⚡ 协同 WS:    ws://${lanIp}:${port}/collaboration`);
     console.log(`  📁 SQLite 数据: ${dbPath}`);
+    console.log(`  🔐 MCP 鉴权:   ${mcpAllowAnonymous ? '匿名兼容模式（FLOWSTUDIO_MCP_ALLOW_ANONYMOUS=1）' : '严格个人签名模式'}`);
     if (!adminPassword) {
       console.warn(`  ⚠️  未配置 FLOWSTUDIO_ADMIN_PASSWORD，当前使用默认管理员密码，公网/企业部署请务必通过环境变量覆盖`);
     }

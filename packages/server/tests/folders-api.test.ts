@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { buildServer } from '../src/server.js';
 import type { FastifyInstance } from 'fastify';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('Folders REST API & Diagram folder assignment', () => {
   let app: FastifyInstance;
+  let ownerHeaders: Record<string, string>;
 
   beforeEach(async () => {
     const built = await buildServer({ dbPath: ':memory:' });
     app = built.app;
+    ownerHeaders = userSignHeaders(await issueTestUserSign(app));
   });
 
   afterEach(async () => {
@@ -18,6 +21,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const blankRes = await app.inject({
       method: 'POST',
       url: '/api/folders',
+      headers: ownerHeaders,
       payload: { name: '   ' },
     });
     expect(blankRes.statusCode).toBe(400);
@@ -25,6 +29,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const createRes = await app.inject({
       method: 'POST',
       url: '/api/folders',
+      headers: ownerHeaders,
       payload: { name: '  核心业务  ' },
     });
     expect(createRes.statusCode).toBe(201);
@@ -35,6 +40,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const dupRes = await app.inject({
       method: 'POST',
       url: '/api/folders',
+      headers: ownerHeaders,
       payload: { name: '核心业务' },
     });
     expect(dupRes.statusCode).toBe(409);
@@ -43,6 +49,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
       await app.inject({
         method: 'POST',
         url: '/api/folders',
+        headers: ownerHeaders,
         payload: { name: '风控' },
       })
     ).json();
@@ -50,6 +57,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const conflictRename = await app.inject({
       method: 'PATCH',
       url: `/api/folders/${f2.id}`,
+      headers: ownerHeaders,
       payload: { name: '核心业务' },
     });
     expect(conflictRename.statusCode).toBe(409);
@@ -57,6 +65,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const renameRes = await app.inject({
       method: 'PATCH',
       url: `/api/folders/${folder.id}`,
+      headers: ownerHeaders,
       payload: { name: '支付清算' },
     });
     expect(renameRes.statusCode).toBe(200);
@@ -66,6 +75,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
       await app.inject({
         method: 'POST',
         url: '/api/diagrams',
+        headers: ownerHeaders,
         payload: { title: '代付流程' },
       })
     ).json();
@@ -80,6 +90,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const missingFolderMove = await app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${diagram.id}/folder`,
+      headers: ownerHeaders,
       payload: { folderId: 'fld-missing' },
     });
     expect(missingFolderMove.statusCode).toBe(404);
@@ -87,6 +98,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const moveRes = await app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${diagram.id}/folder`,
+      headers: ownerHeaders,
       payload: { folderId: folder.id },
     });
     expect(moveRes.statusCode).toBe(200);
@@ -106,7 +118,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     expect(emptyUncatRes.statusCode).toBe(200);
     expect(emptyUncatRes.json().diagrams).toEqual([]);
 
-    const delRes = await app.inject({ method: 'DELETE', url: `/api/folders/${folder.id}` });
+    const delRes = await app.inject({ method: 'DELETE', url: `/api/folders/${folder.id}`, headers: ownerHeaders });
     expect(delRes.statusCode).toBe(204);
 
     const afterDelDiag = (await app.inject({ method: 'GET', url: `/api/diagrams/${diagram.id}` })).json();
@@ -122,6 +134,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const moveBackNull = await app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${diagram.id}/folder`,
+      headers: ownerHeaders,
       payload: { folderId: null },
     });
     expect(moveBackNull.statusCode).toBe(200);
@@ -130,6 +143,7 @@ describe('Folders REST API & Diagram folder assignment', () => {
     const missingDiag = await app.inject({
       method: 'PATCH',
       url: '/api/diagrams/diag-missing/folder',
+      headers: ownerHeaders,
       payload: { folderId: null },
     });
     expect(missingDiag.statusCode).toBe(404);

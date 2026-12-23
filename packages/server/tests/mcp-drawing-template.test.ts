@@ -28,7 +28,7 @@ describe('MCP get_drawing_template 一步到位选型与模板闭环', () => {
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-tpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {

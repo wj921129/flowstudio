@@ -8,7 +8,7 @@ export interface DatabaseMigration {
   up: (db: Database.Database) => void;
 }
 
-export const CURRENT_DB_VERSION = 3;
+export const CURRENT_DB_VERSION = 4;
 
 export const DEFAULT_DATABASE_MIGRATIONS: DatabaseMigration[] = [
   {
@@ -94,6 +94,31 @@ export const DEFAULT_DATABASE_MIGRATIONS: DatabaseMigration[] = [
         db.exec(`ALTER TABLE diagrams ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;`);
       }
       db.exec(`CREATE INDEX IF NOT EXISTS idx_diagrams_folder_id ON diagrams(folder_id);`);
+    },
+  },
+  {
+    version: 4,
+    name: 'add_user_signatures_and_owner_sign_hash',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS user_signatures (
+          id TEXT PRIMARY KEY,
+          sign_hash TEXT NOT NULL UNIQUE,
+          sign_prefix TEXT NOT NULL,
+          label TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'self',
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at TEXT NOT NULL,
+          last_used_at TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_user_signatures_status ON user_signatures(status, created_at DESC);
+      `);
+      const cols = db.pragma('table_info(diagrams)') as Array<{ name: string }>;
+      if (!cols.some((c) => c.name === 'owner_sign_hash')) {
+        db.exec(`ALTER TABLE diagrams ADD COLUMN owner_sign_hash TEXT NOT NULL DEFAULT '';`);
+      }
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_diagrams_owner_sign_hash ON diagrams(owner_sign_hash);`);
     },
   },
 ];

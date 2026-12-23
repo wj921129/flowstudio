@@ -4,13 +4,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { buildServer } from '../src/server.js';
 import type { FastifyInstance } from 'fastify';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('Diagrams REST API', () => {
   let app: FastifyInstance;
+  let ownerHeaders: Record<string, string>;
 
   beforeEach(async () => {
     const built = await buildServer({ dbPath: ':memory:' });
     app = built.app;
+    ownerHeaders = userSignHeaders(await issueTestUserSign(app));
   });
 
   afterEach(async () => {
@@ -21,6 +24,7 @@ describe('Diagrams REST API', () => {
     const createRes = await app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: ownerHeaders,
       payload: { title: '风控审批图' },
     });
     expect(createRes.statusCode).toBe(201);
@@ -30,6 +34,7 @@ describe('Diagrams REST API', () => {
     const dupRes = await app.inject({
       method: 'POST',
       url: `/api/diagrams/${created.id}/duplicate`,
+      headers: ownerHeaders,
     });
     expect(dupRes.statusCode).toBe(201);
     expect(dupRes.json().title).toBe('风控审批图 (副本)');
@@ -41,7 +46,7 @@ describe('Diagrams REST API', () => {
     const patchRes = await app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${created.id}`,
-      headers: { 'x-edit-sign': created.editSign },
+      headers: { ...ownerHeaders, 'x-edit-sign': created.editSign },
       payload: { title: '风控审批图 V2' },
     });
     expect(patchRes.statusCode).toBe(200);
@@ -50,7 +55,7 @@ describe('Diagrams REST API', () => {
     const delRes = await app.inject({
       method: 'DELETE',
       url: `/api/diagrams/${created.id}`,
-      headers: { 'x-edit-sign': created.editSign },
+      headers: ownerHeaders,
     });
     expect(delRes.statusCode).toBe(204);
   });
@@ -90,13 +95,14 @@ describe('Diagrams REST API', () => {
     const badCreate = await app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: ownerHeaders,
       payload: { title: '大图缩略图', thumbnail: oversizedThumb },
     });
     expect(badCreate.statusCode).toBe(400);
 
-    const d1 = (await app.inject({ method: 'POST', url: '/api/diagrams', payload: { title: 'a_b 100%' } })).json();
-    await app.inject({ method: 'POST', url: '/api/diagrams', payload: { title: 'axb 1000' } });
-    await app.inject({ method: 'POST', url: '/api/diagrams', payload: { title: '第三张图' } });
+    const d1 = (await app.inject({ method: 'POST', url: '/api/diagrams', headers: ownerHeaders, payload: { title: 'a_b 100%' } })).json();
+    await app.inject({ method: 'POST', url: '/api/diagrams', headers: ownerHeaders, payload: { title: 'axb 1000' } });
+    await app.inject({ method: 'POST', url: '/api/diagrams', headers: ownerHeaders, payload: { title: '第三张图' } });
 
     const badPatch = await app.inject({
       method: 'PATCH',

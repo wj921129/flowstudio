@@ -7,6 +7,7 @@ export interface DiagramCardProps {
   diagram: DiagramSummary;
   folders?: FolderSummary[];
   canManage?: boolean;
+  isOwner?: boolean;
   onOpen: (id: string) => void;
   onRename?: (diagram: DiagramSummary, newTitle?: string) => void;
   onRenameTitle?: (id: string, newTitle: string) => void;
@@ -57,6 +58,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
   diagram,
   folders = [],
   canManage = false,
+  isOwner = false,
   onOpen,
   onRename,
   onRenameTitle,
@@ -73,6 +75,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
   const { ref: dragRef, handleRef, isDragging } = useDraggable({
     id: diagram.id,
     data: { diagram },
+    disabled: !onMoveToFolder,
   });
   const setHandleRefs = useCallback(
     (el: HTMLButtonElement | null) => {
@@ -164,24 +167,32 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
           </span>
         </div>
 
-        <button
-          ref={setHandleRefs}
-          type="button"
-          data-testid="diagram-drag-handle"
-          onClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          title="按住拖动归类到文件夹"
-          aria-label="按住拖动归类到文件夹"
-          className="absolute top-2 right-2 z-10 flex items-center justify-center w-7 h-7 rounded-lg border backdrop-blur-md shadow-xs cursor-grab active:cursor-grabbing touch-none transition-all duration-150 hover:scale-105 hover:border-fs-primary/60 hover:text-fs-primary hover:shadow-md text-[var(--fs-text-muted)]"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--fs-surface) 88%, transparent)',
-            borderColor: 'var(--fs-border)',
-          }}
-        >
-          <GripVertical className="w-4 h-4" />
-        </button>
+        {onMoveToFolder && (
+          <button
+            ref={setHandleRefs}
+            type="button"
+            data-testid="diagram-drag-handle"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+            }}
+            title="按住拖动归类到文件夹"
+            aria-label="按住拖动归类到文件夹"
+            className="absolute top-2 right-2 z-10 flex items-center justify-center w-7 h-7 rounded-lg border backdrop-blur-md shadow-xs cursor-grab active:cursor-grabbing touch-none transition-all duration-150 hover:scale-105 hover:border-fs-primary/60 hover:text-fs-primary hover:shadow-md text-[var(--fs-text-muted)]"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--fs-surface) 88%, transparent)',
+              borderColor: 'var(--fs-border)',
+            }}
+          >
+            <GripVertical className="w-4 h-4" />
+          </button>
+        )}
+
+        {isOwner && (
+          <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-xs font-medium bg-fs-primary/15 text-fs-primary border border-fs-primary/30 backdrop-blur-md pointer-events-none">
+            我的
+          </span>
+        )}
 
         {currentFolderName && (
           <span

@@ -6,6 +6,7 @@ import * as Y from 'yjs';
 import WebSocket from 'ws';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { buildServer } from '../src/server.js';
+import { issueTestUserSign, userSignHeaders } from './helpers/auth-fixture.js';
 
 describe('M2 Quality Gate: 5 Concurrent Clients & Server Restart Persistence', () => {
   let tmpDbPath: string;
@@ -36,6 +37,7 @@ describe('M2 Quality Gate: 5 Concurrent Clients & Server Restart Persistence', (
     const createRes = await server1.app.inject({
       method: 'POST',
       url: '/api/diagrams',
+      headers: userSignHeaders(await issueTestUserSign(server1.app)),
       payload: { title: '五人并发压测图' },
     });
     const created = createRes.json();

@@ -57,8 +57,8 @@ export class AiCollaborator {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   }
 
-  async listDiagrams(baseUrl?: string) {
-    const list = this.repo.listDiagrams();
+  async listDiagrams(baseUrl?: string, ownerSignHash?: string) {
+    const list = this.repo.listDiagrams(undefined, ownerSignHash !== undefined ? { ownerSignHash } : undefined);
     const resolvedBase = baseUrl ?? this.serverBaseUrl;
     return list.map((d) => ({
       id: d.id,
@@ -68,8 +68,8 @@ export class AiCollaborator {
     }));
   }
 
-  async createDiagram(title: string, baseUrl?: string) {
-    const summary = this.repo.createDiagram({ title: title || '未命名流程图' });
+  async createDiagram(title: string, baseUrl?: string, ownerSignHash?: string) {
+    const summary = this.repo.createDiagram({ title: title || '未命名流程图', ownerSignHash });
     return {
       id: summary.id,
       title: summary.title,

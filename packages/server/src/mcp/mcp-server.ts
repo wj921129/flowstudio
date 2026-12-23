@@ -2,6 +2,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z, type ZodType } from 'zod';
 import { DIAGRAM_PRESETS, diagramSpecSchema } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
+import type { PermissionService } from '../auth/permission-service.js';
+import { safeEqualSecret } from '../auth/permission-service.js';
 import type { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import type { DocumentWriter } from '../collaboration/document-writer.js';
 import { AiCollaborator } from './ai-collaborator.js';
@@ -272,7 +274,15 @@ export interface McpPluginOptions {
   serverBaseUrl?: string;
   enableListDiagrams?: boolean;
   enableResources?: boolean;
+  permissionService?: PermissionService;
+  allowAnonymous?: boolean;
 }
+
+const MISSING_SIGN_MSG =
+  '未配置个人签名：请先在平台点击「生成 / 绑定签名」，并配置到环境变量 FLOWSTUDIO_USER_SIGN（stdio）或请求头 x-user-sign / Authorization: Bearer <sign>（HTTP）';
+
+const INVALID_SIGN_MSG =
+  '个人签名无效或已吊销：请在平台重新核验或生成签名，并更新 FLOWSTUDIO_USER_SIGN / x-user-sign 配置';
 
 function isEnvTruthy(value?: string): boolean {
   return ['1', 'true', 'yes'].includes(String(value ?? '').trim().toLowerCase());
@@ -298,6 +308,72 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
     options.enableListDiagrams ?? isEnvTruthy(process.env.FLOWSTUDIO_MCP_ENABLE_LIST);
   const enableResources =
     options.enableResources ?? isEnvTruthy(process.env.FLOWSTUDIO_MCP_ENABLE_RESOURCES);
+  const allowAnonymous =
+    options.allowAnonymous ?? isEnvTruthy(process.env.FLOWSTUDIO_MCP_ALLOW_ANONYMOUS);
+  const permissionService = options.permissionService;
+
+  const resolveCaller = (headers: Record<string, unknown>) => {
+    if (!permissionService) {
+      return {
+        isAdmin: false,
+        hasUserSign: false,
+        hasEditSign: false,
+        editSign: undefined as string | undefined,
+        verifiedUser: { valid: false, status: 'not_found' as const, signHash: undefined as string | undefined },
+      };
+    }
+    const creds = permissionService.extractCredentialsFromHeaders(headers);
+    const isAdmin = permissionService.verifyAdminToken(creds.adminToken).valid;
+    const verifiedUser = permissionService.verifyUserSignature(creds.userSign, { touch: true });
+    return {
+      isAdmin,
+      hasUserSign: Boolean(creds.userSign),
+      hasEditSign: Boolean(creds.editSign),
+      editSign: creds.editSign,
+      verifiedUser,
+    };
+  };
+
+  const resolveOwnerHashForCreate = (caller: ReturnType<typeof resolveCaller>): string | undefined => {
+    if (!permissionService) return undefined;
+    if (caller.isAdmin) return caller.verifiedUser.valid ? caller.verifiedUser.signHash : '';
+    if (caller.verifiedUser.valid && caller.verifiedUser.signHash) return caller.verifiedUser.signHash;
+    if (caller.hasUserSign) throw new Error(INVALID_SIGN_MSG);
+    if (allowAnonymous) return '';
+    throw new Error(MISSING_SIGN_MSG);
+  };
+
+  const resolveOwnerFilterForList = (caller: ReturnType<typeof resolveCaller>): string | undefined => {
+    if (!permissionService || caller.isAdmin) return undefined;
+    if (caller.verifiedUser.valid && caller.verifiedUser.signHash) return caller.verifiedUser.signHash;
+    if (caller.hasUserSign) throw new Error(INVALID_SIGN_MSG);
+    if (allowAnonymous) return undefined;
+    throw new Error(MISSING_SIGN_MSG);
+  };
+
+  const assertWriteDiagramAccess = (diagramId: string, caller: ReturnType<typeof resolveCaller>): void => {
+    if (!permissionService || caller.isAdmin) return;
+    if (caller.hasUserSign && !caller.verifiedUser.valid) throw new Error(INVALID_SIGN_MSG);
+    if (!allowAnonymous && !caller.hasUserSign && !caller.hasEditSign) throw new Error(MISSING_SIGN_MSG);
+    const auth = options.repo.getDiagramAuthFields(diagramId);
+    if (!auth) return;
+    if (
+      caller.verifiedUser.valid &&
+      caller.verifiedUser.signHash &&
+      auth.ownerSignHash.length > 0 &&
+      safeEqualSecret(caller.verifiedUser.signHash, auth.ownerSignHash)
+    ) {
+      return;
+    }
+    if (caller.editSign && auth.editSign.length > 0 && safeEqualSecret(caller.editSign, auth.editSign)) {
+      return;
+    }
+    if (caller.hasUserSign || caller.hasEditSign) {
+      throw new Error('无权修改该图表：非当前个人签名名下图表，请配置所属人签名、单图协作签名或管理员凭证');
+    }
+    if (allowAnonymous && auth.ownerSignHash.length === 0) return;
+    throw new Error('无权修改该图表：该图表已归属个人签名，请配置所属人签名或单图协作签名');
+  };
 
   const explicitBaseUrl =
     normalizeBaseUrl(options.serverBaseUrl) || normalizeBaseUrl(process.env.FLOWSTUDIO_PUBLIC_URL);
@@ -439,14 +515,16 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
     if (body.method === 'tools/call') {
       const toolName = body.params?.name;
       const args = body.params?.arguments || {};
+      const requestHeaders = request.headers as Record<string, unknown>;
       const requestBaseUrl = resolveMcpBaseUrl(
-        request.headers as Record<string, unknown>,
+        requestHeaders,
         request.protocol,
         explicitBaseUrl,
       );
 
       try {
         let toolResult: unknown;
+        const caller = resolveCaller(requestHeaders);
 
         switch (toolName) {
           case 'get_drawing_template':
@@ -466,11 +544,13 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
                 },
               });
             }
-            toolResult = await collaborator.listDiagrams(requestBaseUrl);
+            toolResult = await collaborator.listDiagrams(requestBaseUrl, resolveOwnerFilterForList(caller));
             break;
-          case 'create_diagram':
-            toolResult = await collaborator.createDiagram(args.title, requestBaseUrl);
+          case 'create_diagram': {
+            const ownerSignHash = resolveOwnerHashForCreate(caller);
+            toolResult = await collaborator.createDiagram(args.title, requestBaseUrl, ownerSignHash);
             break;
+          }
           case 'get_diagram':
             toolResult = await collaborator.getDiagram(args.diagramId);
             break;
@@ -480,14 +560,18 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
               parseOrThrow(getSelectionInputSchema, args, 'get_selection').nickname,
             );
             break;
-          case 'scaffold_diagram':
+          case 'scaffold_diagram': {
+            const validated = parseOrThrow(scaffoldDiagramInputSchema, args, 'scaffold_diagram');
+            assertWriteDiagramAccess(validated.diagramId, caller);
             toolResult = await collaborator.scaffoldDiagram({
-              ...parseOrThrow(scaffoldDiagramInputSchema, args, 'scaffold_diagram'),
+              ...validated,
               serverBaseUrl: requestBaseUrl,
             });
             break;
+          }
           case 'apply_ops': {
             const validated = parseOrThrow(applyOpsInputSchema, args, 'apply_ops');
+            assertWriteDiagramAccess(validated.diagramId, caller);
             toolResult = await collaborator.applyOps({
               diagramId: validated.diagramId,
               agentName: validated.agentName,
@@ -496,16 +580,18 @@ export const mcpPlugin: FastifyPluginAsync<McpPluginOptions> = async (fastify, o
             });
             break;
           }
-          case 'auto_layout':
-            toolResult = await collaborator.autoLayout(
-              parseOrThrow(autoLayoutInputSchema, args, 'auto_layout'),
-            );
+          case 'auto_layout': {
+            const validated = parseOrThrow(autoLayoutInputSchema, args, 'auto_layout');
+            assertWriteDiagramAccess(validated.diagramId, caller);
+            toolResult = await collaborator.autoLayout(validated);
             break;
-          case 'undo_ai_batch':
-            toolResult = await collaborator.undoAiBatch(
-              parseOrThrow(undoAiBatchInputSchema, args, 'undo_ai_batch'),
-            );
+          }
+          case 'undo_ai_batch': {
+            const validated = parseOrThrow(undoAiBatchInputSchema, args, 'undo_ai_batch');
+            assertWriteDiagramAccess(validated.diagramId, caller);
+            toolResult = await collaborator.undoAiBatch(validated);
             break;
+          }
           case 'search_nodes':
             toolResult = await collaborator.searchNodes(
               parseOrThrow(searchNodesInputSchema, args, 'search_nodes'),

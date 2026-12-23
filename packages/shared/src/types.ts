@@ -387,6 +387,7 @@ export interface DiagramSummary {
   /** SVG 缩略图字符串 */
   thumbnail: string;
   folderId?: string | null;
+  accessRole?: DiagramPermissionRole;
   /** 创建时间 (ISO 8601 字符串) */
   createdAt: string;
   /** 最后更新时间 (ISO 8601 字符串) */
@@ -579,7 +580,41 @@ export interface SaveStatusSummary {
   serverTime: string;
 }
 
-export type DiagramPermissionRole = 'admin' | 'owner' | 'readonly';
+export type DiagramPermissionRole = 'admin' | 'owner' | 'collaborator' | 'readonly';
+
+export type UserSignatureStatus = 'active' | 'revoked';
+
+export type UserSignatureSource = 'self' | 'admin';
+
+export interface IssueUserSignatureResult {
+  id: string;
+  sign: string;
+  signPrefix: string;
+  label: string;
+  source: UserSignatureSource;
+  createdAt: string;
+}
+
+export interface VerifyUserSignatureResult {
+  valid: boolean;
+  id?: string;
+  signPrefix?: string;
+  label?: string;
+  status: UserSignatureStatus | 'not_found';
+  createdAt?: string;
+  lastUsedAt?: string | null;
+}
+
+export interface AdminSignatureItem {
+  id: string;
+  signPrefix: string;
+  label: string;
+  source: UserSignatureSource;
+  status: UserSignatureStatus;
+  createdAt: string;
+  lastUsedAt: string | null;
+  diagramCount: number;
+}
 
 export interface DiagramPermissionSummary {
   canEdit: boolean;
@@ -609,4 +644,5 @@ export interface AdminLoginResult {
 
 export const EDIT_SIGN_HEADER = 'x-edit-sign';
 export const ADMIN_TOKEN_HEADER = 'x-admin-token';
+export const USER_SIGN_HEADER = 'x-user-sign';
 

@@ -30,7 +30,7 @@ describe('scaffold_diagram spec 差量渲染', () => {
 
   beforeEach(async () => {
     tmpDbPath = path.join(os.tmpdir(), `flowstudio-spec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.sqlite`);
-    server = await buildServer({ dbPath: tmpDbPath });
+    server = await buildServer({ dbPath: tmpDbPath, mcpAllowAnonymous: true });
   });
 
   afterEach(async () => {
