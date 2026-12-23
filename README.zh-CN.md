@@ -206,6 +206,7 @@ flowstudio/
 │       │   ├── snapshot/         # 快照时间线抽屉、无损差量恢复与 Visual Diff
 │       │   └── theme/            # 亮暗双色设计令牌（tokens.css）
 │       └── tests/                # 前端算法、互通与组件测试
+├── .github/workflows/            # CI 预构建与 GitHub Release 工作流（release.yml）
 ├── assets/                       # README 品牌 Logo、矢量架构/范式图与亮暗界面预览图
 ├── data/                         # 运行时 SQLite 数据库与 WAL（已 gitignore）
 ├── mcp/                          # stdio ↔ HTTP MCP 桥接脚本（flowstudio-mcp.cjs）

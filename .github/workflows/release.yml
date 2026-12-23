@@ -1,0 +1,130 @@
+name: Release Prebuild
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 12
+          run_install: false
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "store-path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-cache.outputs.store-path }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Cache node_modules
+        id: cache-node-modules
+        uses: actions/cache@v6
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: ${{ runner.os }}-node22-pnpm12-modules-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node22-pnpm12-modules-
+
+      - name: Install dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline --registry=https://registry.npmjs.org/
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Package release archive
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          FULL_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          ARCHIVE="flowstudio-${SHORT_SHA}.tar.gz"
+          LATEST_ARCHIVE="flowstudio-latest.tar.gz"
+          STAGE="$(mktemp -d)"
+
+          printf '%s\n' "$FULL_SHA" > "$STAGE/VERSION"
+          cp package.json pnpm-lock.yaml pnpm-workspace.yaml "$STAGE/"
+          if [ -f .npmrc ]; then
+            cp .npmrc "$STAGE/"
+          fi
+
+          for pkg in packages/*; do
+            [ -d "$pkg" ] || continue
+            [ -f "$pkg/package.json" ] || continue
+            if [ ! -d "$pkg/dist" ]; then
+              echo "ERROR: missing build output $pkg/dist" >&2
+              exit 1
+            fi
+            mkdir -p "$STAGE/$pkg"
+            cp "$pkg/package.json" "$STAGE/$pkg/"
+            cp -r "$pkg/dist" "$STAGE/$pkg/dist"
+          done
+
+          tar -czf "$ARCHIVE" -C "$STAGE" .
+          if tar -tzf "$ARCHIVE" | grep -Eq '(^|/)node_modules(/|$)'; then
+            echo "ERROR: archive unexpectedly contains node_modules" >&2
+            exit 1
+          fi
+          cp "$ARCHIVE" "$LATEST_ARCHIVE"
+          rm -rf "$STAGE"
+
+          echo "full-sha=${FULL_SHA}" >> "$GITHUB_OUTPUT"
+          echo "short-sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "archive=${ARCHIVE}" >> "$GITHUB_OUTPUT"
+          echo "latest-archive=${LATEST_ARCHIVE}" >> "$GITHUB_OUTPUT"
+          echo "Archive entries: $(tar -tzf "$ARCHIVE" | wc -l)"
+          ls -lh "$ARCHIVE" "$LATEST_ARCHIVE"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3.1.0
+        with:
+          tag_name: ${{ steps.package.outputs.short-sha }}
+          name: FlowStudio ${{ steps.package.outputs.short-sha }}
+          target_commitish: ${{ github.sha }}
+          make_latest: 'true'
+          generate_release_notes: true
+          body: |
+            Commit: `${{ steps.package.outputs.full-sha }}`
+
+            部署方式（目标机按自身架构安装生产依赖，不改动现有启动方式）：
+            ```bash
+            tar -xzf ${{ steps.package.outputs.archive }} -C /path/to/flowstudio
+            cd /path/to/flowstudio
+            pnpm install --prod --frozen-lockfile
+            NODE_ENV=production PORT=3000 HOST=0.0.0.0 node packages/server/dist/index.js
+            ```
+          files: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.latest-archive }}

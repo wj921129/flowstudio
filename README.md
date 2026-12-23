@@ -206,6 +206,7 @@ flowstudio/
 │       │   ├── snapshot/         # Timeline drawer, lossless diff restore & Visual Diff
 │       │   └── theme/            # Light/dark design tokens (tokens.css)
 │       └── tests/                # Frontend algorithm, interop & component tests
+├── .github/workflows/            # CI prebuild & GitHub Release workflow (release.yml)
 ├── assets/                       # README brand logo, vector diagrams & light/dark previews
 ├── data/                         # Runtime SQLite database & WAL (gitignored)
 ├── mcp/                          # stdio <-> HTTP MCP bridge (flowstudio-mcp.cjs)
