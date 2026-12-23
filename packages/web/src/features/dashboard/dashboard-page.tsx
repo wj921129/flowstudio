@@ -478,7 +478,7 @@ export const DashboardPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setActiveView(nav.id);
-                  if (nav.id !== 'all') setSelectedFolderId(null);
+                  setSelectedFolderId(null);
                 }}
                 className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 ${
                   isActive

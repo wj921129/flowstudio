@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import {
   Bot,
   Check,
@@ -121,12 +121,27 @@ const PROMPT_EXAMPLES = [
 
 function CopyButton({ text, label = '复制' }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const scheduleReset = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    setCopied(true);
+    timerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      timerRef.current = null;
+    }, 1800);
+  };
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      scheduleReset();
     } catch {
       const textarea = document.createElement('textarea');
       textarea.value = text;
@@ -136,8 +151,7 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      scheduleReset();
     }
   };
 
