@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveDropFolderId, getFolderDropTargetId } from '../src/features/dashboard/folder-sidebar';
-import { buildMcpConfigs, MCP_GUIDE_TOOLS } from '../src/features/dashboard/ai-guide-panel';
+import { buildMcpConfigs, MCP_GUIDE_TOOLS, GITHUB_REPO_URL } from '../src/features/dashboard/ai-guide-panel';
 
 describe('Dashboard folders & AI MCP guide helpers', () => {
   it('resolves folder drop target ids accurately', () => {
@@ -45,5 +45,9 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
     expect(guideToolNames).toHaveLength(9);
     expect(new Set(guideToolNames)).toEqual(new Set(serverToolNames));
     expect(guideToolNames).not.toContain('list_diagrams');
+  });
+
+  it('exposes the FlowStudio GitHub repository URL', () => {
+    expect(GITHUB_REPO_URL).toBe('https://github.com/wj921129/flowstudio');
   });
 });

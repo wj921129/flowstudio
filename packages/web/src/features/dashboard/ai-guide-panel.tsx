@@ -10,7 +10,11 @@ import {
   AlertCircle,
   ExternalLink,
   Layers,
+  Github,
+  Star,
 } from 'lucide-react';
+
+export const GITHUB_REPO_URL = 'https://github.com/wj921129/flowstudio';
 
 export interface McpGuideTool {
   name: string;
@@ -204,15 +208,28 @@ export const AiGuidePanel: React.FC = () => {
               通过标准 MCP 协议将 Antigravity、Cursor、Claude Desktop 等 AI 助手接入 FlowStudio，让 AI 直接在实时画布上生成流程图与泳道图，并支持字段级防冲突批次撤回。
             </p>
           </div>
-          <a
-            href={configs.healthUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--fs-border)] hover:border-fs-primary/50 hover:text-fs-primary transition-colors"
-          >
-            <span>检查服务健康</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+            >
+              <Github className="w-3.5 h-3.5" />
+              <span>GitHub</span>
+              <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+              <span>Star</span>
+            </a>
+            <a
+              href={configs.healthUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--fs-border)] hover:border-fs-primary/50 hover:text-fs-primary transition-colors"
+            >
+              <span>检查服务健康</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
 
         <div
@@ -224,6 +241,33 @@ export const AiGuidePanel: React.FC = () => {
             <code className="font-mono font-semibold text-fs-primary truncate">{configs.mcpUrl}</code>
           </div>
           <CopyButton text={configs.mcpUrl} label="复制地址" />
+        </div>
+
+        <div
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+          style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Github className="w-3.5 h-3.5 text-[var(--fs-text-muted)] shrink-0" />
+            <span className="text-[var(--fs-text-muted)] shrink-0">开源仓库</span>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono font-semibold text-fs-primary hover:underline truncate"
+            >
+              {GITHUB_REPO_URL}
+            </a>
+          </div>
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:underline shrink-0"
+          >
+            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+            <span>觉得好用欢迎点个 Star 支持</span>
+          </a>
         </div>
       </section>
 
