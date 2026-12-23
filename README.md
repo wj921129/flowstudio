@@ -9,6 +9,7 @@ FlowStudio 专为局域网团队设计，结合现代 Web 技术与分布式 CRD
 ## ✨ 核心功能与特性
 
 - 👥 **多人实时协同**：基于 Yjs CRDT + Hocuspocus WebSocket，支持多人同时编辑、光标移动、头像气泡与实时选中高亮。
+- 🗂 **首页文件夹分类、丝滑拖拽与 MCP 接入说明**：支持单层文件夹分类（SQLite v3 持久化、局域网全员共享，删文件夹自动归入「未分类」不丢图）；流程图预览卡右上角提供基于 `@dnd-kit/react` 的自由拖动手柄与 GPU `DragOverlay` 浮层跟随，可拖入左侧文件夹归类（菜单同步提供「移动到文件夹」兜底）；左侧新增第 4 项「AI 接入说明」，动态读取当前服务地址并提供本机桥接与局域网 HTTP 直连一键复制配置、5 步接入流程、9 工具清单与排障说明。
 - 🔐 **签名编辑权限与超级管理员模式**：每张图自动生成独立随机编辑签名（`editSign`），未带有效签名默认仅可查看（前后端 REST 与 WebSocket 双层拦写，本机 MCP 默认放行）；分享菜单区分「只读链接」与「可编辑授权链接（`#/diagram/:id?sign=...`）」并支持一键重置签名踢旧连接降级；内置隐秘超级管理员入口（`Ctrl+Shift+Alt+A` 或 2 秒内连点左上角 Logo 5 次）与 SQLite 哈希会话（支持环境变量 `FLOWSTUDIO_ADMIN_PASSWORD` 与 `FLOWSTUDIO_TRUST_PROXY` 适配云上反代部署）。
 - 🎨 **丰富图形与泳道**：支持 9 种基础流程节点（矩形、圆角、判定、圆形、菱形、圆柱体等）、横向/竖向毛玻璃 Pool/Lane 泳道、正交折线 / 纯直线 / 弧线（一对多/多支线汇流）三种连线方式（线段横/纵向拖拽，实线/虚线/点线线型），以及右侧属性栏单/多选三档锁定与删除控制。
 - 🤖 **AI 人机共治**：通过 Fastify MCP 端点默认暴露 9 大核心 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线/弧线后直接返回对应精简模板与规范；默认隐藏全库列表 `list_diagrams` 与 `resources/list` 入口，防模型空跑探测浪费 token，需要时可通过环境变量按需开启）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合、多支线自动拉长间距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍绕行）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
@@ -32,10 +33,10 @@ flowstudio/
 │   │
 │   ├── server/                 # 服务端：Fastify 5 + Hocuspocus CRDT + SQLite + MCP
 │   │   ├── src/auth/           # 独立鉴权服务（图表签名校验、超级管理员会话、防爆破限流）
-│   │   ├── src/db/             # SQLite 仓储（better-sqlite3，含快照存储、编辑签名与管理员会话表）
+│   │   ├── src/db/             # SQLite 仓储（better-sqlite3，含文件夹、快照存储、编辑签名与管理员会话表）
 │   │   ├── src/collaboration/  # Hocuspocus WebSocket 协同、AI 批次防冲突账本 (AiBatchManager)
 │   │   ├── src/mcp/            # Fastify /mcp 端点（JSON-RPC 2.0 / Streamable HTTP）及 9 大核心 MCP 工具
-│   │   ├── src/routes/         # REST API 路由（图表 CRUD、权限与管理员登录、快照时间线）
+│   │   ├── src/routes/         # REST API 路由（图表/文件夹 CRUD、权限与管理员登录、快照时间线）
 │   │   └── tests/              # 服务端单元测试与 5 客户端并发协作 / M4 人机共治 E2E 测试
 │   │
 │   └── web/                    # 前端：React 19 + Vite + Tailwind CSS + @xyflow/react
@@ -43,6 +44,7 @@ flowstudio/
 │       │   ├── auth/           # 本地签名存储、URL 签名剥离、管理员会话状态与隐秘验证弹窗
 │       │   ├── canvas/         # React Flow 画布、9 种基础节点、毛玻璃 Pool/Lane 泳道、Waypoint 折点连线
 │       │   ├── collaboration/  # YjsDocBridge 双向数据绑定、多人光标/头像/选中高亮、AI 批次悬浮卡片
+│       │   ├── dashboard/      # 首页工作台（文件夹分类侧栏、@dnd-kit/react 拖拽归类、模板库与 MCP AI 接入说明）
 │       │   ├── layout/         # elkjs 泳道感知自动排版引擎、泳道自动扩容与吸附计算
 │       │   ├── snapshot/       # 快照抽屉面板（时间线卡片、无损恢复、另存为新图）
 │       │   ├── shape-palette/  # 左侧图形库拖拽面板（含基础形状与泳道模板分组）
@@ -105,7 +107,7 @@ scripts\dev-all.bat
 项目具备高覆盖率的自动化测试套件，涵盖共享 Schema、服务端 REST API、Hocuspocus 协同同步、5 客户端并发协作以及 M4 人机共治端到端测试：
 
 ```bash
-# 运行全部 91 个测试文件（566 个测试用例）
+# 运行全部 96 个测试文件（602 个测试用例）
 pnpm test
 ```
 

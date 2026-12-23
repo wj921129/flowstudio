@@ -76,6 +76,9 @@ importers:
 
   packages/web:
     dependencies:
+      '@dnd-kit/react':
+        specifier: ^0.5.4
+        version: 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@flowstudio/shared':
         specifier: workspace:*
         version: link:../shared
@@ -213,6 +216,27 @@ packages:
   '@babel/types@7.29.11':
     resolution: {integrity: sha512-WCsemW40Cpc6gouC1SrY6PBaZ+oLRlEVY9XBvZBI7il/HyUrb2nJ505wE1MHEFyDZNnrWDEuy4jL50WVHfTTSQ==}
     engines: {node: '>=6.9.0'}
+
+  '@dnd-kit/abstract@0.5.4':
+    resolution: {integrity: sha512-5lrYqX/AI86jI2xoSdWET2fmGNkOpS7h59fRNSE8QxL4r1b0dFHkDpvgOZSY1hz66haBJHr/2QClWcGhdy8euA==}
+
+  '@dnd-kit/collision@0.5.4':
+    resolution: {integrity: sha512-NTMdGhB80JYwqztebIOm1O6Yq1s2JPzK5dxFJDxh+A8Y4etgS4jFM5TUhW2m0bKCqwHdio6+143ngJ426fd++w==}
+
+  '@dnd-kit/dom@0.5.4':
+    resolution: {integrity: sha512-bfEh8xIj205oI3ZOvBw2/v4ufJOr77dFLI3GbDZ4ldJLPVefmxQnCy4jiNmzFJr6Q7rYy7eLdls5L6Aub6VKPg==}
+
+  '@dnd-kit/geometry@0.5.4':
+    resolution: {integrity: sha512-nGRKETydN5FdbgEDakMf0SpVf79bb5zECR/iLXd7D0D9kdJPs7rUe/XLqn6I8J1j3YneZkV2P9bhtQH6Ny+FZw==}
+
+  '@dnd-kit/react@0.5.4':
+    resolution: {integrity: sha512-0HtjmqZ7EHJTgO2658/+SXuaB+2eXHmD03g6MOcsSAEuXFpXfRD4kQRLcZDpd0b3bXYU2OZmuGCeeKglY95egg==}
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+
+  '@dnd-kit/state@0.5.4':
+    resolution: {integrity: sha512-nf8A6NnJIj1rYnnpkkGIeRL2bZrXUE7qmqavUIjJekw7W2f1xc1ikKzzwppDD4CtEyPP76Z4RxEq9QgGfFMliA==}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -450,6 +474,9 @@ packages:
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+
+  '@preact/signals-core@1.15.0':
+    resolution: {integrity: sha512-iYhZ8rLdxFjzrBhQol4fKeSgYUJzjVEqeYeIJdT6EbcFSOpbMtA6org/SdJ2mBxVqvRJVdRD67SH+kKGpNTlMg==}
 
   '@rolldown/pluginutils@1.0.0-beta.27':
     resolution: {integrity: sha512-+d0F4MKMCbeVUJwG96uQ4SgAznZNSq93I3V+9NHA4OpvqG8mRCpGdKmK8l/dl02h2CCDHwW2FqilnTyDcAnqjA==}
@@ -1642,6 +1669,45 @@ snapshots:
       '@babel/helper-string-parser': 7.29.13
       '@babel/helper-validator-identifier': 7.29.7
 
+  '@dnd-kit/abstract@0.5.4':
+    dependencies:
+      '@dnd-kit/geometry': 0.5.4
+      '@dnd-kit/state': 0.5.4
+      tslib: 2.9.1
+
+  '@dnd-kit/collision@0.5.4':
+    dependencies:
+      '@dnd-kit/abstract': 0.5.4
+      '@dnd-kit/geometry': 0.5.4
+      tslib: 2.9.1
+
+  '@dnd-kit/dom@0.5.4':
+    dependencies:
+      '@dnd-kit/abstract': 0.5.4
+      '@dnd-kit/collision': 0.5.4
+      '@dnd-kit/geometry': 0.5.4
+      '@dnd-kit/state': 0.5.4
+      tslib: 2.9.1
+
+  '@dnd-kit/geometry@0.5.4':
+    dependencies:
+      '@dnd-kit/state': 0.5.4
+      tslib: 2.9.1
+
+  '@dnd-kit/react@0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@dnd-kit/abstract': 0.5.4
+      '@dnd-kit/dom': 0.5.4
+      '@dnd-kit/state': 0.5.4
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      tslib: 2.9.1
+
+  '@dnd-kit/state@0.5.4':
+    dependencies:
+      '@preact/signals-core': 1.15.0
+      tslib: 2.9.1
+
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
 
@@ -1725,7 +1791,7 @@ snapshots:
   '@fastify/ajv-compiler@4.0.7':
     dependencies:
       ajv: 8.20.0
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.20.0)
       fast-uri: 4.2.3
 
   '@fastify/cors@11.4.1':
@@ -1829,6 +1895,8 @@ snapshots:
   '@lukeed/ms@2.0.2': {}
 
   '@pinojs/redact@0.4.0': {}
+
+  '@preact/signals-core@1.15.0': {}
 
   '@rolldown/pluginutils@1.0.0-beta.27': {}
 
@@ -2099,8 +2167,8 @@ snapshots:
 
   abstract-logging@2.0.1: {}
 
-  ajv-formats@3.0.1:
-    dependencies:
+  ajv-formats@3.0.1(ajv@8.20.0):
+    optionalDependencies:
       ajv: 8.20.0
 
   ajv@8.20.0:
@@ -2274,7 +2342,7 @@ snapshots:
     dependencies:
       '@fastify/merge-json-schemas': 0.2.2
       ajv: 8.20.0
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.20.0)
       fast-uri: 4.2.3
       json-schema-ref-resolver: 3.0.1
       rfdc: 1.4.1

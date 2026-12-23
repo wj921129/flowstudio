@@ -8,6 +8,7 @@ import {
   type DiagramSummary,
   type FlowEdge,
   type FlowNode,
+  type FolderSummary,
   type RotateSignResult,
   type SaveStatusSummary,
   type SnapshotSummary,
@@ -20,6 +21,7 @@ import {
 } from '../features/auth/auth-storage.js';
 
 const API_BASE = '/api/diagrams';
+const FOLDER_BASE = '/api/folders';
 const ADMIN_BASE = '/api/admin';
 
 export function buildAuthHeaders(
@@ -41,13 +43,74 @@ function handleForbidden(diagramId: string, status: number): void {
   }
 }
 
+async function throwApiError(res: Response, fallback: string): Promise<never> {
+  const data = await res.json().catch(() => ({}));
+  throw new Error(data.error || `${fallback}: ${res.statusText}`);
+}
+
 export const apiClient = {
-  async listDiagrams(query?: string): Promise<DiagramSummary[]> {
-    const url = query && query.trim() ? `${API_BASE}?q=${encodeURIComponent(query.trim())}` : API_BASE;
+  async listDiagrams(query?: string, folderId?: string | null): Promise<DiagramSummary[]> {
+    const params = new URLSearchParams();
+    if (query && query.trim()) params.set('q', query.trim());
+    if (folderId === null) params.set('folderId', 'uncategorized');
+    else if (typeof folderId === 'string' && folderId.length > 0) params.set('folderId', folderId);
+    const qs = params.toString();
+    const url = qs ? `${API_BASE}?${qs}` : API_BASE;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`获取图表列表失败: ${res.statusText}`);
     const data = await res.json();
     return data.diagrams || [];
+  },
+
+  async listFoldersData(): Promise<{ folders: FolderSummary[]; uncategorizedCount: number }> {
+    const res = await fetch(FOLDER_BASE);
+    if (!res.ok) await throwApiError(res, '获取文件夹列表失败');
+    const data = await res.json();
+    return {
+      folders: data.folders || [],
+      uncategorizedCount: Number(data.uncategorizedCount ?? 0),
+    };
+  },
+
+  async listFolders(): Promise<FolderSummary[]> {
+    return (await this.listFoldersData()).folders;
+  },
+
+  async createFolder(name: string): Promise<FolderSummary> {
+    const res = await fetch(FOLDER_BASE, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) await throwApiError(res, '创建文件夹失败');
+    return res.json();
+  },
+
+  async renameFolder(id: string, name: string): Promise<FolderSummary> {
+    const res = await fetch(`${FOLDER_BASE}/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) await throwApiError(res, '重命名文件夹失败');
+    return res.json();
+  },
+
+  async deleteFolder(id: string): Promise<void> {
+    const res = await fetch(`${FOLDER_BASE}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) await throwApiError(res, '删除文件夹失败');
+  },
+
+  async moveDiagramToFolder(diagramId: string, folderId: string | null): Promise<DiagramSummary> {
+    const res = await fetch(`${API_BASE}/${encodeURIComponent(diagramId)}/folder`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderId }),
+    });
+    if (!res.ok) await throwApiError(res, '移动流程图失败');
+    return res.json();
   },
 
   async getDiagram(id: string): Promise<DiagramSummary> {

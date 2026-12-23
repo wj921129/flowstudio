@@ -1,9 +1,11 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import type { DiagramSummary } from '@flowstudio/shared';
-import { Copy, Edit2, Trash2, MoreVertical, ExternalLink } from 'lucide-react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import type { DiagramSummary, FolderSummary } from '@flowstudio/shared';
+import { useDraggable } from '@dnd-kit/react';
+import { Copy, Edit2, Trash2, MoreVertical, ExternalLink, GripVertical, FolderInput, Check } from 'lucide-react';
 
 export interface DiagramCardProps {
   diagram: DiagramSummary;
+  folders?: FolderSummary[];
   canManage?: boolean;
   onOpen: (id: string) => void;
   onRename?: (diagram: DiagramSummary, newTitle?: string) => void;
@@ -11,6 +13,7 @@ export interface DiagramCardProps {
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onRequestDelete?: (diagram: DiagramSummary) => void;
+  onMoveToFolder?: (diagramId: string, folderId: string | null) => void;
 }
 
 function sanitizeSvg(svg: string): string {
@@ -52,6 +55,7 @@ function sanitizeSvg(svg: string): string {
 
 export const DiagramCard: React.FC<DiagramCardProps> = ({
   diagram,
+  folders = [],
   canManage = false,
   onOpen,
   onRename,
@@ -59,11 +63,24 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
   onDuplicate,
   onDelete,
   onRequestDelete,
+  onMoveToFolder,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editTitle, setEditTitle] = useState(diagram.title);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { ref: dragRef, handleRef, isDragging } = useDraggable({
+    id: diagram.id,
+    data: { diagram },
+  });
+  const setHandleRefs = useCallback(
+    (el: HTMLButtonElement | null) => {
+      dragRef(el);
+      handleRef(el);
+    },
+    [dragRef, handleRef],
+  );
 
   useEffect(() => {
     setEditTitle(diagram.title);
@@ -104,10 +121,17 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
     setEditTitle(diagram.title);
   };
 
+  const currentFolderName = useMemo(() => {
+    if (!diagram.folderId) return null;
+    return folders.find((f) => f.id === diagram.folderId)?.name ?? null;
+  }, [diagram.folderId, folders]);
+
   return (
     <div
       onClick={() => onOpen(diagram.id)}
       className={`group relative flex flex-col rounded-xl border cursor-pointer transition-all duration-200 hover:shadow-lg ${
+        isDragging ? 'opacity-35 scale-[0.98] ring-2 ring-fs-primary/40 border-fs-primary/50' : ''
+      } ${
         menuOpen ? 'z-30' : 'hover:-translate-y-0.5'
       }`}
       style={{
@@ -133,12 +157,43 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
           </div>
         )}
 
-        <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
           <span className="px-3 py-1.5 rounded-full text-xs font-medium text-white bg-black/70 flex items-center gap-1 shadow-sm">
             <span>打开画布</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </span>
         </div>
+
+        <button
+          ref={setHandleRefs}
+          type="button"
+          data-testid="diagram-drag-handle"
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          title="按住拖动归类到文件夹"
+          aria-label="按住拖动归类到文件夹"
+          className="absolute top-2 right-2 z-10 flex items-center justify-center w-7 h-7 rounded-lg border backdrop-blur-md shadow-xs cursor-grab active:cursor-grabbing touch-none transition-all duration-150 hover:scale-105 hover:border-fs-primary/60 hover:text-fs-primary hover:shadow-md text-[var(--fs-text-muted)]"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--fs-surface) 88%, transparent)',
+            borderColor: 'var(--fs-border)',
+          }}
+        >
+          <GripVertical className="w-4 h-4" />
+        </button>
+
+        {currentFolderName && (
+          <span
+            className="absolute bottom-2 left-2 z-10 max-w-[65%] truncate px-2 py-0.5 rounded-md text-[10px] font-medium border backdrop-blur-md text-[var(--fs-text-muted)] pointer-events-none"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--fs-surface) 88%, transparent)',
+              borderColor: 'var(--fs-border)',
+            }}
+          >
+            {currentFolderName}
+          </span>
+        )}
       </div>
 
       <div className="p-4 flex items-start justify-between gap-2">
@@ -197,10 +252,13 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
             <>
               <div
                 className="fixed inset-0 z-20"
-                onClick={() => setMenuOpen(false)}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setMoveMenuOpen(false);
+                }}
               />
               <div
-                className="absolute right-0 top-7 w-32 rounded-lg border py-1 shadow-xl z-30 animate-in fade-in zoom-in-95 duration-100 text-xs"
+                className="absolute right-0 top-7 w-40 rounded-lg border py-1 shadow-xl z-30 animate-in fade-in zoom-in-95 duration-100 text-xs"
                 style={{
                   backgroundColor: 'var(--fs-surface)',
                   borderColor: 'var(--fs-border)',
@@ -212,6 +270,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
+                      setMoveMenuOpen(false);
                       setIsEditingTitle(true);
                     }}
                     className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
@@ -225,6 +284,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
+                    setMoveMenuOpen(false);
                     onDuplicate(diagram.id);
                   }}
                   className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
@@ -232,6 +292,52 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                   <Copy className="w-3.5 h-3.5" />
                   <span>创建副本</span>
                 </button>
+
+                {onMoveToFolder && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setMoveMenuOpen((prev) => !prev)}
+                      className="w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <FolderInput className="w-3.5 h-3.5" />
+                        <span>移动到文件夹</span>
+                      </span>
+                    </button>
+                    {moveMenuOpen && (
+                      <div className="my-1 border-y py-1 max-h-40 overflow-y-auto" style={{ borderColor: 'var(--fs-border)' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setMoveMenuOpen(false);
+                            onMoveToFolder(diagram.id, null);
+                          }}
+                          className="w-full pl-6 pr-3 py-1 text-left flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer text-[var(--fs-text-muted)]"
+                        >
+                          <span className="truncate">未分类</span>
+                          {!diagram.folderId && <Check className="w-3 h-3 text-fs-primary shrink-0" />}
+                        </button>
+                        {folders.map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setMoveMenuOpen(false);
+                              onMoveToFolder(diagram.id, f.id);
+                            }}
+                            className="w-full pl-6 pr-3 py-1 text-left flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                          >
+                            <span className="truncate">{f.name}</span>
+                            {diagram.folderId === f.id && <Check className="w-3 h-3 text-fs-primary shrink-0" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
 
                 {canManage && (
                   <>
@@ -241,6 +347,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                       type="button"
                       onClick={() => {
                         setMenuOpen(false);
+                        setMoveMenuOpen(false);
                         if (onRequestDelete) {
                           onRequestDelete(diagram);
                         } else {

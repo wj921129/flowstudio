@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as Y from 'yjs';
-import { initDatabase } from '../src/db/database.js';
+import Database from 'better-sqlite3';
+import {
+  DEFAULT_DATABASE_MIGRATIONS,
+  initDatabase,
+  runDatabaseMigrations,
+} from '../src/db/database.js';
 import { DiagramRepository } from '../src/db/diagram-repository.js';
-import type Database from 'better-sqlite3';
 
 describe('DiagramRepository', () => {
   let db: Database.Database;
@@ -107,5 +111,65 @@ describe('DiagramRepository', () => {
     expect(repo.getAdminSession('hash-expired')).toBeNull();
     expect(repo.deleteAdminSession('hash-valid')).toBe(true);
     expect(repo.getAdminSession('hash-valid')).toBeNull();
+  });
+
+  it('supports folder CRUD, diagram count, move without bumping updatedAt, duplicate inherit, and safe delete fallback', () => {
+    const f1 = repo.createFolder('支付业务');
+    const f2 = repo.createFolder('风控审计');
+    expect(repo.listFolders().map((f) => [f.name, f.diagramCount])).toEqual([
+      ['支付业务', 0],
+      ['风控审计', 0],
+    ]);
+    expect(() => repo.createFolder('支付业务')).toThrow();
+
+    const d1 = repo.createDiagram({ title: '收单主流程' });
+    const prevUpdatedAt = d1.updatedAt;
+    const moved = repo.moveDiagramToFolder(d1.id, f1.id);
+    expect(moved?.folderId).toBe(f1.id);
+    expect(moved?.updatedAt).toBe(prevUpdatedAt);
+    expect(repo.listFolders().find((f) => f.id === f1.id)?.diagramCount).toBe(1);
+
+    const copy = repo.duplicateDiagram(d1.id)!;
+    expect(copy.folderId).toBe(f1.id);
+    expect(repo.listFolders().find((f) => f.id === f1.id)?.diagramCount).toBe(2);
+
+    const renamed = repo.renameFolder(f1.id, '交易支付');
+    expect(renamed?.name).toBe('交易支付');
+    expect(() => repo.renameFolder(f2.id, '交易支付')).toThrow();
+
+    expect(repo.deleteFolder(f1.id)).toBe(true);
+    expect(repo.getDiagramById(d1.id)?.folderId).toBeNull();
+    expect(repo.getDiagramById(copy.id)?.folderId).toBeNull();
+    expect(repo.moveDiagramToFolder(d1.id, f2.id)?.folderId).toBe(f2.id);
+    expect(repo.moveDiagramToFolder(d1.id, null)?.folderId).toBeNull();
+    expect(repo.countUncategorizedDiagrams()).toBe(2);
+  });
+
+  it('migrates an existing v2 SQLite database to v3 preserving diagrams as uncategorized', () => {
+    const legacyDb = new Database(':memory:');
+    try {
+      legacyDb.pragma('foreign_keys = ON');
+      runDatabaseMigrations(legacyDb, DEFAULT_DATABASE_MIGRATIONS.slice(0, 2));
+      legacyDb
+        .prepare(
+          `INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, edit_sign, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`,
+        )
+        .run('diag-legacy', '存量图', '老数据', '', 'sign-1', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+      expect(legacyDb.pragma('user_version', { simple: true })).toBe(2);
+
+      runDatabaseMigrations(legacyDb);
+      expect(legacyDb.pragma('user_version', { simple: true })).toBe(3);
+
+      const legacyRepo = new DiagramRepository(legacyDb);
+      const list = legacyRepo.listDiagrams();
+      expect(list).toHaveLength(1);
+      expect(list[0].id).toBe('diag-legacy');
+      expect(list[0].folderId).toBeNull();
+      expect(legacyRepo.listFolders()).toEqual([]);
+      expect(legacyRepo.countUncategorizedDiagrams()).toBe(1);
+    } finally {
+      legacyDb.close();
+    }
   });
 });

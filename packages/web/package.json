@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@dnd-kit/react": "^0.5.4",
     "@flowstudio/shared": "workspace:*",
     "@hocuspocus/provider": "^4.8.0",
     "@xyflow/react": "^12.4.2",

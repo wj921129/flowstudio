@@ -365,6 +365,15 @@ export interface NodeRegistryEntry {
   mcpDescription: string;
 }
 
+export interface FolderSummary {
+  id: string;
+  name: string;
+  sortOrder: number;
+  diagramCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
  * 图表简要元数据（用于列表、看板、卡片展示）
  */
@@ -377,6 +386,7 @@ export interface DiagramSummary {
   description: string;
   /** SVG 缩略图字符串 */
   thumbnail: string;
+  folderId?: string | null;
   /** 创建时间 (ISO 8601 字符串) */
   createdAt: string;
   /** 最后更新时间 (ISO 8601 字符串) */

@@ -5,6 +5,7 @@ import {
   createDiagramInputSchema,
   createSnapshotInputSchema,
   listQuerySchema,
+  moveDiagramFolderInputSchema,
   restoreSnapshotInputSchema,
   revertBatchItemsRequestSchema,
   updateDiagramInputSchema,
@@ -67,8 +68,8 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
         details: parsed.error.issues,
       });
     }
-    const { q, limit, offset } = parsed.data;
-    const diagrams = repo.listDiagrams(q, { limit, offset });
+    const { q, folderId, limit, offset } = parsed.data;
+    const diagrams = repo.listDiagrams(q, { limit, offset, folderId });
     return { diagrams };
   });
 
@@ -147,6 +148,27 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
     }
 
     return updated;
+  });
+
+  fastify.patch('/:id/folder', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const parsed = moveDiagramFolderInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: parsed.error.issues[0]?.message || '请求参数校验失败',
+        details: parsed.error.issues,
+      });
+    }
+    try {
+      const updated = repo.moveDiagramToFolder(id, parsed.data.folderId);
+      if (!updated) return reply.status(404).send({ error: '图表不存在' });
+      return updated;
+    } catch (err: any) {
+      if (err?.code === 'FOLDER_NOT_FOUND') {
+        return reply.status(404).send({ error: '目标文件夹不存在' });
+      }
+      throw err;
+    }
   });
 
   // 保存状态信号（供前端保存指示器与定时快照可见性消费）

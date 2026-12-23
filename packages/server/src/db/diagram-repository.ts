@@ -7,6 +7,7 @@ import type {
   AiBatchStatus,
   CreateDiagramResult,
   DiagramSummary,
+  FolderSummary,
   RotateSignResult,
   SnapshotSummary,
 } from '@flowstudio/shared';
@@ -29,9 +30,25 @@ interface DiagramRow {
   title: string;
   description: string;
   thumbnail: string;
+  folder_id: string | null;
   ydoc_state: Buffer | null;
   created_at: string;
   updated_at: string;
+}
+
+interface FolderRow {
+  id: string;
+  name: string;
+  sort_order: number;
+  diagram_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function createRepoError(code: 'DUPLICATE_FOLDER_NAME' | 'FOLDER_NOT_FOUND', message: string): Error {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
 }
 
 interface AiBatchRow {
@@ -50,31 +67,36 @@ export class DiagramRepository {
   /**
    * 查询所有图表列表，支持按标题模糊搜索与分页
    */
-  listDiagrams(searchQuery?: string, options?: { limit?: number; offset?: number }): DiagramSummary[] {
+  listDiagrams(searchQuery?: string, options?: { limit?: number; offset?: number; folderId?: string | null }): DiagramSummary[] {
     const limit = options?.limit ?? -1;
     const offset = options?.offset ?? 0;
     const trimmed = searchQuery?.trim();
+    const where: string[] = [];
+    const params: Array<string | number> = [];
 
-    let rows: DiagramRow[];
     if (trimmed && trimmed.length > 0) {
       const escaped = trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-      const stmt = this.db.prepare<[string, number, number], DiagramRow>(`
-        SELECT id, title, description, thumbnail, created_at, updated_at
-        FROM diagrams
-        WHERE title LIKE ? ESCAPE '\\'
-        ORDER BY updated_at DESC
-        LIMIT ? OFFSET ?
-      `);
-      rows = stmt.all(`%${escaped}%`, limit, offset);
-    } else {
-      const stmt = this.db.prepare<[number, number], DiagramRow>(`
-        SELECT id, title, description, thumbnail, created_at, updated_at
-        FROM diagrams
-        ORDER BY updated_at DESC
-        LIMIT ? OFFSET ?
-      `);
-      rows = stmt.all(limit, offset);
+      where.push(`title LIKE ? ESCAPE '\\'`);
+      params.push(`%${escaped}%`);
     }
+    if (options?.folderId === null || options?.folderId === 'uncategorized') {
+      where.push(`folder_id IS NULL`);
+    } else if (typeof options?.folderId === 'string' && options.folderId.length > 0) {
+      where.push(`folder_id = ?`);
+      params.push(options.folderId);
+    }
+
+    const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    params.push(limit, offset);
+    const rows = this.db
+      .prepare<Array<string | number>, DiagramRow>(`
+        SELECT id, title, description, thumbnail, folder_id, created_at, updated_at
+        FROM diagrams
+        ${whereClause}
+        ORDER BY updated_at DESC
+        LIMIT ? OFFSET ?
+      `)
+      .all(...params);
 
     return rows.map((r) => this.mapRowToSummary(r));
   }
@@ -84,7 +106,7 @@ export class DiagramRepository {
    */
   getDiagramById(id: string): DiagramSummary | null {
     const stmt = this.db.prepare<[string], DiagramRow>(`
-      SELECT id, title, description, thumbnail, created_at, updated_at
+      SELECT id, title, description, thumbnail, folder_id, created_at, updated_at
       FROM diagrams
       WHERE id = ?
     `);
@@ -126,6 +148,7 @@ export class DiagramRepository {
       title,
       description,
       thumbnail,
+      folderId: null,
       createdAt: now,
       updatedAt: now,
       editSign,
@@ -174,6 +197,7 @@ export class DiagramRepository {
       title,
       description,
       thumbnail,
+      folderId: existing.folderId ?? null,
       createdAt: existing.createdAt,
       updatedAt: now,
     };
@@ -214,21 +238,112 @@ export class DiagramRepository {
     }
 
     const stmt = this.db.prepare(`
-      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, edit_sign, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO diagrams (id, title, description, thumbnail, folder_id, ydoc_state, edit_sign, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(newId, newTitle, src.description, src.thumbnail, nextUpdateBuffer, editSign, now, now);
+    const folderId = src.folderId ?? null;
+    stmt.run(newId, newTitle, src.description, src.thumbnail, folderId, nextUpdateBuffer, editSign, now, now);
 
     return {
       id: newId,
       title: newTitle,
       description: src.description,
       thumbnail: src.thumbnail,
+      folderId,
       createdAt: now,
       updatedAt: now,
       editSign,
     };
+  }
+
+  listFolders(): FolderSummary[] {
+    const rows = this.db
+      .prepare<[], FolderRow>(`
+        SELECT f.id, f.name, f.sort_order, f.created_at, f.updated_at, COUNT(d.id) AS diagram_count
+        FROM folders f
+        LEFT JOIN diagrams d ON d.folder_id = f.id
+        GROUP BY f.id
+        ORDER BY f.sort_order ASC, f.created_at ASC
+      `)
+      .all();
+    return rows.map((r) => this.mapFolderRow(r));
+  }
+
+  countUncategorizedDiagrams(): number {
+    const row = this.db
+      .prepare<[], { cnt: number }>(`SELECT COUNT(*) AS cnt FROM diagrams WHERE folder_id IS NULL`)
+      .get();
+    return Number(row?.cnt ?? 0);
+  }
+
+  getFolderById(id: string): FolderSummary | null {
+    const row = this.db
+      .prepare<[string], FolderRow>(`
+        SELECT f.id, f.name, f.sort_order, f.created_at, f.updated_at, COUNT(d.id) AS diagram_count
+        FROM folders f
+        LEFT JOIN diagrams d ON d.folder_id = f.id
+        WHERE f.id = ?
+        GROUP BY f.id
+      `)
+      .get(id);
+    return row ? this.mapFolderRow(row) : null;
+  }
+
+  createFolder(name: string): FolderSummary {
+    const cleanName = name.trim();
+    const id = `fld-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+    const maxRow = this.db
+      .prepare<[], { next_order: number }>(`SELECT COALESCE(MAX(sort_order) + 1, 0) AS next_order FROM folders`)
+      .get();
+    const sortOrder = maxRow?.next_order ?? 0;
+    try {
+      this.db
+        .prepare(`INSERT INTO folders (id, name, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+        .run(id, cleanName, sortOrder, now, now);
+    } catch (err: any) {
+      if (String(err?.code || '').startsWith('SQLITE_CONSTRAINT')) {
+        throw createRepoError('DUPLICATE_FOLDER_NAME', '文件夹名称已存在');
+      }
+      throw err;
+    }
+    return { id, name: cleanName, sortOrder, diagramCount: 0, createdAt: now, updatedAt: now };
+  }
+
+  renameFolder(id: string, name: string): FolderSummary | null {
+    const existing = this.getFolderById(id);
+    if (!existing) return null;
+    const cleanName = name.trim();
+    const now = new Date().toISOString();
+    try {
+      this.db
+        .prepare(`UPDATE folders SET name = ?, updated_at = ? WHERE id = ?`)
+        .run(cleanName, now, id);
+    } catch (err: any) {
+      if (String(err?.code || '').startsWith('SQLITE_CONSTRAINT')) {
+        throw createRepoError('DUPLICATE_FOLDER_NAME', '文件夹名称已存在');
+      }
+      throw err;
+    }
+    return { ...existing, name: cleanName, updatedAt: now };
+  }
+
+  deleteFolder(id: string): boolean {
+    return this.db.transaction(() => {
+      this.db.prepare(`UPDATE diagrams SET folder_id = NULL WHERE folder_id = ?`).run(id);
+      return this.db.prepare(`DELETE FROM folders WHERE id = ?`).run(id).changes > 0;
+    })();
+  }
+
+  moveDiagramToFolder(diagramId: string, folderId: string | null): DiagramSummary | null {
+    const existing = this.getDiagramById(diagramId);
+    if (!existing) return null;
+    if (folderId !== null && !this.getFolderById(folderId)) {
+      throw createRepoError('FOLDER_NOT_FOUND', '目标文件夹不存在');
+    }
+    this.db.prepare(`UPDATE diagrams SET folder_id = ? WHERE id = ?`).run(folderId, diagramId);
+    return { ...existing, folderId };
   }
 
   getDiagramEditSign(id: string): string | null {
@@ -528,12 +643,24 @@ export class DiagramRepository {
     };
   }
 
+  private mapFolderRow(row: FolderRow): FolderSummary {
+    return {
+      id: row.id,
+      name: row.name,
+      sortOrder: row.sort_order,
+      diagramCount: Number(row.diagram_count ?? 0),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
   private mapRowToSummary(row: DiagramRow): DiagramSummary {
     return {
       id: row.id,
       title: row.title,
       description: row.description,
       thumbnail: row.thumbnail,
+      folderId: row.folder_id ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

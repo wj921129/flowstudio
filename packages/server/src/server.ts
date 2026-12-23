@@ -10,6 +10,7 @@ import { DocumentWriter } from './collaboration/document-writer.js';
 import { AutoSnapshotScheduler } from './collaboration/auto-snapshot.js';
 import { SaveStatusTracker } from './collaboration/save-status.js';
 import { diagramRoutes } from './routes/diagrams.js';
+import { folderRoutes } from './routes/folders.js';
 import { adminRoutes } from './routes/admin.js';
 import { PermissionService, parseTrustProxy } from './auth/permission-service.js';
 import { mcpPlugin } from './mcp/mcp-server.js';
@@ -75,6 +76,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   await app.register(adminRoutes, {
     prefix: '/api/admin',
     permissionService,
+  });
+
+  await app.register(folderRoutes, {
+    prefix: '/api/folders',
+    repo,
   });
 
   await app.register(diagramRoutes, {

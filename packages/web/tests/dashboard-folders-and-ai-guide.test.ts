@@ -1,0 +1,49 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveDropFolderId, getFolderDropTargetId } from '../src/features/dashboard/folder-sidebar';
+import { buildMcpConfigs, MCP_GUIDE_TOOLS } from '../src/features/dashboard/ai-guide-panel';
+
+describe('Dashboard folders & AI MCP guide helpers', () => {
+  it('resolves folder drop target ids accurately', () => {
+    expect(getFolderDropTargetId(null)).toBe('folder-drop:uncategorized');
+    expect(getFolderDropTargetId('fld-123')).toBe('folder-drop:fld-123');
+    expect(resolveDropFolderId('folder-drop:uncategorized')).toEqual({ valid: true, folderId: null });
+    expect(resolveDropFolderId('folder-drop:fld-123')).toEqual({ valid: true, folderId: 'fld-123' });
+    expect(resolveDropFolderId(undefined)).toEqual({ valid: false, folderId: null });
+    expect(resolveDropFolderId('folder-drop:')).toEqual({ valid: false, folderId: null });
+    expect(resolveDropFolderId('other-target')).toEqual({ valid: false, folderId: null });
+  });
+
+  it('builds valid JSON MCP configs using dynamic server origin', () => {
+    const configs = buildMcpConfigs('http://192.168.1.10:3000/');
+    expect(configs.mcpUrl).toBe('http://192.168.1.10:3000/mcp');
+    expect(configs.healthUrl).toBe('http://192.168.1.10:3000/health');
+
+    const stdio = JSON.parse(configs.stdioJson);
+    expect(stdio.mcpServers.flowstudio.command).toBe('node');
+    expect(stdio.mcpServers.flowstudio.args).toContain('<project-root>/mcp/flowstudio-mcp.cjs');
+    expect(stdio.mcpServers.flowstudio.args).toContain('http://192.168.1.10:3000/mcp');
+
+    const http = JSON.parse(configs.httpJson);
+    expect(http.mcpServers.flowstudio.url).toBe('http://192.168.1.10:3000/mcp');
+
+    const antigravity = JSON.parse(configs.antigravityHttpJson);
+    expect(antigravity.mcpServers.flowstudio.serverUrl).toBe('http://192.168.1.10:3000/mcp');
+  });
+
+  it('matches the exact 9 exposed MCP_TOOLS from server mcp-server.ts without list_diagrams', () => {
+    const serverMcpSource = fs.readFileSync(
+      path.resolve(__dirname, '../../server/src/mcp/mcp-server.ts'),
+      'utf8',
+    );
+    const listMatch = serverMcpSource.match(/export const MCP_TOOLS: McpToolDefinition\[\] = \[([\s\S]*?)\];/);
+    expect(listMatch).not.toBeNull();
+    const serverToolNames = [...listMatch![1].matchAll(/^\s{4}name:\s*'([^']+)'/gm)].map((m) => m[1]);
+    const guideToolNames = MCP_GUIDE_TOOLS.map((t) => t.name);
+
+    expect(guideToolNames).toHaveLength(9);
+    expect(new Set(guideToolNames)).toEqual(new Set(serverToolNames));
+    expect(guideToolNames).not.toContain('list_diagrams');
+  });
+});

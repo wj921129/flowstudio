@@ -126,8 +126,21 @@ const optionalIntParam = (min: number, max?: number) =>
 
 export const listQuerySchema = z.object({
   q: z.string().max(200, '搜索关键字不能超过 200 字符').optional(),
+  folderId: z.string().max(100, '文件夹标识过长').optional(),
   limit: optionalIntParam(1, 200),
   offset: optionalIntParam(0),
+});
+
+export const createFolderInputSchema = z.object({
+  name: z.string().trim().min(1, '文件夹名称不能为空').max(40, '文件夹名称不能超过 40 字符'),
+});
+
+export const updateFolderInputSchema = z.object({
+  name: z.string().trim().min(1, '文件夹名称不能为空').max(40, '文件夹名称不能超过 40 字符'),
+});
+
+export const moveDiagramFolderInputSchema = z.object({
+  folderId: z.string().trim().min(1, '文件夹标识不能为空').max(100).nullable(),
 });
 
 export const awarenessUserStateSchema = z.object({

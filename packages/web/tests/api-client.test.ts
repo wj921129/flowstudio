@@ -100,4 +100,68 @@ describe('apiClient & SVG thumbnail generator', () => {
       expect(second).toBe(first);
     }
   });
+
+  it('calls folder CRUD and moveDiagramToFolder endpoints properly', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          folders: [{ id: 'fld-1', name: '支付', sortOrder: 0, diagramCount: 2, createdAt: '', updatedAt: '' }],
+          uncategorizedCount: 5,
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({ id: 'fld-2', name: '风控', sortOrder: 1, diagramCount: 0, createdAt: '', updatedAt: '' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        statusText: 'Conflict',
+        json: async () => ({ error: '文件夹名称已存在' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'fld-2', name: '风控审核', sortOrder: 1, diagramCount: 0, createdAt: '', updatedAt: '' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 204,
+        json: async () => ({}),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'd1', title: '测试图', folderId: 'fld-1' }),
+      } as Response);
+
+    const folderData = await apiClient.listFoldersData();
+    expect(folderData.folders[0].id).toBe('fld-1');
+    expect(folderData.uncategorizedCount).toBe(5);
+    expect(fetchSpy).toHaveBeenNthCalledWith(1, '/api/folders');
+
+    const created = await apiClient.createFolder('风控');
+    expect(created.id).toBe('fld-2');
+    expect(fetchSpy).toHaveBeenNthCalledWith(2, '/api/folders', expect.objectContaining({ method: 'POST' }));
+
+    await expect(apiClient.createFolder('风控')).rejects.toThrow('文件夹名称已存在');
+
+    const renamed = await apiClient.renameFolder('fld-2', '风控审核');
+    expect(renamed.name).toBe('风控审核');
+    expect(fetchSpy).toHaveBeenNthCalledWith(4, '/api/folders/fld-2', expect.objectContaining({ method: 'PATCH' }));
+
+    await apiClient.deleteFolder('fld-2');
+    expect(fetchSpy).toHaveBeenNthCalledWith(5, '/api/folders/fld-2', expect.objectContaining({ method: 'DELETE' }));
+
+    const moved = await apiClient.moveDiagramToFolder('d1', 'fld-1');
+    expect(moved.folderId).toBe('fld-1');
+    expect(fetchSpy).toHaveBeenNthCalledWith(6, '/api/diagrams/d1/folder', expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ folderId: 'fld-1' }),
+    }));
+  });
 });

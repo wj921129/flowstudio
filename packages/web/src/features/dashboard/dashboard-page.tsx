@@ -1,17 +1,20 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import type { DiagramSummary, UserIdentity } from '@flowstudio/shared';
-import { Plus, Search, Sun, Moon, X, AlertTriangle, FolderKanban, Clock, LayoutTemplate, ArrowRight, Sparkles, Shield } from 'lucide-react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import type { DiagramSummary, FolderSummary, UserIdentity } from '@flowstudio/shared';
+import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
+import { Plus, Search, Sun, Moon, X, AlertTriangle, FolderKanban, Clock, LayoutTemplate, ArrowRight, Sparkles, Shield, Bot, GripVertical, Folder } from 'lucide-react';
 import { apiClient } from '../../lib/api-client.js';
 import { DiagramCard } from './diagram-card.js';
 import { TemplateCard } from './template-card.js';
 import { CreateDiagramModal } from './create-diagram-modal.js';
+import { FolderSidebar, resolveDropFolderId } from './folder-sidebar.js';
+import { AiGuidePanel } from './ai-guide-panel.js';
 import { getOrCreateUserIdentity, saveUserNickname } from '../collaboration/user-identity.js';
 import { NicknameModal } from '../collaboration/nickname-modal.js';
 import { BrandLogo } from '../../components/brand-logo.js';
 import { getDiagramSign, useAdminStore, useSecretTrigger } from '../auth/index.js';
 import { TEMPLATES_REGISTRY, type DiagramTemplate, type TemplateCategory } from '../sidebar/templates/index.js';
 
-type DashboardView = 'all' | 'recent' | 'templates';
+type DashboardView = 'all' | 'recent' | 'templates' | 'ai-guide' | 'folder' | 'uncategorized';
 
 const TEMPLATE_CATEGORY_ORDER: readonly TemplateCategory[] = ['flowchart', 'swimlane', 'topology', 'org-chart'];
 
@@ -25,21 +28,41 @@ const TEMPLATE_CATEGORY_LABELS: Record<'all' | TemplateCategory, string> = {
 
 export const DashboardPage: React.FC = () => {
   const [diagrams, setDiagrams] = useState<DiagramSummary[]>([]);
+  const [folders, setFolders] = useState<FolderSummary[]>([]);
+  const [uncategorizedCount, setUncategorizedCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [deletingDiagram, setDeletingDiagram] = useState<DiagramSummary | null>(null);
+  const [deletingFolder, setDeletingFolder] = useState<FolderSummary | null>(null);
 
   const [currentUser, setCurrentUser] = useState<UserIdentity>(() => getOrCreateUserIdentity());
   const [nicknameModalOpen, setNicknameModalOpen] = useState(false);
   const [activeView, setActiveView] = useState<DashboardView>('all');
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [templateCategory, setTemplateCategory] = useState<'all' | TemplateCategory>('all');
   const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
+  const [draggingDiagramId, setDraggingDiagramId] = useState<string | null>(null);
+  const [hoveredDropLabel, setHoveredDropLabel] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const isAdmin = useAdminStore((s) => s.isAdmin);
   const openAdminModal = useAdminStore((s) => s.openModal);
   const triggerSecretAdmin = useSecretTrigger(openAdminModal);
+
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ message, type });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark');
@@ -56,6 +79,16 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const loadFolders = useCallback(async () => {
+    try {
+      const data = await apiClient.listFoldersData();
+      setFolders(data.folders);
+      setUncategorizedCount(data.uncategorizedCount);
+    } catch (err) {
+      console.error('[DashboardPage] 加载文件夹失败:', err);
+    }
+  }, []);
+
   const loadDiagrams = useCallback(async (query?: string) => {
     try {
       setLoading(true);
@@ -69,6 +102,10 @@ export const DashboardPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    loadFolders();
+  }, [loadFolders]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       loadDiagrams(searchQuery);
     }, 250);
@@ -77,6 +114,13 @@ export const DashboardPage: React.FC = () => {
 
   const handleCreate = async (data: { title: string; description: string }) => {
     const created = await apiClient.createDiagram(data);
+    if (activeView === 'folder' && selectedFolderId) {
+      try {
+        await apiClient.moveDiagramToFolder(created.id, selectedFolderId);
+      } catch {
+        showToast('图表已创建，但归入当前文件夹失败', 'error');
+      }
+    }
     window.location.hash = `#/diagram/${created.id}`;
   };
 
@@ -84,7 +128,7 @@ export const DashboardPage: React.FC = () => {
     try {
       await apiClient.updateDiagram(id, { title: newTitle });
     } catch (err: any) {
-      alert(err?.message || '重命名失败');
+      showToast(err?.message || '重命名失败', 'error');
     }
     loadDiagrams(searchQuery);
   };
@@ -92,15 +136,17 @@ export const DashboardPage: React.FC = () => {
   const handleDuplicate = async (id: string) => {
     await apiClient.duplicateDiagram(id);
     loadDiagrams(searchQuery);
+    loadFolders();
   };
 
   const handleDelete = async (id: string) => {
     try {
       await apiClient.deleteDiagram(id);
     } catch (err: any) {
-      alert(err?.message || '删除失败');
+      showToast(err?.message || '删除失败', 'error');
     }
     loadDiagrams(searchQuery);
+    loadFolders();
   };
 
   const handleConfirmDelete = async () => {
@@ -110,10 +156,80 @@ export const DashboardPage: React.FC = () => {
     try {
       await apiClient.deleteDiagram(id);
     } catch (err: any) {
-      alert(err?.message || '删除失败');
+      showToast(err?.message || '删除失败', 'error');
     }
     loadDiagrams(searchQuery);
+    loadFolders();
   };
+
+  const handleCreateFolder = async (name: string) => {
+    try {
+      const created = await apiClient.createFolder(name);
+      setFolders((prev) => [...prev, created]);
+      showToast(`已创建文件夹「${created.name}」`);
+    } catch (err: any) {
+      showToast(err?.message || '创建文件夹失败', 'error');
+      throw err;
+    }
+  };
+
+  const handleRenameFolder = async (id: string, name: string) => {
+    try {
+      const updated = await apiClient.renameFolder(id, name);
+      setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: updated.name, updatedAt: updated.updatedAt } : f)));
+      showToast(`已重命名为「${updated.name}」`);
+    } catch (err: any) {
+      showToast(err?.message || '重命名文件夹失败', 'error');
+      throw err;
+    }
+  };
+
+  const handleConfirmDeleteFolder = async () => {
+    if (!deletingFolder) return;
+    const target = deletingFolder;
+    setDeletingFolder(null);
+    try {
+      await apiClient.deleteFolder(target.id);
+      setFolders((prev) => prev.filter((f) => f.id !== target.id));
+      setUncategorizedCount((prev) => prev + target.diagramCount);
+      setDiagrams((prev) => prev.map((d) => (d.folderId === target.id ? { ...d, folderId: null } : d)));
+      if (activeView === 'folder' && selectedFolderId === target.id) {
+        setActiveView('all');
+        setSelectedFolderId(null);
+      }
+      showToast(`已删除「${target.name}」，图表已归入未分类`);
+      void loadFolders();
+    } catch (err: any) {
+      showToast(err?.message || '删除文件夹失败', 'error');
+    }
+  };
+
+  const handleMoveDiagramToFolder = useCallback(async (diagramId: string, targetFolderId: string | null) => {
+    const prevDiagram = diagrams.find((d) => d.id === diagramId);
+    if (!prevDiagram) return;
+    const prevFolderId = prevDiagram.folderId ?? null;
+    if (prevFolderId === targetFolderId) return;
+
+    const targetFolderName = targetFolderId ? folders.find((f) => f.id === targetFolderId)?.name : '未分类';
+    setDiagrams((prev) => prev.map((d) => (d.id === diagramId ? { ...d, folderId: targetFolderId } : d)));
+    if (prevFolderId === null && targetFolderId !== null) setUncategorizedCount((prev) => Math.max(0, prev - 1));
+    if (prevFolderId !== null && targetFolderId === null) setUncategorizedCount((prev) => prev + 1);
+    setFolders((prev) =>
+      prev.map((f) => {
+        if (f.id === prevFolderId) return { ...f, diagramCount: Math.max(0, f.diagramCount - 1) };
+        if (f.id === targetFolderId) return { ...f, diagramCount: f.diagramCount + 1 };
+        return f;
+      }),
+    );
+
+    try {
+      await apiClient.moveDiagramToFolder(diagramId, targetFolderId);
+      showToast(`已移入「${targetFolderName ?? '文件夹'}」`);
+    } catch (err: any) {
+      await Promise.all([loadDiagrams(searchQuery), loadFolders()]);
+      showToast(err?.message || '移动流程图失败', 'error');
+    }
+  }, [diagrams, folders, showToast, loadDiagrams, loadFolders, searchQuery]);
 
   const handleOpenDiagram = (id: string) => {
     window.location.hash = `#/diagram/${id}`;
@@ -144,7 +260,41 @@ export const DashboardPage: React.FC = () => {
     [diagrams]
   );
 
-  const visibleDiagrams = activeView === 'recent' ? recentDiagrams : diagrams;
+  const selectedFolder = useMemo(
+    () => (selectedFolderId ? folders.find((f) => f.id === selectedFolderId) ?? null : null),
+    [folders, selectedFolderId],
+  );
+
+  const visibleDiagrams = useMemo(() => {
+    if (activeView === 'recent') return recentDiagrams;
+    if (activeView === 'uncategorized') return diagrams.filter((d) => !d.folderId);
+    if (activeView === 'folder' && selectedFolderId) {
+      return diagrams.filter((d) => d.folderId === selectedFolderId);
+    }
+    return diagrams;
+  }, [activeView, recentDiagrams, diagrams, selectedFolderId]);
+
+  const draggingDiagram = useMemo(
+    () => (draggingDiagramId ? diagrams.find((d) => d.id === draggingDiagramId) ?? null : null),
+    [draggingDiagramId, diagrams],
+  );
+
+  const resolveDropLabel = useCallback(
+    (targetId: string | number | undefined) => {
+      const resolved = resolveDropFolderId(targetId);
+      if (!resolved.valid) return null;
+      if (resolved.folderId === null) return '未分类';
+      return folders.find((f) => f.id === resolved.folderId)?.name ?? '文件夹';
+    },
+    [folders],
+  );
+
+  const currentHeading = useMemo(() => {
+    if (activeView === 'recent') return '最近编辑';
+    if (activeView === 'uncategorized') return '未分类';
+    if (activeView === 'folder') return selectedFolder?.name ?? '文件夹';
+    return '所有流程图';
+  }, [activeView, selectedFolder]);
 
   const featuredTemplates = useMemo(() => {
     const buckets = TEMPLATE_CATEGORY_ORDER.map((cat) =>
@@ -288,6 +438,24 @@ export const DashboardPage: React.FC = () => {
         </div>
       </header>
 
+      <DragDropProvider
+        onDragStart={(event) => {
+          const sourceId = event.operation.source?.id;
+          setDraggingDiagramId(sourceId !== undefined ? String(sourceId) : null);
+          setHoveredDropLabel(null);
+        }}
+        onDragOver={(event) => {
+          setHoveredDropLabel(resolveDropLabel(event.operation.target?.id));
+        }}
+        onDragEnd={(event) => {
+          setDraggingDiagramId(null);
+          setHoveredDropLabel(null);
+          if (event.canceled || !event.operation.source || !event.operation.target) return;
+          const resolved = resolveDropFolderId(event.operation.target.id);
+          if (!resolved.valid) return;
+          void handleMoveDiagramToFolder(String(event.operation.source.id), resolved.folderId);
+        }}
+      >
       <div className="flex-1 w-full flex flex-col md:flex-row">
         <aside
           className="md:w-56 xl:w-60 shrink-0 border-b md:border-b-0 md:border-r md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:overflow-y-auto px-3 py-2.5 md:p-4 flex md:flex-col gap-1.5 overflow-x-auto"
@@ -297,9 +465,10 @@ export const DashboardPage: React.FC = () => {
           }}
         >
           {[
-            { id: 'all' as const, label: '全部流程图', icon: FolderKanban, count: diagrams.length },
-            { id: 'recent' as const, label: '最近编辑', icon: Clock, count: recentDiagrams.length },
-            { id: 'templates' as const, label: '模板库', icon: LayoutTemplate, count: TEMPLATES_REGISTRY.length },
+            { id: 'all' as const, label: '全部流程图', icon: FolderKanban, badge: String(diagrams.length) },
+            { id: 'recent' as const, label: '最近编辑', icon: Clock, badge: String(recentDiagrams.length) },
+            { id: 'templates' as const, label: '模板库', icon: LayoutTemplate, badge: String(TEMPLATES_REGISTRY.length) },
+            { id: 'ai-guide' as const, label: 'AI 接入说明', icon: Bot, badge: 'MCP' },
           ].map((nav) => {
             const Icon = nav.icon;
             const isActive = activeView === nav.id;
@@ -307,7 +476,10 @@ export const DashboardPage: React.FC = () => {
               <button
                 key={nav.id}
                 type="button"
-                onClick={() => setActiveView(nav.id)}
+                onClick={() => {
+                  setActiveView(nav.id);
+                  if (nav.id !== 'all') setSelectedFolderId(null);
+                }}
                 className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 ${
                   isActive
                     ? 'bg-fs-primary/10 text-fs-primary font-semibold'
@@ -318,14 +490,43 @@ export const DashboardPage: React.FC = () => {
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{nav.label}</span>
                 </span>
-                <span className="text-[11px] font-mono opacity-75">{nav.count}</span>
+                <span
+                  className={
+                    nav.id === 'ai-guide'
+                      ? 'px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-fs-primary/15 text-fs-primary'
+                      : 'text-[11px] font-mono opacity-75'
+                  }
+                >
+                  {nav.badge}
+                </span>
               </button>
             );
           })}
+
+          <FolderSidebar
+            folders={folders}
+            uncategorizedCount={uncategorizedCount}
+            activeView={activeView}
+            selectedFolderId={selectedFolderId}
+            isDraggingAny={Boolean(draggingDiagramId)}
+            onSelectUncategorized={() => {
+              setActiveView('uncategorized');
+              setSelectedFolderId(null);
+            }}
+            onSelectFolder={(folderId) => {
+              setActiveView('folder');
+              setSelectedFolderId(folderId);
+            }}
+            onCreateFolder={handleCreateFolder}
+            onRenameFolder={handleRenameFolder}
+            onRequestDeleteFolder={(folder) => setDeletingFolder(folder)}
+          />
         </aside>
 
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 py-6">
-          {activeView === 'templates' ? (
+          {activeView === 'ai-guide' ? (
+            <AiGuidePanel />
+          ) : activeView === 'templates' ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-2.5">
@@ -418,8 +619,9 @@ export const DashboardPage: React.FC = () => {
               )}
 
               <div className="flex items-center justify-between mb-5">
-                <h2 className="text-lg font-semibold tracking-tight">
-                  {activeView === 'recent' ? '最近编辑' : '所有流程图'}
+                <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
+                  {activeView === 'folder' && <Folder className="w-4 h-4 text-fs-primary" />}
+                  <span>{currentHeading}</span>
                 </h2>
                 <span className="text-xs text-[var(--fs-text-muted)]">
                   共 {visibleDiagrams.length} 张图
@@ -439,12 +641,18 @@ export const DashboardPage: React.FC = () => {
                     <BrandLogo className="w-6 h-6" />
                   </div>
                   <h3 className="text-base font-semibold mb-1">
-                    {searchQuery ? '未找到相关流程图' : '暂无流程图'}
+                    {searchQuery
+                      ? '未找到相关流程图'
+                      : activeView === 'folder' || activeView === 'uncategorized'
+                        ? '该分类下暂无流程图'
+                        : '暂无流程图'}
                   </h3>
                   <p className="text-xs text-[var(--fs-text-muted)] mb-4 max-w-sm">
                     {searchQuery
                       ? `未找到与「${searchQuery}」相关的图表，可尝试更换关键词或清除搜索条件`
-                      : '立即创建一个新图表，并与局域网内的同事一同实时协同绘制'}
+                      : activeView === 'folder' || activeView === 'uncategorized'
+                        ? '可拖动任意流程图右上角标记归类到此，或点击新建流程图'
+                        : '立即创建一个新图表，并与局域网内的同事一同实时协同绘制'}
                   </p>
                   {searchQuery ? (
                     <button
@@ -475,12 +683,14 @@ export const DashboardPage: React.FC = () => {
                     <DiagramCard
                       key={d.id}
                       diagram={d}
+                      folders={folders}
                       canManage={isAdmin || Boolean(getDiagramSign(d.id))}
                       onOpen={handleOpenDiagram}
                       onRenameTitle={handleInlineRename}
                       onDuplicate={handleDuplicate}
                       onDelete={handleDelete}
                       onRequestDelete={(diag) => setDeletingDiagram(diag)}
+                      onMoveToFolder={handleMoveDiagramToFolder}
                     />
                   ))}
                 </div>
@@ -489,6 +699,36 @@ export const DashboardPage: React.FC = () => {
           )}
         </main>
       </div>
+
+      <DragOverlay
+        dropAnimation={{ duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
+        style={{ pointerEvents: 'none', zIndex: 60 }}
+      >
+        {() =>
+          draggingDiagram ? (
+            <div
+              className="w-52 rounded-xl border p-2.5 shadow-2xl ring-2 ring-fs-primary/50 backdrop-blur-md rotate-[1.5deg] scale-[1.03] transition-transform"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--fs-surface) 94%, transparent)',
+                borderColor: 'var(--fs-primary)',
+                color: 'var(--fs-text)',
+              }}
+            >
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-md bg-fs-primary/15 text-fs-primary flex items-center justify-center shrink-0">
+                  <GripVertical className="w-3.5 h-3.5" />
+                </div>
+                <span className="text-xs font-semibold truncate">{draggingDiagram.title}</span>
+              </div>
+              <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-fs-primary/12 text-fs-primary">
+                <Folder className="w-3 h-3" />
+                <span>{hoveredDropLabel ? `松手移入「${hoveredDropLabel}」` : '拖至左侧文件夹归类'}</span>
+              </div>
+            </div>
+          ) : null
+        }
+      </DragOverlay>
+      </DragDropProvider>
 
       <CreateDiagramModal
         isOpen={createModalOpen}
@@ -548,6 +788,64 @@ export const DashboardPage: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {deletingFolder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs">
+          <div
+            className="w-full max-w-md mx-4 rounded-xl p-6 shadow-2xl border transition-all animate-in fade-in zoom-in-95 duration-150"
+            style={{
+              backgroundColor: 'var(--fs-surface)',
+              borderColor: 'var(--fs-border)',
+              color: 'var(--fs-text)',
+            }}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-semibold leading-6 mb-1">删除文件夹</h3>
+                <p className="text-xs leading-5 text-[var(--fs-text-muted)]">
+                  确定要删除文件夹「<span className="font-semibold text-[var(--fs-text)]">{deletingFolder.name}</span>」吗？文件夹内的{' '}
+                  <span className="font-semibold text-[var(--fs-text)]">{deletingFolder.diagramCount}</span> 张流程图不会被删除，将自动移至「未分类」。
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-5">
+              <button
+                type="button"
+                onClick={() => setDeletingFolder(null)}
+                className="px-4 py-2 rounded-lg text-sm font-medium border transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                style={{
+                  borderColor: 'var(--fs-border)',
+                  color: 'var(--fs-text-muted)',
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteFolder}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-white shadow-xs bg-rose-600 hover:bg-rose-700 transition-colors cursor-pointer"
+              >
+                确认删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all ${
+            toast.type === 'error'
+              ? 'bg-rose-600 text-white border-rose-500'
+              : 'bg-[var(--fs-surface)] text-[var(--fs-text)] border-fs-primary/40'
+          }`}
+        >
+          {toast.message}
         </div>
       )}
     </div>

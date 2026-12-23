@@ -4,6 +4,10 @@ import {
   flowEdgeSchema,
   createDiagramInputSchema,
   updateDiagramInputSchema,
+  createFolderInputSchema,
+  updateFolderInputSchema,
+  moveDiagramFolderInputSchema,
+  listQuerySchema,
   awarenessUserStateSchema,
   FLOW_NODE_TYPES,
   isFlowNodeType,
@@ -83,5 +87,21 @@ describe('@flowstudio/shared schemas', () => {
       selectedNodeIds: ['node-1'],
     };
     expect(awarenessUserStateSchema.safeParse(state).success).toBe(true);
+  });
+
+  it('validates folder schemas and listQuerySchema folderId', () => {
+    expect(createFolderInputSchema.safeParse({ name: '  支付业务  ' }).data?.name).toBe('支付业务');
+    expect(createFolderInputSchema.safeParse({ name: '   ' }).success).toBe(false);
+    expect(createFolderInputSchema.safeParse({ name: 'a'.repeat(41) }).success).toBe(false);
+
+    expect(updateFolderInputSchema.safeParse({ name: '清算流程' }).success).toBe(true);
+    expect(updateFolderInputSchema.safeParse({ name: '' }).success).toBe(false);
+
+    expect(moveDiagramFolderInputSchema.safeParse({ folderId: 'fld-1' }).success).toBe(true);
+    expect(moveDiagramFolderInputSchema.safeParse({ folderId: null }).success).toBe(true);
+    expect(moveDiagramFolderInputSchema.safeParse({ folderId: '' }).success).toBe(false);
+    expect(moveDiagramFolderInputSchema.safeParse({}).success).toBe(false);
+
+    expect(listQuerySchema.safeParse({ folderId: 'fld-1' }).success).toBe(true);
   });
 });
