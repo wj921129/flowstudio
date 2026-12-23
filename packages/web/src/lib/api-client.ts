@@ -1,6 +1,45 @@
-import type { DiagramSummary, FlowNode, FlowEdge, SnapshotSummary, SaveStatusSummary } from '@flowstudio/shared';
+import {
+  ADMIN_TOKEN_HEADER,
+  EDIT_SIGN_HEADER,
+  type AdminLoginResult,
+  type AdminSessionSummary,
+  type CreateDiagramResult,
+  type DiagramPermissionSummary,
+  type DiagramSummary,
+  type FlowEdge,
+  type FlowNode,
+  type RotateSignResult,
+  type SaveStatusSummary,
+  type SnapshotSummary,
+} from '@flowstudio/shared';
+import {
+  getAdminToken,
+  getDiagramSign,
+  removeDiagramSign,
+  setDiagramSign,
+} from '../features/auth/auth-storage.js';
 
 const API_BASE = '/api/diagrams';
+const ADMIN_BASE = '/api/admin';
+
+export function buildAuthHeaders(
+  diagramId?: string,
+  extra?: Record<string, string>,
+  explicitSign?: string,
+): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const adminToken = getAdminToken();
+  if (adminToken) headers[ADMIN_TOKEN_HEADER] = adminToken;
+  const sign = explicitSign !== undefined ? explicitSign : diagramId ? getDiagramSign(diagramId) : null;
+  if (sign) headers[EDIT_SIGN_HEADER] = sign;
+  return headers;
+}
+
+function handleForbidden(diagramId: string, status: number): void {
+  if (status === 403 && !getAdminToken()) {
+    removeDiagramSign(diagramId);
+  }
+}
 
 export const apiClient = {
   async listDiagrams(query?: string): Promise<DiagramSummary[]> {
@@ -17,14 +56,38 @@ export const apiClient = {
     return res.json();
   },
 
-  async createDiagram(input: { title: string; description?: string }): Promise<DiagramSummary> {
+  async getDiagramPermission(id: string, explicitSign?: string): Promise<DiagramPermissionSummary> {
+    const res = await fetch(`${API_BASE}/${encodeURIComponent(id)}/permission`, {
+      headers: buildAuthHeaders(id, undefined, explicitSign),
+    });
+    if (!res.ok) throw new Error(`获取图表权限失败: ${res.statusText}`);
+    return res.json();
+  },
+
+  async rotateDiagramSign(id: string): Promise<RotateSignResult> {
+    const res = await fetch(`${API_BASE}/${encodeURIComponent(id)}/sign/rotate`, {
+      method: 'POST',
+      headers: buildAuthHeaders(id),
+    });
+    if (!res.ok) {
+      handleForbidden(id, res.status);
+      throw new Error(res.status === 403 ? '无编辑权限，无法重置签名' : `重置签名失败: ${res.statusText}`);
+    }
+    const data = (await res.json()) as RotateSignResult;
+    if (data.editSign) setDiagramSign(id, data.editSign);
+    return data;
+  },
+
+  async createDiagram(input: { title: string; description?: string }): Promise<CreateDiagramResult> {
     const res = await fetch(API_BASE, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders(undefined, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(input),
     });
     if (!res.ok) throw new Error(`创建图表失败: ${res.statusText}`);
-    return res.json();
+    const created = (await res.json()) as CreateDiagramResult;
+    if (created.id && created.editSign) setDiagramSign(created.id, created.editSign);
+    return created;
   },
 
   async updateDiagram(
@@ -33,26 +96,37 @@ export const apiClient = {
   ): Promise<DiagramSummary> {
     const res = await fetch(`${API_BASE}/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders(id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(input),
     });
-    if (!res.ok) throw new Error(`更新图表失败: ${res.statusText}`);
+    if (!res.ok) {
+      handleForbidden(id, res.status);
+      throw new Error(res.status === 403 ? '无编辑权限' : `更新图表失败: ${res.statusText}`);
+    }
     return res.json();
   },
 
-  async duplicateDiagram(id: string): Promise<DiagramSummary> {
+  async duplicateDiagram(id: string): Promise<CreateDiagramResult> {
     const res = await fetch(`${API_BASE}/${encodeURIComponent(id)}/duplicate`, {
       method: 'POST',
+      headers: buildAuthHeaders(),
     });
     if (!res.ok) throw new Error(`复制图表失败: ${res.statusText}`);
-    return res.json();
+    const duplicated = (await res.json()) as CreateDiagramResult;
+    if (duplicated.id && duplicated.editSign) setDiagramSign(duplicated.id, duplicated.editSign);
+    return duplicated;
   },
 
   async deleteDiagram(id: string): Promise<void> {
     const res = await fetch(`${API_BASE}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      headers: buildAuthHeaders(id),
     });
-    if (!res.ok) throw new Error(`删除图表失败: ${res.statusText}`);
+    if (!res.ok) {
+      handleForbidden(id, res.status);
+      throw new Error(res.status === 403 ? '无编辑权限' : `删除图表失败: ${res.statusText}`);
+    }
+    removeDiagramSign(id);
   },
 
   async listSnapshots(diagramId: string): Promise<SnapshotSummary[]> {
@@ -74,20 +148,26 @@ export const apiClient = {
   ): Promise<SnapshotSummary> {
     const res = await fetch(`${API_BASE}/${encodeURIComponent(diagramId)}/snapshots`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders(diagramId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ label, triggerType }),
     });
-    if (!res.ok) throw new Error(`创建快照失败: ${res.statusText}`);
+    if (!res.ok) {
+      handleForbidden(diagramId, res.status);
+      throw new Error(res.status === 403 ? '无编辑权限' : `创建快照失败: ${res.statusText}`);
+    }
     return res.json();
   },
 
   async restoreSnapshot(diagramId: string, snapshotId: string, options?: { mode?: 'apply' | 'delta' }): Promise<{ success: boolean; message?: string; mode?: 'apply' | 'delta'; update?: string }> {
     const res = await fetch(`${API_BASE}/${encodeURIComponent(diagramId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders(diagramId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(options ?? {}),
     });
-    if (!res.ok) throw new Error(`恢复快照失败: ${res.statusText}`);
+    if (!res.ok) {
+      handleForbidden(diagramId, res.status);
+      throw new Error(res.status === 403 ? '无编辑权限' : `恢复快照失败: ${res.statusText}`);
+    }
     return res.json();
   },
 
@@ -100,9 +180,41 @@ export const apiClient = {
   async forceSave(diagramId: string): Promise<{ success: boolean; flushed: boolean; status: SaveStatusSummary }> {
     const res = await fetch(`${API_BASE}/${encodeURIComponent(diagramId)}/save`, {
       method: 'POST',
+      headers: buildAuthHeaders(diagramId),
     });
-    if (!res.ok) throw new Error(`手动保存失败: ${res.statusText}`);
+    if (!res.ok) {
+      handleForbidden(diagramId, res.status);
+      throw new Error(res.status === 403 ? '无编辑权限' : `手动保存失败: ${res.statusText}`);
+    }
     return res.json();
+  },
+
+  async loginAdmin(password: string): Promise<AdminLoginResult> {
+    const res = await fetch(`${ADMIN_BASE}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `管理员登录失败: ${res.statusText}`);
+    }
+    return data as AdminLoginResult;
+  },
+
+  async getAdminSession(): Promise<AdminSessionSummary> {
+    const res = await fetch(`${ADMIN_BASE}/session`, {
+      headers: buildAuthHeaders(),
+    });
+    if (!res.ok) return { isAdmin: false };
+    return res.json();
+  },
+
+  async logoutAdmin(): Promise<void> {
+    await fetch(`${ADMIN_BASE}/logout`, {
+      method: 'POST',
+      headers: buildAuthHeaders(),
+    });
   },
 };
 

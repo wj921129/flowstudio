@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import type { DiagramSummary, UserIdentity } from '@flowstudio/shared';
-import { Plus, Search, Sun, Moon, X, AlertTriangle, FolderKanban, Clock, LayoutTemplate, ArrowRight, Sparkles } from 'lucide-react';
+import { Plus, Search, Sun, Moon, X, AlertTriangle, FolderKanban, Clock, LayoutTemplate, ArrowRight, Sparkles, Shield } from 'lucide-react';
 import { apiClient } from '../../lib/api-client.js';
 import { DiagramCard } from './diagram-card.js';
 import { TemplateCard } from './template-card.js';
@@ -8,6 +8,7 @@ import { CreateDiagramModal } from './create-diagram-modal.js';
 import { getOrCreateUserIdentity, saveUserNickname } from '../collaboration/user-identity.js';
 import { NicknameModal } from '../collaboration/nickname-modal.js';
 import { BrandLogo } from '../../components/brand-logo.js';
+import { getDiagramSign, useAdminStore, useSecretTrigger } from '../auth/index.js';
 import { TEMPLATES_REGISTRY, type DiagramTemplate, type TemplateCategory } from '../sidebar/templates/index.js';
 
 type DashboardView = 'all' | 'recent' | 'templates';
@@ -36,6 +37,9 @@ export const DashboardPage: React.FC = () => {
   const [activeView, setActiveView] = useState<DashboardView>('all');
   const [templateCategory, setTemplateCategory] = useState<'all' | TemplateCategory>('all');
   const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
+  const isAdmin = useAdminStore((s) => s.isAdmin);
+  const openAdminModal = useAdminStore((s) => s.openModal);
+  const triggerSecretAdmin = useSecretTrigger(openAdminModal);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark');
@@ -77,7 +81,11 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleInlineRename = async (id: string, newTitle: string) => {
-    await apiClient.updateDiagram(id, { title: newTitle });
+    try {
+      await apiClient.updateDiagram(id, { title: newTitle });
+    } catch (err: any) {
+      alert(err?.message || '重命名失败');
+    }
     loadDiagrams(searchQuery);
   };
 
@@ -87,7 +95,11 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    await apiClient.deleteDiagram(id);
+    try {
+      await apiClient.deleteDiagram(id);
+    } catch (err: any) {
+      alert(err?.message || '删除失败');
+    }
     loadDiagrams(searchQuery);
   };
 
@@ -95,7 +107,11 @@ export const DashboardPage: React.FC = () => {
     if (!deletingDiagram) return;
     const id = deletingDiagram.id;
     setDeletingDiagram(null);
-    await apiClient.deleteDiagram(id);
+    try {
+      await apiClient.deleteDiagram(id);
+    } catch (err: any) {
+      alert(err?.message || '删除失败');
+    }
     loadDiagrams(searchQuery);
   };
 
@@ -179,7 +195,10 @@ export const DashboardPage: React.FC = () => {
           className="md:w-56 xl:w-60 md:border-r md:px-5 px-3 shrink-0 h-full flex items-center gap-2.5"
           style={{ borderColor: 'var(--fs-border)' }}
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-bold text-white shadow-md bg-fs-primary shrink-0">
+          <div
+            onClick={triggerSecretAdmin}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-bold text-white shadow-md bg-fs-primary shrink-0 select-none"
+          >
             <BrandLogo className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
@@ -218,6 +237,17 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={openAdminModal}
+                aria-label="管理员模式"
+                title="管理员模式"
+                className="p-1.5 sm:p-2 rounded-lg border border-fs-primary/40 bg-fs-primary/10 text-fs-primary hover:bg-fs-primary/20 transition-colors cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
@@ -445,6 +475,7 @@ export const DashboardPage: React.FC = () => {
                     <DiagramCard
                       key={d.id}
                       diagram={d}
+                      canManage={isAdmin || Boolean(getDiagramSign(d.id))}
                       onOpen={handleOpenDiagram}
                       onRenameTitle={handleInlineRename}
                       onDuplicate={handleDuplicate}

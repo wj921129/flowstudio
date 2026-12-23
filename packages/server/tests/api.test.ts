@@ -41,12 +41,17 @@ describe('Diagrams REST API', () => {
     const patchRes = await app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${created.id}`,
+      headers: { 'x-edit-sign': created.editSign },
       payload: { title: '风控审批图 V2' },
     });
     expect(patchRes.statusCode).toBe(200);
     expect(patchRes.json().title).toBe('风控审批图 V2');
 
-    const delRes = await app.inject({ method: 'DELETE', url: `/api/diagrams/${created.id}` });
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/diagrams/${created.id}`,
+      headers: { 'x-edit-sign': created.editSign },
+    });
     expect(delRes.statusCode).toBe(204);
   });
 
@@ -96,6 +101,7 @@ describe('Diagrams REST API', () => {
     const badPatch = await app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${d1.id}`,
+      headers: { 'x-edit-sign': d1.editSign },
       payload: { thumbnail: oversizedThumb },
     });
     expect(badPatch.statusCode).toBe(400);

@@ -82,10 +82,13 @@ describe('AI 批次 Cherry-Pick 精细化撤回', () => {
     expect(edgeDiff).toBeTruthy();
     const edgeId = edgeDiff.entityId as string;
 
+    const editSign = server.repo.getDiagramEditSign(diagramId)!;
+
     // Cherry-Pick：只撤回 node-a
     const revertRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagramId}/ai-batches/${batchId}/revert-items`,
+      headers: { 'x-edit-sign': editSign },
       payload: { entityIds: ['node-a'] },
     });
     expect(revertRes.statusCode).toBe(200);
@@ -119,6 +122,7 @@ describe('AI 批次 Cherry-Pick 精细化撤回', () => {
     const repeatRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagramId}/ai-batches/${batchId}/revert-items`,
+      headers: { 'x-edit-sign': editSign },
       payload: { entityIds: ['node-a'] },
     });
     expect(repeatRes.statusCode).toBe(400);
@@ -127,6 +131,7 @@ describe('AI 批次 Cherry-Pick 精细化撤回', () => {
     const invalidRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagramId}/ai-batches/${batchId}/revert-items`,
+      headers: { 'x-edit-sign': editSign },
       payload: { entityIds: [] },
     });
     expect(invalidRes.statusCode).toBe(400);

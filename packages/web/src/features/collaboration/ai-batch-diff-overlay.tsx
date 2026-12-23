@@ -11,6 +11,8 @@ import { useFlowStore } from '../../stores/flow-store';
 import { useCollaboration } from './collaboration-provider';
 import { sanitizeDiagramId } from './ai-batch-banner';
 import { toWorldPosition } from '../canvas/utils/group-calculator';
+import { buildAuthHeaders } from '../../lib/api-client';
+import { usePresentationStore } from '../presentation';
 
 export const AiBatchDiffOverlay: React.FC = () => {
   const aiReviewActive = useFlowStore((s) => s.aiReviewActive);
@@ -23,6 +25,7 @@ export const AiBatchDiffOverlay: React.FC = () => {
   const edges = useFlowStore((s) => s.edges);
   const showToast = useFlowStore((s) => s.showToast);
   const collab = useCollaboration();
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   const [batchRecord, setBatchRecord] = useState<AiBatchRecord | null>(null);
   const [revertingIds, setRevertingIds] = useState<Set<string>>(new Set());
@@ -51,17 +54,17 @@ export const AiBatchDiffOverlay: React.FC = () => {
   }, [cleanDiagramId, aiReviewActive, aiReviewBatchId]);
 
   useEffect(() => {
-    if (aiReviewActive) {
+    if (aiReviewActive && !isReadOnly) {
       fetchBatchDetail();
     } else {
       setBatchRecord(null);
       setDismissedEntityIds(new Set());
     }
-  }, [aiReviewActive, fetchBatchDetail]);
+  }, [aiReviewActive, isReadOnly, fetchBatchDetail]);
 
   // 单点 Cherry-Pick 撤回
   const handleRevertSingleItem = async (entityId: string) => {
-    if (!cleanDiagramId || !batchRecord) return;
+    if (isReadOnly || !cleanDiagramId || !batchRecord) return;
     setRevertingIds((prev) => new Set(prev).add(entityId));
 
     try {
@@ -69,7 +72,7 @@ export const AiBatchDiffOverlay: React.FC = () => {
         `/api/diagrams/${cleanDiagramId}/ai-batches/${batchRecord.batchId}/revert-items`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: buildAuthHeaders(cleanDiagramId, { 'Content-Type': 'application/json' }),
           body: JSON.stringify({ entityIds: [entityId] }),
         }
       );

@@ -160,3 +160,7 @@ export const aiBatchEntityDiffSchema = z.object({
   afterState: z.record(z.string(), z.unknown()).nullable(),
   reverted: z.boolean().optional(),
 });
+
+export const adminLoginInputSchema = z.object({
+  password: z.string().min(1, '请输入管理员密码').max(200, '密码长度不能超过 200 字符'),
+});

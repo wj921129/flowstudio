@@ -19,6 +19,7 @@ import { instantiateTemplate, TEMPLATES_REGISTRY, type DiagramTemplate } from '.
 import { TemplateConfirmModal } from '../features/sidebar/components/template-confirm-modal';
 import { CopilotPanel } from '../features/copilot/copilot-panel';
 import { usePresentationStore, parseReadOnlyFromLocation } from '../features/presentation';
+import { AdminModal } from '../features/auth';
 import { ErrorBoundary, exportEmergencyDiagramJson } from '../components/error-boundary';
 
 /**
@@ -36,8 +37,11 @@ const EditorWorkspace: React.FC<{ diagramId: string }> = ({ diagramId }) => {
 
   // 节点变化防抖上报缩略图至服务端（含清空画布时清空陈旧缩略图）
   const isSynced = collab?.isSynced ?? false;
+  const isPresenting = usePresentationStore((s) => s.isPresenting);
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
+
   useEffect(() => {
-    if (!isSynced) return;
+    if (!isSynced || isReadOnly) return;
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
@@ -46,13 +50,14 @@ const EditorWorkspace: React.FC<{ diagramId: string }> = ({ diagramId }) => {
         await apiClient.updateDiagram(diagramId, { thumbnail });
       } catch (err) {
         console.warn('[EditorWorkspace] 自动同步缩略图异常:', err);
+        collab?.refreshPermission();
       }
     }, 2000);
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [nodes, edges, diagramId, isSynced]);
+  }, [nodes, edges, diagramId, isSynced, isReadOnly]);
 
   const handleApplyTemplate = (template: DiagramTemplate) => {
     if (nodes.length === 0) {
@@ -75,7 +80,7 @@ const EditorWorkspace: React.FC<{ diagramId: string }> = ({ diagramId }) => {
   };
 
   useEffect(() => {
-    if (!isSynced || appliedUrlTemplateRef.current) return;
+    if (!isSynced || isReadOnly || appliedUrlTemplateRef.current) return;
     const hash = window.location.hash;
     const qIdx = hash.indexOf('?');
     if (qIdx === -1) return;
@@ -129,9 +134,6 @@ const EditorWorkspace: React.FC<{ diagramId: string }> = ({ diagramId }) => {
       collab.bridge.applyTheme(theme, preserveManual);
     }
   };
-
-  const isPresenting = usePresentationStore((s) => s.isPresenting);
-  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-fs-bg text-fs-text">
@@ -197,8 +199,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handleHashChange = () => {
-      setCurrentHash(window.location.hash || '#/');
+      const nextHash = window.location.hash || '#/';
+      setCurrentHash(nextHash);
       usePresentationStore.getState().setReadOnly(parseReadOnlyFromLocation());
+      if (!nextHash.startsWith('#/diagram/')) {
+        usePresentationStore.getState().setPermissionReadOnly(false);
+      }
     };
 
     window.addEventListener('hashchange', handleHashChange);
@@ -224,6 +230,7 @@ export const App: React.FC = () => {
         ) : (
           <DashboardPage />
         )}
+        <AdminModal />
       </Providers>
     </ErrorBoundary>
   );

@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import * as Y from 'yjs';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import type { UserIdentity } from '@flowstudio/shared';
+import type { DiagramPermissionRole, RotateSignResult, UserIdentity } from '@flowstudio/shared';
 import type { CollaborationConnectionStatus } from './types.js';
 import { YjsDiagramBridge } from './yjs-doc-bridge.js';
 import { CollaborativeUndoManager } from './undo-manager.js';
@@ -15,6 +15,16 @@ import { useSidebarStore } from '../sidebar/sidebar-store.js';
 import { bindCommentsYjs, useCommentsStore } from '../comments/index.js';
 import { EdgeRoutingManager } from '../canvas/custom-edges/edge-routing-manager.js';
 import { apiClient } from '../../lib/api-client.js';
+import { usePresentationStore } from '../presentation/presentation-store.js';
+import {
+  buildWsAuthToken,
+  extractSignFromLocation,
+  getDiagramSign,
+  removeDiagramSign,
+  setDiagramSign,
+  stripSignFromLocation,
+  useAdminStore,
+} from '../auth/index.js';
 
 export interface CollaborationContextValue {
   diagramId: string;
@@ -25,6 +35,12 @@ export interface CollaborationContextValue {
   connectionStatus: CollaborationConnectionStatus;
   isSynced: boolean;
   currentUser: UserIdentity;
+  permissionRole: DiagramPermissionRole | 'checking';
+  canEdit: boolean;
+  hasSign: boolean;
+  editSign: string | null;
+  refreshPermission: () => Promise<void>;
+  rotateSign: () => Promise<RotateSignResult>;
   updateNickname: (name: string) => void;
   broadcastCursor: (cursor: { x: number; y: number } | null) => void;
   broadcastViewport?: (viewport: { x: number; y: number; zoom: number }) => void;
@@ -57,17 +73,99 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
   const [isSynced, setIsSynced] = useState(false);
   const [session, setSession] = useState<CollaborationSession | null>(null);
   const [epochGeneration, setEpochGeneration] = useState(0);
+  const [permissionRole, setPermissionRole] = useState<DiagramPermissionRole | 'checking'>('checking');
+  const [canEdit, setCanEdit] = useState(false);
+  const [hasSign, setHasSign] = useState(false);
+  const [editSign, setEditSign] = useState<string | null>(null);
+
+  const authVersion = useAdminStore((s) => s.authVersion);
+  const sessionRef = useRef<CollaborationSession | null>(null);
+  sessionRef.current = session;
+  const wsScopeRef = useRef<string | null>(null);
+  const permissionReqIdRef = useRef(0);
 
   const selectedNodeIds = useFlowStore((s) => s.selectedNodeIds);
   const spotlightActive = useFlowStore((s) => s.spotlightActive);
   const spotlightTargetId = useFlowStore((s) => s.spotlightTargetId);
 
-  // 初始化协同会话：在统一的 useEffect 中创建与销毁，彻底杜绝 React 19 StrictMode 下 useMemo 持有已销毁 dead 实例的回归问题
+  const refreshPermission = useCallback(async (allowUrlSign = false, skipSendToken = false) => {
+    const reqId = ++permissionReqIdRef.current;
+    const urlSign = allowUrlSign ? extractSignFromLocation() : null;
+    const hadLocalSign = Boolean(getDiagramSign(diagramId));
+    try {
+      const perm = await apiClient.getDiagramPermission(diagramId, urlSign ?? undefined);
+      if (reqId !== permissionReqIdRef.current) return;
+      if (urlSign) {
+        if (perm.role === 'owner' && perm.canEdit) {
+          setDiagramSign(diagramId, urlSign);
+        } else if (perm.role === 'readonly') {
+          if (hadLocalSign) removeDiagramSign(diagramId);
+          useFlowStore.getState().showToast('编辑签名无效或已重置，已进入只读模式');
+        }
+        stripSignFromLocation();
+      } else if (!perm.canEdit && hadLocalSign) {
+        removeDiagramSign(diagramId);
+        useFlowStore.getState().showToast('编辑签名已失效，已切换为只读模式');
+      }
+      setPermissionRole(perm.role);
+      setCanEdit(perm.canEdit);
+      setHasSign(perm.hasSign);
+      setEditSign(perm.editSign ?? null);
+      const prevScope = wsScopeRef.current;
+      const nextScope = perm.canEdit ? 'read-write' : 'readonly';
+      wsScopeRef.current = nextScope;
+      usePresentationStore.getState().setPermissionReadOnly(!perm.canEdit);
+      if (!skipSendToken && sessionRef.current?.provider && prevScope && prevScope !== nextScope) {
+        sessionRef.current.provider.sendToken();
+      }
+    } catch {
+      if (reqId !== permissionReqIdRef.current) return;
+      setPermissionRole('readonly');
+      setCanEdit(false);
+      setEditSign(null);
+      wsScopeRef.current = 'readonly';
+      usePresentationStore.getState().setPermissionReadOnly(true);
+    }
+  }, [diagramId]);
+
+  const rotateSign = useCallback(async () => {
+    try {
+      const rotated = await apiClient.rotateDiagramSign(diagramId);
+      setHasSign(true);
+      setEditSign(rotated.editSign);
+      setCanEdit(true);
+      wsScopeRef.current = 'read-write';
+      usePresentationStore.getState().setPermissionReadOnly(false);
+      return rotated;
+    } catch (err) {
+      await refreshPermission(false);
+      throw err;
+    }
+  }, [diagramId, refreshPermission]);
+
+  const prevDiagramIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const isDiagramSwitch = prevDiagramIdRef.current !== diagramId;
+    prevDiagramIdRef.current = diagramId;
+    if (isDiagramSwitch) {
+      setPermissionRole('checking');
+      setCanEdit(false);
+      setEditSign(null);
+      wsScopeRef.current = null;
+      usePresentationStore.getState().setPermissionReadOnly(true);
+    }
+    refreshPermission(true);
+    return () => {
+      permissionReqIdRef.current += 1;
+    };
+  }, [diagramId, authVersion, refreshPermission]);
+
   useEffect(() => {
     useSidebarStore.getState().reset();
     useRemoteUsersStore.getState().reset();
     setIsSynced(false);
     setConnectionStatus('connecting');
+    wsScopeRef.current = null;
 
     const d = new Y.Doc();
     const b = new YjsDiagramBridge(d, { localClientId: currentUser.clientId });
@@ -86,6 +184,7 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
       websocketProvider: ws,
       name: diagramId,
       document: d,
+      token: () => buildWsAuthToken(diagramId),
     });
     p.attach();
 
@@ -97,6 +196,14 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
       if (status === 'connected') setConnectionStatus('connected');
       else if (status === 'connecting') setConnectionStatus('connecting');
       else setConnectionStatus('disconnected');
+    };
+
+    const handleAuthenticated = ({ scope }: { scope: string }) => {
+      wsScopeRef.current = scope;
+      if (scope === 'readonly') {
+        usePresentationStore.getState().setPermissionReadOnly(true);
+        refreshPermission(Boolean(extractSignFromLocation()), true);
+      }
     };
 
     let isCancelled = false;
@@ -116,7 +223,9 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
         } else {
           apiClient.getDiagram(diagramId).then((meta) => {
             if (isCancelled || !meta?.title) return;
-            b.setTitle(meta.title, 'system:init');
+            if (wsScopeRef.current === 'read-write') {
+              b.setTitle(meta.title, 'system:init');
+            }
             useFlowStore.setState({ diagramTitle: meta.title });
           }).catch(() => {});
         }
@@ -124,6 +233,7 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
     };
 
     p.on('status', handleStatus);
+    p.on('authenticated', handleAuthenticated);
     p.on('synced', handleSynced);
 
     const unbindStore = useFlowStore.getState().bindCollaboration(b, u);
@@ -143,6 +253,7 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
         connectTimer = null;
       }
       p.off('status', handleStatus);
+      p.off('authenticated', handleAuthenticated);
       p.off('synced', handleSynced);
       epochGuard.destroy();
       unbindStore();
@@ -160,7 +271,7 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
       useSidebarStore.getState().reset();
       setSession(null);
     };
-  }, [diagramId, wsUrl, currentUser.clientId, epochGeneration]);
+  }, [diagramId, wsUrl, currentUser.clientId, epochGeneration, authVersion]);
 
   // 首次访问自动弹窗提醒
   useEffect(() => {
@@ -193,6 +304,12 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
       connectionStatus,
       isSynced,
       currentUser,
+      permissionRole,
+      canEdit,
+      hasSign,
+      editSign,
+      refreshPermission: () => refreshPermission(false),
+      rotateSign,
       updateNickname: handleUpdateNickname,
       broadcastCursor,
       broadcastViewport,
@@ -204,6 +321,12 @@ export const CollaborationProvider: React.FC<CollaborationProviderProps> = ({
     connectionStatus,
     isSynced,
     currentUser,
+    permissionRole,
+    canEdit,
+    hasSign,
+    editSign,
+    refreshPermission,
+    rotateSign,
     handleUpdateNickname,
     broadcastCursor,
     broadcastViewport,

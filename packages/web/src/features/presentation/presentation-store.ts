@@ -3,6 +3,8 @@ import type { FlowNode, XYPosition } from '@flowstudio/shared';
 
 export interface PresentationState {
   isReadOnly: boolean;
+  isUrlReadOnly: boolean;
+  isPermissionReadOnly: boolean;
   isPresenting: boolean;
   presentationIndex: number;
   storyboardNodeIds: string[];
@@ -11,6 +13,7 @@ export interface PresentationState {
   watermarkCustomText: string;
 
   setReadOnly: (readOnly: boolean) => void;
+  setPermissionReadOnly: (readOnly: boolean) => void;
   startPresentation: (nodes: FlowNode[]) => void;
   stopPresentation: () => void;
   nextStep: () => void;
@@ -75,6 +78,8 @@ export function buildStoryboardSequence(nodes: FlowNode[]): string[] {
 
 export const usePresentationStore = create<PresentationState>((set, get) => ({
   isReadOnly: parseReadOnlyFromLocation(),
+  isUrlReadOnly: parseReadOnlyFromLocation(),
+  isPermissionReadOnly: false,
   isPresenting: false,
   presentationIndex: 0,
   storyboardNodeIds: [],
@@ -82,10 +87,17 @@ export const usePresentationStore = create<PresentationState>((set, get) => ({
   isWatermarkEnabled: parseReadOnlyFromLocation(),
   watermarkCustomText: '内部机密·严禁外传',
 
-  setReadOnly: (isReadOnly) =>
+  setReadOnly: (isUrlReadOnly) =>
     set({
-      isReadOnly,
-      isWatermarkEnabled: isReadOnly ? true : get().isWatermarkEnabled,
+      isUrlReadOnly,
+      isReadOnly: isUrlReadOnly || get().isPermissionReadOnly,
+      isWatermarkEnabled: isUrlReadOnly ? true : get().isWatermarkEnabled,
+    }),
+
+  setPermissionReadOnly: (isPermissionReadOnly) =>
+    set({
+      isPermissionReadOnly,
+      isReadOnly: get().isUrlReadOnly || isPermissionReadOnly,
     }),
 
   startPresentation: (nodes) => {

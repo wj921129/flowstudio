@@ -53,7 +53,7 @@ export const CommentsLayer: React.FC = () => {
 
   const handleCanvasClick = useCallback(
     (e: React.MouseEvent) => {
-      if (!isCommentMode) return;
+      if (isReadOnly || !isCommentMode) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -114,7 +114,7 @@ export const CommentsLayer: React.FC = () => {
 
       setNewCommentDraft(flowPos, targetInfo);
     },
-    [isCommentMode, newCommentDraftPosition, screenToFlowPosition, nodes, edges, setNewCommentDraft, setCommentMode]
+    [isReadOnly, isCommentMode, newCommentDraftPosition, screenToFlowPosition, nodes, edges, setNewCommentDraft, setCommentMode]
   );
 
   const handleNotificationClick = () => {

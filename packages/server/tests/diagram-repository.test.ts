@@ -81,4 +81,31 @@ describe('DiagramRepository', () => {
     expect(page2).toHaveLength(2);
     expect(page1[0].id).not.toBe(page2[0].id);
   });
+
+  it('生成唯一 editSign、读接口不泄露且支持重置签名与 admin_sessions 持久化清理', () => {
+    const d1 = repo.createDiagram({ title: '权限图A' });
+    const d2 = repo.duplicateDiagram(d1.id)!;
+    expect(d1.editSign.length).toBeGreaterThanOrEqual(20);
+    expect(d2.editSign.length).toBeGreaterThanOrEqual(20);
+    expect(d2.editSign).not.toBe(d1.editSign);
+
+    expect('editSign' in (repo.getDiagramById(d1.id) as any)).toBe(false);
+    expect('edit_sign' in (repo.listDiagrams()[0] as any)).toBe(false);
+    expect(repo.getDiagramEditSign(d1.id)).toBe(d1.editSign);
+    expect(repo.getDiagramEditSign('missing')).toBeNull();
+
+    const rotated = repo.rotateDiagramEditSign(d1.id)!;
+    expect(rotated.editSign).not.toBe(d1.editSign);
+    expect(repo.getDiagramEditSign(d1.id)).toBe(rotated.editSign);
+    expect(repo.rotateDiagramEditSign('missing')).toBeNull();
+
+    const now = Date.now();
+    repo.insertAdminSession('hash-valid', now + 60_000);
+    repo.insertAdminSession('hash-expired', now - 1_000);
+    expect(repo.getAdminSession('hash-valid')?.expiresAt).toBe(now + 60_000);
+    expect(repo.purgeExpiredAdminSessions(now)).toBe(1);
+    expect(repo.getAdminSession('hash-expired')).toBeNull();
+    expect(repo.deleteAdminSession('hash-valid')).toBe(true);
+    expect(repo.getAdminSession('hash-valid')).toBeNull();
+  });
 });

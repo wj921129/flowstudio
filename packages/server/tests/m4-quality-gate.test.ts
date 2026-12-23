@@ -92,11 +92,14 @@ describe('M4 Quality Gate: End-to-End Human-AI Co-Governance Verification', () =
     });
     expect(scaffoldRes.statusCode).toBe(200);
 
+    const editSign = server.repo.getDiagramEditSign(diagId)!;
+
     // 4. 同事在浏览器中打开该图（真实的 WebSocket 协同客户端连接）
     const humanDoc = new Y.Doc();
     const humanProvider = new HocuspocusProvider({
       url: wsUrl,
       name: diagId,
+      token: `sign:${editSign}`,
       document: humanDoc,
       WebSocketPolyfill: WebSocket as any,
     });
@@ -170,6 +173,7 @@ describe('M4 Quality Gate: End-to-End Human-AI Co-Governance Verification', () =
     const revertRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagId}/ai-batches/${aiBatchId}/revert`,
+      headers: { 'x-edit-sign': editSign },
     });
     expect(revertRes.statusCode).toBe(200);
     expect(revertRes.json().success).toBe(true);

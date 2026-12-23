@@ -10,6 +10,8 @@ import { DocumentWriter } from './collaboration/document-writer.js';
 import { AutoSnapshotScheduler } from './collaboration/auto-snapshot.js';
 import { SaveStatusTracker } from './collaboration/save-status.js';
 import { diagramRoutes } from './routes/diagrams.js';
+import { adminRoutes } from './routes/admin.js';
+import { PermissionService, parseTrustProxy } from './auth/permission-service.js';
 import { mcpPlugin } from './mcp/mcp-server.js';
 import { AiBatchManager } from './collaboration/ai-batch-manager.js';
 import type { Hocuspocus } from '@hocuspocus/server';
@@ -22,6 +24,8 @@ export interface BuildServerOptions {
   serverBaseUrl?: string;
   enableMcpListDiagrams?: boolean;
   enableMcpResources?: boolean;
+  adminPassword?: string;
+  trustProxy?: boolean | string | string[];
 }
 
 export interface ServerContext {
@@ -32,17 +36,19 @@ export interface ServerContext {
   saveStatus: SaveStatusTracker;
   aiBatchManager: AiBatchManager;
   autoSnapshot: AutoSnapshotScheduler;
+  permissionService: PermissionService;
 }
 
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<ServerContext> {
-  const app = fastify({ logger: false });
+  const app = fastify({ logger: false, trustProxy: parseTrustProxy(options.trustProxy) });
 
   // 初始化数据库与协同服务
   const db = initDatabase(options.dbPath);
   const repo = new DiagramRepository(db);
+  const permissionService = new PermissionService(repo, { adminPassword: options.adminPassword });
   const saveStatus = new SaveStatusTracker(repo);
-  const hocuspocus = createCollaborationServer(repo, { saveStatus });
+  const hocuspocus = createCollaborationServer(repo, { saveStatus, permissionService });
   const writer = new DocumentWriter(repo, hocuspocus, saveStatus);
   const aiBatchManager = new AiBatchManager(repo, writer);
   const autoSnapshot = new AutoSnapshotScheduler(repo, writer, {
@@ -66,6 +72,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   });
 
   // 注册 REST API 路由
+  await app.register(adminRoutes, {
+    prefix: '/api/admin',
+    permissionService,
+  });
+
   await app.register(diagramRoutes, {
     prefix: '/api/diagrams',
     repo,
@@ -74,6 +85,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     writer,
     saveStatus,
     autoSnapshot,
+    permissionService,
   });
 
   app.get('/health', async () => ({ status: 'ok', service: 'flowstudio' }));
@@ -190,5 +202,5 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     db.close();
   });
 
-  return { app, repo, hocuspocus, writer, saveStatus, aiBatchManager, autoSnapshot };
+  return { app, repo, hocuspocus, writer, saveStatus, aiBatchManager, autoSnapshot, permissionService };
 }

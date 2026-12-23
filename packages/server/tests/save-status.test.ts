@@ -71,6 +71,7 @@ describe('保存状态信号与手动保存', () => {
     const res = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagram.id}/save`,
+      headers: { 'x-edit-sign': diagram.editSign },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
@@ -189,12 +190,15 @@ describe('保存状态信号与手动保存', () => {
       url: '/api/diagrams',
       payload: { title: '待驱逐协同图' },
     });
-    const diagramId = createRes.json().id as string;
+    const created = createRes.json();
+    const diagramId = created.id as string;
+    const authHeaders = { 'x-edit-sign': created.editSign as string };
 
     const clientDoc = new Y.Doc();
     const provider = new HocuspocusProvider({
       url: `ws://127.0.0.1:${addr.port}/collaboration`,
       name: diagramId,
+      token: `sign:${created.editSign}`,
       document: clientDoc,
       WebSocketPolyfill: WebSocket as any,
     });
@@ -205,7 +209,7 @@ describe('保存状态信号与手动保存', () => {
     });
 
     // 触发一次手动保存，确保内存 SaveStatusTracker 缓存了 lastSavedAt
-    await server.app.inject({ method: 'POST', url: `/api/diagrams/${diagramId}/save` });
+    await server.app.inject({ method: 'POST', url: `/api/diagrams/${diagramId}/save`, headers: authHeaders });
     expect(server.hocuspocus.getConnectionsCount()).toBe(1);
 
     const closedPromise = new Promise<void>((resolve) => {
@@ -218,6 +222,7 @@ describe('保存状态信号与手动保存', () => {
     const delRes = await server.app.inject({
       method: 'DELETE',
       url: `/api/diagrams/${diagramId}`,
+      headers: authHeaders,
     });
     expect(delRes.statusCode).toBe(204);
 

@@ -24,13 +24,22 @@ import {
   Tv,
   Shield,
   Lock,
-  Copy,
+  KeyRound,
+  RotateCcw,
   MoreHorizontal,
 } from 'lucide-react';
 import { DEFAULT_DIAGRAM_TITLE, parseDrawioXml, parseBpmnXml, diagramToBpmnXml } from '@flowstudio/shared';
 import { useFlowStore } from '../../stores/flow-store';
 import { useCommentsStore } from '../comments';
 import { usePresentationStore } from '../presentation';
+import { useCollaboration } from '../collaboration/collaboration-provider';
+import {
+  buildEditShareUrl,
+  buildReadOnlyShareUrl,
+  useAdminStore,
+  useSecretTrigger,
+} from '../auth';
+import { BrandLogo } from '../../components/brand-logo';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { Tooltip } from '../../components/tooltip';
 import { sanitizeNodes, sanitizeEdges } from '../../lib/storage';
@@ -72,9 +81,14 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
   const setCopilotOpen = useFlowStore((s) => s.setCopilotOpen);
 
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
+  const isUrlReadOnly = usePresentationStore((s) => s.isUrlReadOnly);
   const isWatermarkEnabled = usePresentationStore((s) => s.isWatermarkEnabled);
   const toggleWatermark = usePresentationStore((s) => s.toggleWatermark);
   const startPresentation = usePresentationStore((s) => s.startPresentation);
+  const collab = useCollaboration();
+  const isAdmin = useAdminStore((s) => s.isAdmin);
+  const openAdminModal = useAdminStore((s) => s.openModal);
+  const triggerSecretAdmin = useSecretTrigger(openAdminModal);
 
   const [editingTitle, setEditingTitle] = useState(storeTitle);
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -152,6 +166,7 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
   };
 
   const handleTitleBlur = async () => {
+    if (isReadOnly) return;
     if (isEscapingRef.current) {
       isEscapingRef.current = false;
       return;
@@ -165,6 +180,7 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
         await apiClient.updateDiagram(diagramId, { title: finalTitle });
       } catch (err) {
         console.error('[TopBar] 同步标题失败:', err);
+        collab?.refreshPermission();
       }
     }
   };
@@ -190,36 +206,40 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
   }, []);
 
   const handleCopyEditLink = async () => {
+    if (!diagramId || !collab?.editSign) return;
     try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('readonly');
-      url.searchParams.delete('mode');
-      url.searchParams.delete('view');
-      const cleanUrl = url.toString().replace('?readonly=true', '').replace('&readonly=true', '');
-      await navigator.clipboard.writeText(cleanUrl);
-      showToast('已复制局域网协作编辑链接');
+      await navigator.clipboard.writeText(buildEditShareUrl(diagramId, collab.editSign));
+      showToast('已复制可编辑授权链接');
       setIsShareOpen(false);
     } catch {
-      showToast('复制失败，请手动复制浏览器地址栏');
+      showToast('复制失败，请检查浏览器剪贴板权限');
     }
   };
 
   const handleCopyReadOnlyLink = async () => {
+    if (!diagramId) return;
     try {
-      const currentUrl = window.location.href;
-      let targetUrl = currentUrl;
-      if (!targetUrl.includes('readonly=true')) {
-        targetUrl = targetUrl.includes('?')
-          ? `${targetUrl}&readonly=true`
-          : targetUrl.includes('#')
-          ? `${targetUrl}?readonly=true`
-          : `${targetUrl}?readonly=true`;
-      }
-      await navigator.clipboard.writeText(targetUrl);
-      showToast('已复制只读安全分享链接 (?readonly=true)');
+      await navigator.clipboard.writeText(buildReadOnlyShareUrl(diagramId));
+      showToast('已复制只读分享链接');
       setIsShareOpen(false);
     } catch {
-      showToast('复制失败，请手动复制浏览器地址栏');
+      showToast('复制失败，请检查浏览器剪贴板权限');
+    }
+  };
+
+  const handleRotateSign = async () => {
+    if (!collab?.canEdit) return;
+    const isFirstSign = !collab.hasSign;
+    const ok = isFirstSign
+      ? true
+      : window.confirm('重置后此前发出的所有可编辑链接将立即失效，在线协作者将降级为只读。确定重置吗？');
+    if (!ok) return;
+    try {
+      await collab.rotateSign();
+      showToast(isFirstSign ? '已生成编辑签名' : '已重置编辑签名，旧链接已失效');
+      setIsShareOpen(false);
+    } catch (err: any) {
+      showToast(err?.message || '操作失败');
     }
   };
 
@@ -390,6 +410,12 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
     >
       {/* 左侧：返回图列表 + 分隔线 + 可编辑图表标题 */}
       <div className="flex items-center gap-3 min-w-0">
+        <div
+          onClick={triggerSecretAdmin}
+          className="flex items-center justify-center w-6 h-6 rounded-md bg-fs-primary/10 text-fs-primary shrink-0 select-none"
+        >
+          <BrandLogo className="w-3.5 h-3.5" />
+        </div>
         <button
           type="button"
           onClick={() => {
@@ -425,7 +451,7 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
           {isReadOnly && (
             <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-medium select-none">
               <Lock className="w-3 h-3" />
-              <span className="hidden md:inline">只读模式</span>
+              <span className="hidden md:inline">{isUrlReadOnly ? '只读模式' : '仅可查看'}</span>
             </span>
           )}
 
@@ -438,6 +464,17 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
       </div>
 
       <div className="flex items-center gap-1.5 lg:gap-2 xl:gap-2.5 shrink-0">
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openAdminModal}
+            aria-label="管理员模式"
+            title="管理员模式"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-fs-primary/40 bg-fs-primary/10 text-fs-primary hover:bg-fs-primary/20 transition-colors cursor-pointer"
+          >
+            <Shield className="w-3.5 h-3.5" />
+          </button>
+        )}
         <CollaboratorAvatars />
 
         <div className="relative" ref={shareDropdownRef}>
@@ -461,26 +498,49 @@ export const TopBar: React.FC<TopBarProps> = ({ diagramId, className = '' }) => 
               </div>
               <button
                 type="button"
-                onClick={handleCopyEditLink}
-                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-fs-bg transition-colors cursor-pointer text-fs-text"
-              >
-                <div className="flex flex-col">
-                  <span className="font-semibold text-xs">协作编辑链接</span>
-                  <span className="text-[10px] text-fs-text-muted">允许局域网成员共同编辑</span>
-                </div>
-                <Copy className="w-3.5 h-3.5 text-fs-text-muted" />
-              </button>
-              <button
-                type="button"
                 onClick={handleCopyReadOnlyLink}
                 className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-fs-bg transition-colors cursor-pointer text-fs-text"
               >
                 <div className="flex flex-col">
-                  <span className="font-semibold text-xs text-amber-600 dark:text-amber-400">只读安全分享链接</span>
-                  <span className="text-[10px] text-fs-text-muted">禁用写操作，仅允许查看</span>
+                  <span className="font-semibold text-xs">复制只读链接</span>
+                  <span className="text-[10px] text-fs-text-muted">默认仅允许查看，无写权限</span>
                 </div>
-                <Lock className="w-3.5 h-3.5 text-amber-500" />
+                <Lock className="w-3.5 h-3.5 text-fs-text-muted" />
               </button>
+              {collab?.canEdit && (
+                <>
+                  <button
+                    type="button"
+                    disabled={!collab.editSign}
+                    onClick={handleCopyEditLink}
+                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-fs-bg transition-colors cursor-pointer text-fs-text disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-xs text-fs-primary">复制可编辑链接</span>
+                      <span className="text-[10px] text-fs-text-muted">
+                        {collab.editSign ? '含签名，授权对方协作编辑' : '旧图尚未生成签名'}
+                      </span>
+                    </div>
+                    <KeyRound className="w-3.5 h-3.5 text-fs-primary" />
+                  </button>
+                  <div className="h-px bg-fs-border my-1" />
+                  <button
+                    type="button"
+                    onClick={handleRotateSign}
+                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-fs-bg transition-colors cursor-pointer text-amber-600 dark:text-amber-400"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-xs">
+                        {collab.hasSign ? '重置编辑签名' : '生成编辑签名'}
+                      </span>
+                      <span className="text-[10px] text-fs-text-muted">
+                        {collab.hasSign ? '立即收回历史编辑链接权限' : '为旧图启用签名编辑保护'}
+                      </span>
+                    </div>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

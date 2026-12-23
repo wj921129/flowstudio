@@ -1,4 +1,5 @@
 import type { CopilotDryRunPlan } from './copilot-types';
+import { buildAuthHeaders } from '../../lib/api-client';
 
 export interface ExecutePlanResult {
   success: boolean;
@@ -89,6 +90,7 @@ export async function revertAiBatch(diagramId: string, batchId: string): Promise
   try {
     const res = await fetch(`/api/diagrams/${encodeURIComponent(diagramId)}/ai-batches/${encodeURIComponent(batchId)}/revert`, {
       method: 'POST',
+      headers: buildAuthHeaders(diagramId),
     });
     const data = await res.json();
     if (res.ok && data.success) {

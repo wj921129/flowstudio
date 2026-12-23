@@ -81,12 +81,16 @@ async function main() {
   const dbPath = process.env.DB_PATH || path.resolve(process.cwd(), 'data', 'flowstudio.sqlite');
   const webDistPath = process.env.WEB_DIST || path.resolve(__dirname, '../../web/dist');
   const autoSnapshotIntervalMs = Number(process.env.AUTO_SNAPSHOT_INTERVAL_MS) || undefined;
+  const adminPassword = process.env.FLOWSTUDIO_ADMIN_PASSWORD || undefined;
+  const trustProxy = process.env.FLOWSTUDIO_TRUST_PROXY;
 
   const { app } = await buildServer({
     dbPath,
     webDistPath,
     autoSnapshotIntervalMs,
     serverBaseUrl: `http://127.0.0.1:${port}`,
+    adminPassword,
+    trustProxy,
   });
   const unregisterSignals = registerShutdownSignals(app);
 
@@ -101,6 +105,9 @@ async function main() {
     console.log(`  🤖 AI MCP 端点: http://${lanIp}:${port}/mcp`);
     console.log(`  ⚡ 协同 WS:    ws://${lanIp}:${port}/collaboration`);
     console.log(`  📁 SQLite 数据: ${dbPath}`);
+    if (!adminPassword) {
+      console.warn(`  ⚠️  未配置 FLOWSTUDIO_ADMIN_PASSWORD，当前使用默认管理员密码，公网/企业部署请务必通过环境变量覆盖`);
+    }
     console.log(`========================================================\n`);
   } catch (err) {
     unregisterSignals();

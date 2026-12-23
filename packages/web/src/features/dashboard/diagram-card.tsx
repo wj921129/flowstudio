@@ -4,6 +4,7 @@ import { Copy, Edit2, Trash2, MoreVertical, ExternalLink } from 'lucide-react';
 
 export interface DiagramCardProps {
   diagram: DiagramSummary;
+  canManage?: boolean;
   onOpen: (id: string) => void;
   onRename?: (diagram: DiagramSummary, newTitle?: string) => void;
   onRenameTitle?: (id: string, newTitle: string) => void;
@@ -51,6 +52,7 @@ function sanitizeSvg(svg: string): string {
 
 export const DiagramCard: React.FC<DiagramCardProps> = ({
   diagram,
+  canManage = false,
   onOpen,
   onRename,
   onRenameTitle,
@@ -205,17 +207,19 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                   color: 'var(--fs-text)',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setIsEditingTitle(true);
-                  }}
-                  className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  <span>重命名</span>
-                </button>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setIsEditingTitle(true);
+                    }}
+                    className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    <span>重命名</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -229,23 +233,27 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                   <span>创建副本</span>
                 </button>
 
-                <div className="h-px bg-[var(--fs-border)] my-1" />
+                {canManage && (
+                  <>
+                    <div className="h-px bg-[var(--fs-border)] my-1" />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    if (onRequestDelete) {
-                      onRequestDelete(diagram);
-                    } else {
-                      onDelete(diagram.id);
-                    }
-                  }}
-                  className="w-full px-3 py-1.5 text-left flex items-center gap-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>删除</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (onRequestDelete) {
+                          onRequestDelete(diagram);
+                        } else {
+                          onDelete(diagram.id);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 text-left flex items-center gap-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>删除</span>
+                    </button>
+                  </>
+                )}
               </div>
             </>
           )}

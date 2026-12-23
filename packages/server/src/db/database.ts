@@ -8,7 +8,7 @@ export interface DatabaseMigration {
   up: (db: Database.Database) => void;
 }
 
-export const CURRENT_DB_VERSION = 1;
+export const CURRENT_DB_VERSION = 2;
 
 export const DEFAULT_DATABASE_MIGRATIONS: DatabaseMigration[] = [
   {
@@ -52,6 +52,25 @@ export const DEFAULT_DATABASE_MIGRATIONS: DatabaseMigration[] = [
         );
 
         CREATE INDEX IF NOT EXISTS idx_ai_batches_diagram_id ON ai_batches(diagram_id, created_at DESC);
+      `);
+    },
+  },
+  {
+    version: 2,
+    name: 'add_edit_sign_and_admin_sessions',
+    up: (db) => {
+      const cols = db.pragma('table_info(diagrams)') as Array<{ name: string }>;
+      if (!cols.some((c) => c.name === 'edit_sign')) {
+        db.exec(`ALTER TABLE diagrams ADD COLUMN edit_sign TEXT NOT NULL DEFAULT '';`);
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS admin_sessions (
+          token_hash TEXT PRIMARY KEY,
+          expires_at INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions(expires_at);
       `);
     },
   },

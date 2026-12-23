@@ -1,5 +1,6 @@
 import { Hocuspocus } from '@hocuspocus/server';
 import type { DiagramRepository } from '../db/diagram-repository.js';
+import type { PermissionService } from '../auth/permission-service.js';
 import type { SaveStatusTracker } from './save-status.js';
 import { SqlitePersistenceExtension } from './sqlite-extension.js';
 
@@ -7,16 +8,34 @@ export interface CollaborationServerOptions {
   debounce?: number;
   maxDebounce?: number;
   saveStatus?: SaveStatusTracker;
+  permissionService?: PermissionService;
 }
 
 export function createCollaborationServer(
   repo: DiagramRepository,
   options?: CollaborationServerOptions,
 ): Hocuspocus {
+  const permissionService = options?.permissionService;
   return new Hocuspocus({
     debounce: options?.debounce ?? 500,
     maxDebounce: options?.maxDebounce ?? 2000,
     extensions: [new SqlitePersistenceExtension(repo, options?.saveStatus)],
+    async onAuthenticate(data) {
+      if (!permissionService) return;
+      const creds = permissionService.parseWsToken(data.token);
+      const perm = permissionService.resolveDiagramPermission(data.documentName, creds);
+      data.connectionConfig.readOnly = !perm?.canEdit;
+      return { role: perm?.role ?? 'readonly' };
+    },
+    async onTokenSync(data) {
+      if (!permissionService) return;
+      const creds = permissionService.parseWsToken(data.token);
+      const perm = permissionService.resolveDiagramPermission(data.documentName, creds);
+      const readOnly = !perm?.canEdit;
+      data.connection.readOnly = readOnly;
+      data.connectionConfig.readOnly = readOnly;
+      return { role: perm?.role ?? 'readonly' };
+    },
   });
 }
 

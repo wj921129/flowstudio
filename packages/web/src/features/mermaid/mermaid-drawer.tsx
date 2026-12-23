@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { diagramToMermaid, diffMermaidToOps } from '@flowstudio/shared';
 import { useFlowStore } from '../../stores/flow-store';
+import { usePresentationStore } from '../presentation';
 import { RightPanelTabs } from '../sidebar/right-panel-tabs';
 
 export interface MermaidDrawerProps {
@@ -30,6 +31,7 @@ export const MermaidDrawer: React.FC<MermaidDrawerProps> = ({ isOpen, onClose })
   const edges = useFlowStore((s) => s.edges);
   const applyMermaidOps = useFlowStore((s) => s.applyMermaidOps);
   const showToast = useFlowStore((s) => s.showToast);
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   // 由当前画布自动生成的标准 Mermaid 代码
   const canonicalMermaid = useMemo(() => {
@@ -95,6 +97,7 @@ export const MermaidDrawer: React.FC<MermaidDrawerProps> = ({ isOpen, onClose })
 
   // ⚡ 增量同步至画布 (Diff & Incremental Apply)
   const handleSyncToCanvas = useCallback(() => {
+    if (isReadOnly) return;
     try {
       const trimmed = editorText.trim();
       if (!trimmed) {
@@ -124,7 +127,7 @@ export const MermaidDrawer: React.FC<MermaidDrawerProps> = ({ isOpen, onClose })
       console.error('[MermaidDrawer] 增量同步失败:', err);
       showToast(`同步失败: ${err.message || String(err)}`);
     }
-  }, [editorText, nodes, edges, applyMermaidOps, showToast]);
+  }, [isReadOnly, editorText, nodes, edges, applyMermaidOps, showToast]);
 
   if (!isOpen) return null;
 
@@ -193,7 +196,9 @@ export const MermaidDrawer: React.FC<MermaidDrawerProps> = ({ isOpen, onClose })
       <div className="flex-1 p-3 flex flex-col min-h-0 bg-[var(--fs-canvas-bg,#f8fafc)] dark:bg-[var(--fs-canvas-bg,#0b0f19)]">
         <textarea
           value={editorText}
+          readOnly={isReadOnly}
           onChange={(e) => {
+            if (isReadOnly) return;
             setEditorText(e.target.value);
             setIsDirty(true);
           }}
@@ -222,14 +227,16 @@ export const MermaidDrawer: React.FC<MermaidDrawerProps> = ({ isOpen, onClose })
           <span>{isCopied ? '已复制代码' : '复制代码'}</span>
         </button>
 
-        <button
-          type="button"
-          onClick={handleSyncToCanvas}
-          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-fs-primary hover:opacity-90 text-white text-xs font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer"
-        >
-          <Zap className="w-3.5 h-3.5 fill-current" />
-          <span>增量同步至画布</span>
-        </button>
+        {!isReadOnly && (
+          <button
+            type="button"
+            onClick={handleSyncToCanvas}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-fs-primary hover:opacity-90 text-white text-xs font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5 fill-current" />
+            <span>增量同步至画布</span>
+          </button>
+        )}
       </div>
     </aside>,
     document.body

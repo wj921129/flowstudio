@@ -2,11 +2,13 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Send, X, MessageSquare, AlertTriangle } from 'lucide-react';
 import { useCommentsStore } from './comments-store';
 import { useCollaboration } from '../collaboration/collaboration-provider';
+import { usePresentationStore } from '../presentation';
 
 export const DraftCommentCard: React.FC = () => {
   const collab = useCollaboration();
   const currentUser = collab?.currentUser || { clientId: 'local', nickname: '我', color: '#6366f1' };
   const { newCommentDraftPosition, newCommentDraftTarget, setNewCommentDraft, setCommentMode, addComment } = useCommentsStore();
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -17,7 +19,7 @@ export const DraftCommentCard: React.FC = () => {
     }
   }, [newCommentDraftPosition]);
 
-  if (!newCommentDraftPosition) return null;
+  if (isReadOnly || !newCommentDraftPosition) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

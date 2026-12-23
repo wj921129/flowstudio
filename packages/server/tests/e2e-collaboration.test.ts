@@ -38,7 +38,9 @@ describe('M2 Quality Gate: 5 Concurrent Clients & Server Restart Persistence', (
       url: '/api/diagrams',
       payload: { title: '五人并发压测图' },
     });
-    const diagramId = createRes.json().id as string;
+    const created = createRes.json();
+    const diagramId = created.id as string;
+    const editSign = created.editSign as string;
 
     // 2. 同时建立 5 个独立客户端连接
     const clients = Array.from({ length: 5 }, (_, idx) => {
@@ -46,6 +48,7 @@ describe('M2 Quality Gate: 5 Concurrent Clients & Server Restart Persistence', (
       const provider = new HocuspocusProvider({
         url: wsUrl1,
         name: diagramId,
+        token: `sign:${editSign}`,
         document: doc,
         WebSocketPolyfill: WebSocket as any,
       });

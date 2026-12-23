@@ -1,12 +1,19 @@
+import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import * as Y from 'yjs';
 import type {
   AiBatchEntityDiff,
   AiBatchRecord,
   AiBatchStatus,
+  CreateDiagramResult,
   DiagramSummary,
+  RotateSignResult,
   SnapshotSummary,
 } from '@flowstudio/shared';
+
+export function generateEditSign(): string {
+  return crypto.randomBytes(16).toString('base64url');
+}
 
 interface SnapshotRow {
   id: string;
@@ -93,12 +100,14 @@ export class DiagramRepository {
     title: string;
     description?: string;
     thumbnail?: string;
-  }): DiagramSummary {
+    editSign?: string;
+  }): CreateDiagramResult {
     const id = input.id ?? `diag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
     const title = input.title.trim();
     const description = input.description?.trim() ?? '';
     const thumbnail = input.thumbnail ?? '';
+    const editSign = input.editSign ?? generateEditSign();
 
     // 初始化一个空的 Y.Doc 并写入初始标题
     const doc = new Y.Doc();
@@ -106,11 +115,11 @@ export class DiagramRepository {
     const initialUpdate = Buffer.from(Y.encodeStateAsUpdate(doc));
 
     const stmt = this.db.prepare(`
-      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, edit_sign, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(id, title, description, thumbnail, initialUpdate, now, now);
+    stmt.run(id, title, description, thumbnail, initialUpdate, editSign, now, now);
 
     return {
       id,
@@ -119,6 +128,7 @@ export class DiagramRepository {
       thumbnail,
       createdAt: now,
       updatedAt: now,
+      editSign,
     };
   }
 
@@ -181,13 +191,14 @@ export class DiagramRepository {
   /**
    * 复制图表（深拷贝 Y.Doc 状态，标题追加“ (副本)”）
    */
-  duplicateDiagram(sourceId: string): DiagramSummary | null {
+  duplicateDiagram(sourceId: string): CreateDiagramResult | null {
     const src = this.getDiagramById(sourceId);
     if (!src) return null;
 
     const newId = `diag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
     const newTitle = `${src.title} (副本)`;
+    const editSign = generateEditSign();
 
     let nextUpdateBuffer: Buffer;
     const srcState = this.getYDocState(sourceId);
@@ -203,11 +214,11 @@ export class DiagramRepository {
     }
 
     const stmt = this.db.prepare(`
-      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO diagrams (id, title, description, thumbnail, ydoc_state, edit_sign, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(newId, newTitle, src.description, src.thumbnail, nextUpdateBuffer, now, now);
+    stmt.run(newId, newTitle, src.description, src.thumbnail, nextUpdateBuffer, editSign, now, now);
 
     return {
       id: newId,
@@ -216,7 +227,48 @@ export class DiagramRepository {
       thumbnail: src.thumbnail,
       createdAt: now,
       updatedAt: now,
+      editSign,
     };
+  }
+
+  getDiagramEditSign(id: string): string | null {
+    const row = this.db
+      .prepare<[string], { edit_sign: string }>(`SELECT edit_sign FROM diagrams WHERE id = ?`)
+      .get(id);
+    return row ? row.edit_sign : null;
+  }
+
+  rotateDiagramEditSign(id: string): RotateSignResult | null {
+    const existing = this.getDiagramById(id);
+    if (!existing) return null;
+    const editSign = generateEditSign();
+    const rotatedAt = new Date().toISOString();
+    this.db.prepare(`UPDATE diagrams SET edit_sign = ?, updated_at = ? WHERE id = ?`).run(editSign, rotatedAt, id);
+    return { editSign, rotatedAt };
+  }
+
+  insertAdminSession(tokenHash: string, expiresAt: number): void {
+    this.db
+      .prepare(`INSERT OR REPLACE INTO admin_sessions (token_hash, expires_at, created_at) VALUES (?, ?, ?)`)
+      .run(tokenHash, expiresAt, new Date().toISOString());
+  }
+
+  getAdminSession(tokenHash: string): { tokenHash: string; expiresAt: number; createdAt: string } | null {
+    const row = this.db
+      .prepare<[string], { token_hash: string; expires_at: number; created_at: string }>(
+        `SELECT token_hash, expires_at, created_at FROM admin_sessions WHERE token_hash = ?`,
+      )
+      .get(tokenHash);
+    if (!row) return null;
+    return { tokenHash: row.token_hash, expiresAt: row.expires_at, createdAt: row.created_at };
+  }
+
+  deleteAdminSession(tokenHash: string): boolean {
+    return this.db.prepare(`DELETE FROM admin_sessions WHERE token_hash = ?`).run(tokenHash).changes > 0;
+  }
+
+  purgeExpiredAdminSessions(now = Date.now()): number {
+    return this.db.prepare(`DELETE FROM admin_sessions WHERE expires_at <= ?`).run(now).changes;
   }
 
   /**

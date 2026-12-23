@@ -387,6 +387,7 @@ describe('DocumentWriter 在线路径', () => {
     const patchRes = await server.app.inject({
       method: 'PATCH',
       url: `/api/diagrams/${diag.id}`,
+      headers: { 'x-edit-sign': diag.editSign },
       payload: { title: '在线新标题' },
     });
     expect(patchRes.statusCode).toBe(200);

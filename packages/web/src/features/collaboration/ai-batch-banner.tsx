@@ -7,6 +7,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Bot, RotateCcw, X, Eye, EyeOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { AiBatchRecord, AiBatchRevertResult } from '@flowstudio/shared';
 import { useFlowStore } from '../../stores/flow-store';
+import { buildAuthHeaders } from '../../lib/api-client';
+import { usePresentationStore } from '../presentation';
 
 export interface AiBatchBannerProps {
   diagramId?: string;
@@ -36,6 +38,7 @@ export const AiBatchBanner: React.FC<AiBatchBannerProps> = ({ diagramId, onToast
   const dismissedAiBatchIds = useFlowStore((s) => s.dismissedAiBatchIds);
   const dismissAiBatch = useFlowStore((s) => s.dismissAiBatch);
   const setAiBatchBannerVisible = useFlowStore((s) => s.setAiBatchBannerVisible);
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   const triggerToast = useCallback(
     (msg: string) => {
@@ -91,7 +94,7 @@ export const AiBatchBanner: React.FC<AiBatchBannerProps> = ({ diagramId, onToast
   }, [activeBatch, aiReviewActive, setAiReviewMode]);
 
   const handleRevertAll = async () => {
-    if (!cleanDiagramId || !activeBatch || isReverting) return;
+    if (isReadOnly || !cleanDiagramId || !activeBatch || isReverting) return;
     try {
       setIsReverting(true);
       const activeDiffs = (activeBatch.diffs || []).filter((d) => !d.reverted);
@@ -117,14 +120,14 @@ export const AiBatchBanner: React.FC<AiBatchBannerProps> = ({ diagramId, onToast
           `/api/diagrams/${cleanDiagramId}/ai-batches/${activeBatch.batchId}/revert-items`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: buildAuthHeaders(cleanDiagramId, { 'Content-Type': 'application/json' }),
             body: JSON.stringify({ entityIds: toRevertIds }),
           }
         );
       } else {
         res = await fetch(
           `/api/diagrams/${cleanDiagramId}/ai-batches/${activeBatch.batchId}/revert`,
-          { method: 'POST' }
+          { method: 'POST', headers: buildAuthHeaders(cleanDiagramId) }
         );
       }
 
@@ -170,7 +173,7 @@ export const AiBatchBanner: React.FC<AiBatchBannerProps> = ({ diagramId, onToast
     }
   };
 
-  const isBannerVisible = Boolean(activeBatch && !dismissedAiBatchIds.has(activeBatch.batchId));
+  const isBannerVisible = Boolean(!isReadOnly && activeBatch && !dismissedAiBatchIds.has(activeBatch.batchId));
 
   useEffect(() => {
     setAiBatchBannerVisible(isBannerVisible);

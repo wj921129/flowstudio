@@ -569,3 +569,34 @@ export interface SaveStatusSummary {
   serverTime: string;
 }
 
+export type DiagramPermissionRole = 'admin' | 'owner' | 'readonly';
+
+export interface DiagramPermissionSummary {
+  canEdit: boolean;
+  role: DiagramPermissionRole;
+  hasSign: boolean;
+  editSign?: string;
+}
+
+export interface CreateDiagramResult extends DiagramSummary {
+  editSign: string;
+}
+
+export interface RotateSignResult {
+  editSign: string;
+  rotatedAt: string;
+}
+
+export interface AdminSessionSummary {
+  isAdmin: boolean;
+  expiresAt?: string;
+}
+
+export interface AdminLoginResult {
+  token: string;
+  expiresAt: string;
+}
+
+export const EDIT_SIGN_HEADER = 'x-edit-sign';
+export const ADMIN_TOKEN_HEADER = 'x-admin-token';
+

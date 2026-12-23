@@ -213,6 +213,7 @@ describe('AI Batch Management & Safe Rollback', () => {
     const revertRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagId}/ai-batches/${batchId}/revert`,
+      headers: { 'x-edit-sign': server.repo.getDiagramEditSign(diagId)! },
     });
     expect(revertRes.statusCode).toBe(200);
     expect(revertRes.json().success).toBe(true);

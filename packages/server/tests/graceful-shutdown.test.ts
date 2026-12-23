@@ -41,12 +41,14 @@ describe('服务优雅停机与防抖落库刷新', () => {
       url: '/api/diagrams',
       payload: { title: '防抖停机测试图' },
     });
-    const diagramId = createRes.json().id as string;
+    const created = createRes.json();
+    const diagramId = created.id as string;
 
     const clientDoc = new Y.Doc();
     const provider = new HocuspocusProvider({
       url: `ws://127.0.0.1:${addr1.port}/collaboration`,
       name: diagramId,
+      token: `sign:${created.editSign}`,
       document: clientDoc,
       WebSocketPolyfill: WebSocket as any,
     });
@@ -129,12 +131,14 @@ describe('服务优雅停机与防抖落库刷新', () => {
       url: '/api/diagrams',
       payload: { title: '异步落库竞态测试' },
     });
-    const diagramId = createRes.json().id as string;
+    const created = createRes.json();
+    const diagramId = created.id as string;
 
     const clientDoc = new Y.Doc();
     const provider = new HocuspocusProvider({
       url: `ws://127.0.0.1:${addr1.port}/collaboration`,
       name: diagramId,
+      token: `sign:${created.editSign}`,
       document: clientDoc,
       WebSocketPolyfill: WebSocket as any,
     });
@@ -191,12 +195,14 @@ describe('服务优雅停机与防抖落库刷新', () => {
       url: '/api/diagrams',
       payload: { title: '信号停机测试图' },
     });
-    const diagramId = createRes.json().id as string;
+    const created = createRes.json();
+    const diagramId = created.id as string;
 
     const clientDoc = new Y.Doc();
     const provider = new HocuspocusProvider({
       url: `ws://127.0.0.1:${addr1.port}/collaboration`,
       name: diagramId,
+      token: `sign:${created.editSign}`,
       document: clientDoc,
       WebSocketPolyfill: WebSocket as any,
     });

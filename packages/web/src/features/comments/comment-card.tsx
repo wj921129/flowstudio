@@ -3,6 +3,7 @@ import { Check, MessageSquare, Trash2, Smile, AlertTriangle, Send, X, CornerDown
 import type { CanvasComment } from './types';
 import { useCommentsStore } from './comments-store';
 import { useCollaboration } from '../collaboration/collaboration-provider';
+import { usePresentationStore } from '../presentation';
 
 const EMOJI_LIST = ['👍', '❤️', '🎉', '👀', '🚀'];
 
@@ -13,13 +14,14 @@ export const CommentCard: React.FC<{
   const collab = useCollaboration();
   const currentUser = collab?.currentUser || { clientId: 'local', nickname: '我', color: '#6366f1' };
   const { addReply, toggleResolve, addReaction, deleteComment } = useCommentsStore();
+  const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   const [replyText, setReplyText] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyText.trim()) return;
+    if (isReadOnly || !replyText.trim()) return;
 
     addReply(comment.id, {
       id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -60,25 +62,29 @@ export const CommentCard: React.FC<{
         </div>
 
         <div className="flex items-center gap-1">
-          <button
-            onClick={() => toggleResolve(comment.id, currentUser.nickname)}
-            title={comment.resolved ? '重新开启此讨论' : '标记为已解决'}
-            className={`p-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 text-[10px] font-medium ${
-              comment.resolved
-                ? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
-                : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-            }`}
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>{comment.resolved ? '已解决' : '解决'}</span>
-          </button>
-          <button
-            onClick={() => deleteComment(comment.id)}
-            title="删除此批注"
-            className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {!isReadOnly && (
+            <>
+              <button
+                onClick={() => toggleResolve(comment.id, currentUser.nickname)}
+                title={comment.resolved ? '重新开启此讨论' : '标记为已解决'}
+                className={`p-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 text-[10px] font-medium ${
+                  comment.resolved
+                    ? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
+                    : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{comment.resolved ? '已解决' : '解决'}</span>
+              </button>
+              <button
+                onClick={() => deleteComment(comment.id)}
+                title="删除此批注"
+                className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
           <button
             onClick={onClose}
             className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
@@ -108,40 +114,43 @@ export const CommentCard: React.FC<{
         {comment.reactions.map((r, idx) => (
           <button
             key={idx}
-            onClick={() => addReaction(comment.id, { emoji: r.emoji, userId: currentUser.clientId, nickname: currentUser.nickname })}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] hover:bg-zinc-200 cursor-pointer transition-colors"
+            disabled={isReadOnly}
+            onClick={() => !isReadOnly && addReaction(comment.id, { emoji: r.emoji, userId: currentUser.clientId, nickname: currentUser.nickname })}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] hover:bg-zinc-200 cursor-pointer transition-colors disabled:cursor-default disabled:hover:bg-zinc-100 dark:disabled:hover:bg-zinc-800"
           >
             <span>{r.emoji}</span>
             <span className="text-[10px] text-zinc-500">{r.nickname}</span>
           </button>
         ))}
 
-        <div className="relative">
-          <button
-            onClick={() => setShowEmojiPicker((v) => !v)}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            title="添加表情反应"
-          >
-            <Smile className="w-3.5 h-3.5" />
-          </button>
+        {!isReadOnly && (
+          <div className="relative">
+            <button
+              onClick={() => setShowEmojiPicker((v) => !v)}
+              className="p-1 rounded text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title="添加表情反应"
+            >
+              <Smile className="w-3.5 h-3.5" />
+            </button>
 
-          {showEmojiPicker && (
-            <div className="absolute left-0 bottom-full mb-1 flex items-center gap-1 p-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg z-50">
-              {EMOJI_LIST.map((emoji) => (
-                <button
-                  key={emoji}
-                  onClick={() => {
-                    addReaction(comment.id, { emoji, userId: currentUser.clientId, nickname: currentUser.nickname });
-                    setShowEmojiPicker(false);
-                  }}
-                  className="hover:scale-125 transition-transform p-1 text-sm cursor-pointer"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+            {showEmojiPicker && (
+              <div className="absolute left-0 bottom-full mb-1 flex items-center gap-1 p-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg z-50">
+                {EMOJI_LIST.map((emoji) => (
+                  <button
+                    key={emoji}
+                    onClick={() => {
+                      addReaction(comment.id, { emoji, userId: currentUser.clientId, nickname: currentUser.nickname });
+                      setShowEmojiPicker(false);
+                    }}
+                    className="hover:scale-125 transition-transform p-1 text-sm cursor-pointer"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {comment.replies.length > 0 && (
@@ -168,22 +177,24 @@ export const CommentCard: React.FC<{
         </div>
       )}
 
-      <form onSubmit={handleSendReply} className="flex items-center gap-1 pt-1 border-t border-[var(--fs-border,#e5e7eb)]">
-        <input
-          type="text"
-          value={replyText}
-          onChange={(e) => setReplyText(e.target.value)}
-          placeholder="回复此讨论，支持 @成员..."
-          className="flex-1 bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md px-2 py-1 text-xs outline-none focus:border-[var(--fs-selection-ring,#6366f1)]"
-        />
-        <button
-          type="submit"
-          disabled={!replyText.trim()}
-          className="p-1.5 rounded-md bg-[var(--fs-selection-ring,#6366f1)] text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 cursor-pointer transition-opacity"
-        >
-          <Send className="w-3.5 h-3.5" />
-        </button>
-      </form>
+      {!isReadOnly && (
+        <form onSubmit={handleSendReply} className="flex items-center gap-1 pt-1 border-t border-[var(--fs-border,#e5e7eb)]">
+          <input
+            type="text"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            placeholder="回复此讨论，支持 @成员..."
+            className="flex-1 bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-md px-2 py-1 text-xs outline-none focus:border-[var(--fs-selection-ring,#6366f1)]"
+          />
+          <button
+            type="submit"
+            disabled={!replyText.trim()}
+            className="p-1.5 rounded-md bg-[var(--fs-selection-ring,#6366f1)] text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 cursor-pointer transition-opacity"
+          >
+            <Send className="w-3.5 h-3.5" />
+          </button>
+        </form>
+      )}
     </div>
   );
 };

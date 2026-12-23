@@ -101,12 +101,15 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
       url: '/api/diagrams',
       payload: { title: 'REST 快照图' },
     });
-    const diagId = createRes.json().id;
+    const created = createRes.json();
+    const diagId = created.id;
+    const authHeaders = { 'x-edit-sign': created.editSign };
 
     // 创建快照
     const snapPostRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagId}/snapshots`,
+      headers: authHeaders,
       payload: { label: '首发快照' },
     });
     expect(snapPostRes.statusCode).toBe(201);
@@ -125,6 +128,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const restoreRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagId}/snapshots/${snapId}/restore`,
+      headers: authHeaders,
     });
     expect(restoreRes.statusCode).toBe(200);
     expect(restoreRes.json().success).toBe(true);
@@ -140,7 +144,9 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
       url: '/api/diagrams',
       payload: { title: '差量恢复图' },
     });
-    const diagId = createRes.json().id;
+    const created = createRes.json();
+    const diagId = created.id;
+    const authHeaders = { 'x-edit-sign': created.editSign };
 
     const v1 = new Y.Doc();
     Y.applyUpdate(v1, server.repo.getYDocState(diagId)!);
@@ -165,6 +171,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const deltaRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagId}/snapshots/${snap.id}/restore`,
+      headers: authHeaders,
       payload: { mode: 'delta' },
     });
     expect(deltaRes.statusCode).toBe(200);
@@ -199,6 +206,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const aliasRes = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diagId}/snapshots/${snap.id}/restore`,
+      headers: authHeaders,
       payload: { applyLocal: true },
     });
     expect(aliasRes.statusCode).toBe(200);
@@ -390,10 +398,12 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
   it('校验快照创建/恢复入参并支持快照列表分页', async () => {
     const server = await buildServer({ dbPath: tmpDbPath });
     const diag = server.repo.createDiagram({ title: '快照校验图' });
+    const authHeaders = { 'x-edit-sign': diag.editSign };
 
     const badCreate1 = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diag.id}/snapshots`,
+      headers: authHeaders,
       payload: { triggerType: 'invalid_trigger' },
     });
     expect(badCreate1.statusCode).toBe(400);
@@ -401,13 +411,14 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const badCreate2 = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diag.id}/snapshots`,
+      headers: authHeaders,
       payload: { label: 'a'.repeat(101) },
     });
     expect(badCreate2.statusCode).toBe(400);
 
-    const s1 = (await server.app.inject({ method: 'POST', url: `/api/diagrams/${diag.id}/snapshots`, payload: { label: 'S1' } })).json();
-    await server.app.inject({ method: 'POST', url: `/api/diagrams/${diag.id}/snapshots`, payload: { label: 'S2' } });
-    await server.app.inject({ method: 'POST', url: `/api/diagrams/${diag.id}/snapshots`, payload: { label: 'S3' } });
+    const s1 = (await server.app.inject({ method: 'POST', url: `/api/diagrams/${diag.id}/snapshots`, headers: authHeaders, payload: { label: 'S1' } })).json();
+    await server.app.inject({ method: 'POST', url: `/api/diagrams/${diag.id}/snapshots`, headers: authHeaders, payload: { label: 'S2' } });
+    await server.app.inject({ method: 'POST', url: `/api/diagrams/${diag.id}/snapshots`, headers: authHeaders, payload: { label: 'S3' } });
 
     const pagedList = await server.app.inject({
       method: 'GET',
@@ -425,6 +436,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const badRestore1 = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diag.id}/snapshots/${s1.id}/restore`,
+      headers: authHeaders,
       payload: { mode: 'overwrite' },
     });
     expect(badRestore1.statusCode).toBe(400);
@@ -432,6 +444,7 @@ describe('Server Snapshots & Lossless Delta Rollback', () => {
     const badRestore2 = await server.app.inject({
       method: 'POST',
       url: `/api/diagrams/${diag.id}/snapshots/${s1.id}/restore`,
+      headers: authHeaders,
       payload: { applyLocal: 'yes' },
     });
     expect(badRestore2.statusCode).toBe(400);

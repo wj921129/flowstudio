@@ -9,6 +9,7 @@ FlowStudio 专为局域网团队设计，结合现代 Web 技术与分布式 CRD
 ## ✨ 核心功能与特性
 
 - 👥 **多人实时协同**：基于 Yjs CRDT + Hocuspocus WebSocket，支持多人同时编辑、光标移动、头像气泡与实时选中高亮。
+- 🔐 **签名编辑权限与超级管理员模式**：每张图自动生成独立随机编辑签名（`editSign`），未带有效签名默认仅可查看（前后端 REST 与 WebSocket 双层拦写，本机 MCP 默认放行）；分享菜单区分「只读链接」与「可编辑授权链接（`#/diagram/:id?sign=...`）」并支持一键重置签名踢旧连接降级；内置隐秘超级管理员入口（`Ctrl+Shift+Alt+A` 或 2 秒内连点左上角 Logo 5 次）与 SQLite 哈希会话（支持环境变量 `FLOWSTUDIO_ADMIN_PASSWORD` 与 `FLOWSTUDIO_TRUST_PROXY` 适配云上反代部署）。
 - 🎨 **丰富图形与泳道**：支持 9 种基础流程节点（矩形、圆角、判定、圆形、菱形、圆柱体等）、横向/竖向毛玻璃 Pool/Lane 泳道、正交折线 / 纯直线 / 弧线（一对多/多支线汇流）三种连线方式（线段横/纵向拖拽，实线/虚线/点线线型），以及右侧属性栏单/多选三档锁定与删除控制。
 - 🤖 **AI 人机共治**：通过 Fastify MCP 端点默认暴露 9 大核心 MCP 画布操作工具（首位内置 `get_drawing_template` 一步到位选型工具，单次明确图类型与折线/直线/弧线后直接返回对应精简模板与规范；默认隐藏全库列表 `list_diagrams` 与 `resources/list` 入口，防模型空跑探测浪费 token，需要时可通过环境变量按需开启）；全范式默认纵向排版，支持显式横向正交转置同步。支持 `circuit-flow` 电路式控制流排版（入口出口共轴、同级居中、单边早退左右纯直线延伸与对称汇合、多支线自动拉长间距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍绕行）、`swimlane` 泳道确定性排版（主干居中直下、门禁早退/结束边左右旁路直连、附注居中并列）、纯直线 `tree` 展开、节点 `title + content` 双层结构与按需详情交互（`[i]` 角标 + 浮动详情卡）、方向感知端口分摊与语义/几何软体检；画布具备 AI 批次悬浮卡片与防冲突撤回。
 - 📸 **无损差异快照引擎**：恢复历史快照时全员 WebSocket 连接不断连，通过单一协同事务平滑应用差量，并支持快照另存为新图。
@@ -30,14 +31,16 @@ flowstudio/
 │   │   └── tests/              # 共享层 Schema 与端口分摊单测
 │   │
 │   ├── server/                 # 服务端：Fastify 5 + Hocuspocus CRDT + SQLite + MCP
-│   │   ├── src/db/             # SQLite 仓储（better-sqlite3，含快照存储与无损回滚算法）
+│   │   ├── src/auth/           # 独立鉴权服务（图表签名校验、超级管理员会话、防爆破限流）
+│   │   ├── src/db/             # SQLite 仓储（better-sqlite3，含快照存储、编辑签名与管理员会话表）
 │   │   ├── src/collaboration/  # Hocuspocus WebSocket 协同、AI 批次防冲突账本 (AiBatchManager)
 │   │   ├── src/mcp/            # Fastify /mcp 端点（JSON-RPC 2.0 / Streamable HTTP）及 9 大核心 MCP 工具
-│   │   ├── src/routes/         # REST API 路由（图表 CRUD、快照时间线、导出接口）
+│   │   ├── src/routes/         # REST API 路由（图表 CRUD、权限与管理员登录、快照时间线）
 │   │   └── tests/              # 服务端单元测试与 5 客户端并发协作 / M4 人机共治 E2E 测试
 │   │
 │   └── web/                    # 前端：React 19 + Vite + Tailwind CSS + @xyflow/react
 │       ├── src/features/
+│       │   ├── auth/           # 本地签名存储、URL 签名剥离、管理员会话状态与隐秘验证弹窗
 │       │   ├── canvas/         # React Flow 画布、9 种基础节点、毛玻璃 Pool/Lane 泳道、Waypoint 折点连线
 │       │   ├── collaboration/  # YjsDocBridge 双向数据绑定、多人光标/头像/选中高亮、AI 批次悬浮卡片
 │       │   ├── layout/         # elkjs 泳道感知自动排版引擎、泳道自动扩容与吸附计算
@@ -156,6 +159,15 @@ FlowStudio 内置 Fastify 原生 MCP 服务（端点 `/mcp`，遵循 Model Conte
 - **Frontend**：React 19, [@xyflow/react](https://reactflow.dev/) (React Flow), Vite, Tailwind CSS v4, Zustand, Lucide React
 - **Backend**：Fastify 5, [@hocuspocus/server](https://tiptap.dev/docs/hocuspocus), [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), Yjs, [elkjs](https://github.com/kieler/elkjs)
 - **Shared & Tooling**：TypeScript 5.7, Vitest 5, Zod 4, pnpm workspaces
+
+---
+
+## 🔐 权限与云上部署环境变量
+
+- `FLOWSTUDIO_ADMIN_PASSWORD`：覆盖服务端超级管理员登录密码（**公网/企业云上部署时务必显式设置**）。
+- `FLOWSTUDIO_TRUST_PROXY`：配置 Fastify `trustProxy`（**公网/企业部署建议填写可信反代 IP/CIDR，避免盲目设为 `true` 被伪造 `X-Forwarded-For`**），以便在 Nginx/SLB 反向代理后按真实客户端 IP 做登录限流。
+- `/mcp` 端点默认对本机放行；若部署到公网云环境，建议通过内网或反向代理限制访问来源。
+- 管理员会话仅在 SQLite `admin_sessions` 表存 Token 的 SHA-256 哈希，12 小时过期且支持登出吊销；URL 分享链接仅使用 `#/diagram/:id?sign=...`（校验通过后立即从地址栏剔除 `sign`）。
 
 ---
 

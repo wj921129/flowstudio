@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { Hocuspocus } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import {
@@ -13,6 +13,7 @@ import {
   type SaveStatusSummary,
 } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
+import type { PermissionService } from '../auth/permission-service.js';
 import type { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import type { DocumentWriter } from '../collaboration/document-writer.js';
 import type { SaveStatusTracker } from '../collaboration/save-status.js';
@@ -25,10 +26,25 @@ interface DiagramRouteOptions {
   writer?: DocumentWriter;
   saveStatus?: SaveStatusTracker;
   autoSnapshot?: AutoSnapshotScheduler;
+  permissionService?: PermissionService;
 }
 
 export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fastify, opts) => {
-  const { repo } = opts;
+  const { repo, permissionService } = opts;
+
+  const ensureEditPermission = (id: string, request: FastifyRequest, reply: FastifyReply): boolean => {
+    if (!repo.getDiagramById(id)) {
+      reply.status(404).send({ error: '图表不存在' });
+      return false;
+    }
+    if (!permissionService) return true;
+    const creds = permissionService.extractCredentialsFromHeaders(request.headers);
+    if (!permissionService.canEditDiagram(id, creds)) {
+      reply.status(403).send({ error: '无编辑权限，请使用有效签名链接或进入管理员模式' });
+      return false;
+    }
+    return true;
+  };
 
   const buildSaveStatus = (diagramId: string): SaveStatusSummary => {
     const scheduler = opts.autoSnapshot?.getStatus();
@@ -80,9 +96,31 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
     return diagram;
   });
 
+  fastify.get('/:id/permission', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!permissionService) {
+      if (!repo.getDiagramById(id)) return reply.status(404).send({ error: '图表不存在' });
+      return { canEdit: true, role: 'owner', hasSign: false };
+    }
+    const creds = permissionService.extractCredentialsFromHeaders(request.headers);
+    const perm = permissionService.resolveDiagramPermission(id, creds);
+    if (!perm) return reply.status(404).send({ error: '图表不存在' });
+    return perm;
+  });
+
+  fastify.post('/:id/sign/rotate', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!ensureEditPermission(id, request, reply)) return;
+    const rotated = repo.rotateDiagramEditSign(id);
+    if (!rotated) return reply.status(404).send({ error: '图表不存在' });
+    opts.hocuspocus?.closeConnections(id);
+    return rotated;
+  });
+
   // 更新图表元数据（重命名、修改描述、更新缩略图）
   fastify.patch('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!ensureEditPermission(id, request, reply)) return;
     const parsed = updateDiagramInputSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
@@ -123,9 +161,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 手动保存：跳过协同防抖窗口，立即将在线文档落库
   fastify.post('/:id/save', async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!repo.getDiagramById(id)) {
-      return reply.status(404).send({ error: '图表不存在' });
-    }
+    if (!ensureEditPermission(id, request, reply)) return;
     const flushed = opts.writer ? await opts.writer.flushDocument(id) : false;
     return { success: true, flushed, status: buildSaveStatus(id) };
   });
@@ -143,6 +179,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 删除图表
   fastify.delete('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!ensureEditPermission(id, request, reply)) return;
     const deleted = repo.deleteDiagram(id);
     if (!deleted) {
       return reply.status(404).send({ error: '图表不存在' });
@@ -203,6 +240,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 创建新快照
   fastify.post('/:id/snapshots', async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!ensureEditPermission(id, request, reply)) return;
     const parsed = createSnapshotInputSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({
@@ -225,6 +263,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 恢复快照（在线优先无损差异写回）
   fastify.post('/:id/snapshots/:snapshotId/restore', async (request, reply) => {
     const { id, snapshotId } = request.params as { id: string; snapshotId: string };
+    if (!ensureEditPermission(id, request, reply)) return;
     if (!opts.writer) {
       return reply.status(500).send({ error: '文档写入引擎未配置' });
     }
@@ -265,6 +304,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 撤回指定的 AI 批次（字段级防冲突）
   fastify.post('/:id/ai-batches/:batchId/revert', async (request, reply) => {
     const { id, batchId } = request.params as { id: string; batchId: string };
+    if (!ensureEditPermission(id, request, reply)) return;
     if (!opts.aiBatchManager) {
       return reply.status(400).send({ error: 'AI 批次管理器未配置' });
     }
@@ -278,6 +318,7 @@ export const diagramRoutes: FastifyPluginAsync<DiagramRouteOptions> = async (fas
   // 单点/多点精细化撤回（Cherry-Pick）
   fastify.post('/:id/ai-batches/:batchId/revert-items', async (request, reply) => {
     const { id, batchId } = request.params as { id: string; batchId: string };
+    if (!ensureEditPermission(id, request, reply)) return;
     if (!opts.aiBatchManager) {
       return reply.status(400).send({ error: 'AI 批次管理器未配置' });
     }
