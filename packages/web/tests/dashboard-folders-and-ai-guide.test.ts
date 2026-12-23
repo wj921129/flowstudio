@@ -60,8 +60,8 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
 
   it('exposes the FlowStudio GitHub repository, Quick Start, and online trial URLs', () => {
     expect(GITHUB_REPO_URL).toBe('https://github.com/wj921129/flowstudio');
-    expect(GITHUB_QUICK_START_URL).toBe('https://github.com/wj921129/flowstudio/blob/dev/README.md#quick-start');
-    expect(GITHUB_QUICK_START_ZH_URL).toBe('https://github.com/wj921129/flowstudio/blob/dev/README.zh-CN.md#快速开始');
+    expect(GITHUB_QUICK_START_URL).toBe('https://github.com/wj921129/flowstudio#quick-start');
+    expect(GITHUB_QUICK_START_ZH_URL).toBe('https://github.com/wj921129/flowstudio/blob/master/README.zh-CN.md#快速开始');
     expect(ONLINE_TRIAL_URL).toBe('https://flowd.fastutil.cc.cd');
     expect(ONLINE_TRIAL_MCP_URL).toBe('https://flowd.fastutil.cc.cd/mcp');
   });

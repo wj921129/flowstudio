@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 
 export const GITHUB_REPO_URL = 'https://github.com/wj921129/flowstudio';
-export const GITHUB_QUICK_START_URL = `${GITHUB_REPO_URL}/blob/dev/README.md#quick-start`;
-export const GITHUB_QUICK_START_ZH_URL = `${GITHUB_REPO_URL}/blob/dev/README.zh-CN.md#快速开始`;
+export const GITHUB_QUICK_START_URL = `${GITHUB_REPO_URL}#quick-start`;
+export const GITHUB_QUICK_START_ZH_URL = `${GITHUB_REPO_URL}/blob/master/README.zh-CN.md#快速开始`;
 export const ONLINE_TRIAL_URL = 'https://flowd.fastutil.cc.cd';
 export const ONLINE_TRIAL_MCP_URL = `${ONLINE_TRIAL_URL}/mcp`;
 
