@@ -6,6 +6,7 @@ import {
   buildMcpConfigs,
   getClientConfigSnippet,
   getDefaultConnectMode,
+  getDefaultGuideTab,
   isLocalOrigin,
   MCP_GUIDE_TOOLS,
   GITHUB_REPO_URL,
@@ -13,6 +14,8 @@ import {
   GITHUB_QUICK_START_ZH_URL,
   ONLINE_TRIAL_URL,
   ONLINE_TRIAL_MCP_URL,
+  ONLINE_TRIAL_BACKUP_URL,
+  ONLINE_TRIAL_BACKUP_MCP_URL,
 } from '../src/features/dashboard/ai-guide-panel';
 
 describe('Dashboard folders & AI MCP guide helpers', () => {
@@ -64,6 +67,8 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
     expect(GITHUB_QUICK_START_ZH_URL).toBe('https://github.com/wj921129/flowstudio/blob/master/README.zh-CN.md#快速开始');
     expect(ONLINE_TRIAL_URL).toBe('https://flowd.fastutil.cc.cd');
     expect(ONLINE_TRIAL_MCP_URL).toBe('https://flowd.fastutil.cc.cd/mcp');
+    expect(ONLINE_TRIAL_BACKUP_URL).toBe('https://flow.fasttoweb.xyz');
+    expect(ONLINE_TRIAL_BACKUP_MCP_URL).toBe('https://flow.fasttoweb.xyz/mcp');
   });
 
   it('generates accurate HTTP and stdio snippets for Claude, Codex, Antigravity, Cursor, and generic clients', () => {
@@ -114,6 +119,11 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
 
     expect(getDefaultConnectMode('http://127.0.0.1:3000')).toBe('stdio');
     expect(getDefaultConnectMode('https://flowd.fastutil.cc.cd')).toBe('http');
+
+    expect(getDefaultGuideTab('http://127.0.0.1:3000')).toBe('stdio');
+    expect(getDefaultGuideTab('https://flowd.fastutil.cc.cd')).toBe('online');
+    expect(getDefaultGuideTab('https://flow.fasttoweb.xyz/')).toBe('online');
+    expect(getDefaultGuideTab('https://self-hosted.example.com')).toBe('http');
 
     const remote = buildMcpConfigs('https://flowd.fastutil.cc.cd/');
     expect(remote.mcpUrl).toBe('https://flowd.fastutil.cc.cd/mcp');

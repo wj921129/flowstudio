@@ -342,7 +342,7 @@ export const DashboardPage: React.FC = () => {
         }}
       >
         <div
-          className="md:w-56 xl:w-60 md:border-r md:px-5 px-3 shrink-0 h-full flex items-center gap-2.5"
+          className="md:w-60 xl:w-64 md:border-r md:px-5 px-3 shrink-0 h-full flex items-center gap-2.5"
           style={{ borderColor: 'var(--fs-border)' }}
         >
           <div
@@ -352,8 +352,8 @@ export const DashboardPage: React.FC = () => {
             <BrandLogo className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold tracking-tight truncate">FlowStudio</h1>
-            <p className="hidden sm:block text-[11px] -mt-0.5 text-[var(--fs-text-muted)] font-medium truncate">
+            <h1 className="text-base font-bold tracking-tight truncate">FlowStudio</h1>
+            <p className="hidden sm:block text-xs -mt-0.5 text-[var(--fs-text-muted)] font-medium truncate">
               局域网协同流程图
             </p>
           </div>
@@ -367,7 +367,7 @@ export const DashboardPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索流程图或模板..."
-              className="w-full pl-8 sm:pl-9 pr-7 sm:pr-8 py-1.5 rounded-lg border text-xs sm:text-sm outline-none transition-all focus:ring-2 focus:ring-fs-primary/20"
+              className="w-full pl-8 sm:pl-9 pr-7 sm:pr-8 py-1.5 rounded-lg border text-sm outline-none transition-all focus:ring-2 focus:ring-fs-primary/20"
               style={{
                 backgroundColor: 'var(--fs-bg)',
                 borderColor: 'var(--fs-border)',
@@ -421,7 +421,7 @@ export const DashboardPage: React.FC = () => {
               >
                 {currentUser.nickname.slice(0, 1)}
               </div>
-              <span className="hidden sm:inline text-xs font-medium max-w-[100px] truncate text-[var(--fs-text)]">
+              <span className="hidden sm:inline text-sm font-medium max-w-[112px] truncate text-[var(--fs-text)]">
                 {currentUser.nickname}
               </span>
             </button>
@@ -429,7 +429,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setCreateModalOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-medium text-white shadow-sm transition-transform active:scale-95 cursor-pointer bg-fs-primary hover:opacity-90"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg text-sm font-medium text-white shadow-sm transition-transform active:scale-95 cursor-pointer bg-fs-primary hover:opacity-90"
             >
               <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="hidden sm:inline">新建流程图</span>
@@ -458,7 +458,7 @@ export const DashboardPage: React.FC = () => {
       >
       <div className="flex-1 w-full flex flex-col md:flex-row">
         <aside
-          className="md:w-56 xl:w-60 shrink-0 border-b md:border-b-0 md:border-r md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:overflow-y-auto px-3 py-2.5 md:p-4 flex md:flex-col gap-1.5 overflow-x-auto"
+          className="md:w-60 xl:w-64 shrink-0 border-b md:border-b-0 md:border-r md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:overflow-y-auto px-3 py-2.5 md:p-4 flex md:flex-col gap-1.5 overflow-x-auto"
           style={{
             backgroundColor: 'var(--fs-surface)',
             borderColor: 'var(--fs-border)',
@@ -480,7 +480,7 @@ export const DashboardPage: React.FC = () => {
                   setActiveView(nav.id);
                   setSelectedFolderId(null);
                 }}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer shrink-0 ${
                   isActive
                     ? 'bg-fs-primary/10 text-fs-primary font-semibold'
                     : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-black/5 dark:hover:bg-white/5'
@@ -493,8 +493,8 @@ export const DashboardPage: React.FC = () => {
                 <span
                   className={
                     nav.id === 'ai-guide'
-                      ? 'px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-fs-primary/15 text-fs-primary'
-                      : 'text-[11px] font-mono opacity-75'
+                      ? 'px-1.5 py-0.5 rounded text-xs font-mono font-semibold bg-fs-primary/15 text-fs-primary'
+                      : 'text-xs font-mono tabular-nums opacity-75'
                   }
                 >
                   {nav.badge}
@@ -530,8 +530,8 @@ export const DashboardPage: React.FC = () => {
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-2.5">
-                  <h2 className="text-lg font-semibold tracking-tight">模板库</h2>
-                  <span className="text-xs text-[var(--fs-text-muted)]">
+                  <h2 className="text-xl font-semibold tracking-tight">模板库</h2>
+                  <span className="text-sm text-[var(--fs-text-muted)] tabular-nums">
                     共 {filteredTemplates.length} 套模板
                   </span>
                 </div>
@@ -541,7 +541,7 @@ export const DashboardPage: React.FC = () => {
                       key={cat}
                       type="button"
                       onClick={() => setTemplateCategory(cat)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                         templateCategory === cat
                           ? 'bg-fs-primary text-white'
                           : 'bg-[var(--fs-surface)] border border-[var(--fs-border)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
@@ -554,7 +554,7 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               {filteredTemplates.length === 0 ? (
-                <div className="rounded-2xl border border-dashed p-12 text-center text-xs text-[var(--fs-text-muted)]" style={{ borderColor: 'var(--fs-border)' }}>
+                <div className="rounded-2xl border border-dashed p-12 text-center text-sm text-[var(--fs-text-muted)]" style={{ borderColor: 'var(--fs-border)' }}>
                   未找到匹配的模板
                 </div>
               ) : (
@@ -578,17 +578,17 @@ export const DashboardPage: React.FC = () => {
               {activeView === 'all' && !searchQuery && featuredTemplates.length > 0 && (
                 <section className="mb-8">
                   <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fs-text-muted)]">
-                      <Sparkles className="w-3.5 h-3.5 text-fs-primary" />
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--fs-text-muted)]">
+                      <Sparkles className="w-4 h-4 text-fs-primary" />
                       <span>快速从模板开始</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveView('templates')}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-fs-primary hover:opacity-80 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-sm font-medium text-fs-primary hover:opacity-80 cursor-pointer"
                     >
                       <span>查看全部模板</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 min-[1920px]:grid-cols-6 gap-4">
@@ -619,11 +619,11 @@ export const DashboardPage: React.FC = () => {
               )}
 
               <div className="flex items-center justify-between mb-5">
-                <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
-                  {activeView === 'folder' && <Folder className="w-4 h-4 text-fs-primary" />}
+                <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2">
+                  {activeView === 'folder' && <Folder className="w-5 h-5 text-fs-primary" />}
                   <span>{currentHeading}</span>
                 </h2>
-                <span className="text-xs text-[var(--fs-text-muted)]">
+                <span className="text-sm text-[var(--fs-text-muted)] tabular-nums">
                   共 {visibleDiagrams.length} 张图
                 </span>
               </div>
@@ -640,14 +640,14 @@ export const DashboardPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-fs-primary/10 text-fs-primary mb-4">
                     <BrandLogo className="w-6 h-6" />
                   </div>
-                  <h3 className="text-base font-semibold mb-1">
+                  <h3 className="text-lg font-semibold mb-1">
                     {searchQuery
                       ? '未找到相关流程图'
                       : activeView === 'folder' || activeView === 'uncategorized'
                         ? '该分类下暂无流程图'
                         : '暂无流程图'}
                   </h3>
-                  <p className="text-xs text-[var(--fs-text-muted)] mb-4 max-w-sm">
+                  <p className="text-sm text-[var(--fs-text-muted)] mb-4 max-w-sm">
                     {searchQuery
                       ? `未找到与「${searchQuery}」相关的图表，可尝试更换关键词或清除搜索条件`
                       : activeView === 'folder' || activeView === 'uncategorized'
@@ -718,9 +718,9 @@ export const DashboardPage: React.FC = () => {
                 <div className="w-6 h-6 rounded-md bg-fs-primary/15 text-fs-primary flex items-center justify-center shrink-0">
                   <GripVertical className="w-3.5 h-3.5" />
                 </div>
-                <span className="text-xs font-semibold truncate">{draggingDiagram.title}</span>
+                <span className="text-sm font-semibold truncate">{draggingDiagram.title}</span>
               </div>
-              <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-fs-primary/12 text-fs-primary">
+              <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-fs-primary/12 text-fs-primary">
                 <Folder className="w-3 h-3" />
                 <span>{hoveredDropLabel ? `松手移入「${hoveredDropLabel}」` : '拖至左侧文件夹归类'}</span>
               </div>
@@ -758,10 +758,10 @@ export const DashboardPage: React.FC = () => {
                 <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-base font-semibold leading-6 mb-1">
+                <h3 className="text-lg font-semibold leading-6 mb-1">
                   删除流程图
                 </h3>
-                <p className="text-xs leading-5 text-[var(--fs-text-muted)]">
+                <p className="text-sm leading-relaxed text-[var(--fs-text-muted)]">
                   确定要永久删除流程图「<span className="font-semibold text-[var(--fs-text)]">{deletingDiagram.title}</span>」吗？此操作无法撤销，所有画布节点、连线与协同历史将被彻底清除。
                 </p>
               </div>
@@ -805,8 +805,8 @@ export const DashboardPage: React.FC = () => {
                 <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-base font-semibold leading-6 mb-1">删除文件夹</h3>
-                <p className="text-xs leading-5 text-[var(--fs-text-muted)]">
+                <h3 className="text-lg font-semibold leading-6 mb-1">删除文件夹</h3>
+                <p className="text-sm leading-relaxed text-[var(--fs-text-muted)]">
                   确定要删除文件夹「<span className="font-semibold text-[var(--fs-text)]">{deletingFolder.name}</span>」吗？文件夹内的{' '}
                   <span className="font-semibold text-[var(--fs-text)]">{deletingFolder.diagramCount}</span> 张流程图不会被删除，将自动移至「未分类」。
                 </p>
@@ -839,7 +839,7 @@ export const DashboardPage: React.FC = () => {
 
       {toast && (
         <div
-          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all ${
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl border text-sm font-medium shadow-xl backdrop-blur-md transition-all ${
             toast.type === 'error'
               ? 'bg-rose-600 text-white border-rose-500'
               : 'bg-[var(--fs-surface)] text-[var(--fs-text)] border-fs-primary/40'

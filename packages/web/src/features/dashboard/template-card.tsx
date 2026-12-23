@@ -48,7 +48,7 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
         />
 
         <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-          <span className="px-3 py-1 rounded-full text-xs font-medium text-white bg-black/70 flex items-center gap-1 shadow-sm">
+          <span className="px-3 py-1.5 rounded-full text-sm font-medium text-white bg-black/70 flex items-center gap-1 shadow-sm">
             <span>{isCreating ? '创建中...' : '使用模板'}</span>
             {!isCreating && <ArrowUpRight className="w-3.5 h-3.5" />}
           </span>
@@ -58,15 +58,15 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
       <div className={isCompact ? 'p-3 flex-1 flex flex-col justify-between gap-1.5 w-full' : 'p-4 flex-1 flex flex-col justify-between gap-3 w-full'}>
         <div>
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-xs sm:text-sm font-semibold truncate group-hover:text-fs-primary transition-colors">
+            <span className="text-sm sm:text-[15px] font-semibold truncate group-hover:text-fs-primary transition-colors">
               {template.title}
             </span>
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-fs-primary/10 text-fs-primary shrink-0">
+            <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-fs-primary/10 text-fs-primary shrink-0">
               {categoryLabel}
             </span>
           </div>
           <p
-            className={`text-xs text-[var(--fs-text-muted)] ${
+            className={`text-sm text-[var(--fs-text-muted)] ${
               isCompact ? 'line-clamp-1' : 'line-clamp-2 leading-relaxed'
             }`}
           >
@@ -76,10 +76,10 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
 
         {!isCompact && (
           <div
-            className="pt-2.5 border-t flex items-center justify-between text-[11px] w-full"
+            className="pt-2.5 border-t flex items-center justify-between text-xs w-full"
             style={{ borderColor: 'var(--fs-border)' }}
           >
-            <span className="font-mono text-[var(--fs-text-muted)]">
+            <span className="font-mono tabular-nums text-[var(--fs-text-muted)]">
               {template.spec.nodes.length} 节点 · {template.spec.edges.length} 连线
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium bg-fs-primary/10 text-fs-primary group-hover:bg-fs-primary group-hover:text-white transition-colors">

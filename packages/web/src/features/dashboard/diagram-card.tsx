@@ -152,13 +152,13 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
             dangerouslySetInnerHTML={{ __html: safeThumbnail }}
           />
         ) : (
-          <div className="text-xs text-[var(--fs-text-muted)] flex items-center gap-1.5 select-none">
+          <div className="text-sm text-[var(--fs-text-muted)] flex items-center gap-1.5 select-none">
             <span>暂无预览</span>
           </div>
         )}
 
         <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-          <span className="px-3 py-1.5 rounded-full text-xs font-medium text-white bg-black/70 flex items-center gap-1 shadow-sm">
+          <span className="px-3 py-1.5 rounded-full text-sm font-medium text-white bg-black/70 flex items-center gap-1 shadow-sm">
             <span>打开画布</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </span>
@@ -185,7 +185,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
 
         {currentFolderName && (
           <span
-            className="absolute bottom-2 left-2 z-10 max-w-[65%] truncate px-2 py-0.5 rounded-md text-[10px] font-medium border backdrop-blur-md text-[var(--fs-text-muted)] pointer-events-none"
+            className="absolute bottom-2 left-2 z-10 max-w-[65%] truncate px-2 py-0.5 rounded-md text-xs font-medium border backdrop-blur-md text-[var(--fs-text-muted)] pointer-events-none"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--fs-surface) 88%, transparent)',
               borderColor: 'var(--fs-border)',
@@ -211,7 +211,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                 else if (e.key === 'Escape') handleCancelRename();
               }}
               onBlur={handleSaveRename}
-              className="w-full px-2 py-0.5 text-sm font-semibold rounded border outline-none ring-2 ring-blue-500/20"
+              className="w-full px-2 py-0.5 text-[15px] font-semibold rounded border outline-none ring-2 ring-blue-500/20"
               style={{
                 backgroundColor: 'var(--fs-bg)',
                 borderColor: 'var(--fs-primary)',
@@ -220,14 +220,14 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
             />
           ) : (
             <h4
-              className="text-sm font-semibold truncate transition-colors group-hover:text-[var(--fs-primary)]"
+              className="text-[15px] font-semibold truncate transition-colors group-hover:text-[var(--fs-primary)]"
               style={{ color: 'var(--fs-text)' }}
             >
               {diagram.title}
             </h4>
           )}
           <p
-            className="text-xs mt-1 truncate"
+            className="text-sm mt-1 truncate"
             style={{ color: 'var(--fs-text-muted)' }}
           >
             {diagram.description || `最近更新: ${formattedTime}`}
@@ -258,7 +258,7 @@ export const DiagramCard: React.FC<DiagramCardProps> = ({
                 }}
               />
               <div
-                className="absolute right-0 top-7 w-40 rounded-lg border py-1 shadow-xl z-30 animate-in fade-in zoom-in-95 duration-100 text-xs"
+                className="absolute right-0 top-7 w-44 rounded-lg border py-1 shadow-xl z-30 animate-in fade-in zoom-in-95 duration-100 text-sm"
                 style={{
                   backgroundColor: 'var(--fs-surface)',
                   borderColor: 'var(--fs-border)',

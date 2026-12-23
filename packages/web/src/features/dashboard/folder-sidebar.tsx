@@ -50,7 +50,7 @@ const DroppableFolderRow: React.FC<DroppableFolderRowProps> = ({
   return (
     <div
       ref={ref}
-      className={`group flex items-center justify-between gap-1 px-2.5 py-2 rounded-lg text-xs font-medium transition-all duration-150 shrink-0 ${
+      className={`group flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 shrink-0 ${
         isDropTarget
           ? 'bg-fs-primary/15 text-fs-primary ring-2 ring-fs-primary/60 scale-[1.02] shadow-xs'
           : isActive
@@ -67,11 +67,11 @@ const DroppableFolderRow: React.FC<DroppableFolderRowProps> = ({
         title={label}
       >
         {isUncategorized ? (
-          <Inbox className="w-3.5 h-3.5 shrink-0" />
+          <Inbox className="w-4 h-4 shrink-0" />
         ) : isActive || isDropTarget ? (
-          <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+          <FolderOpen className="w-4 h-4 shrink-0" />
         ) : (
-          <Folder className="w-3.5 h-3.5 shrink-0" />
+          <Folder className="w-4 h-4 shrink-0" />
         )}
         <span className="truncate">{label}</span>
       </button>
@@ -104,7 +104,7 @@ const DroppableFolderRow: React.FC<DroppableFolderRowProps> = ({
           </div>
         )}
         <span
-          className={`text-[11px] font-mono transition-opacity ${
+          className={`text-xs font-mono tabular-nums transition-opacity ${
             isDropTarget ? 'text-fs-primary font-semibold' : 'opacity-75'
           }`}
         >
@@ -201,7 +201,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
       style={{ borderColor: 'var(--fs-border)' }}
     >
       <div className="hidden md:flex items-center justify-between px-2.5 mb-1">
-        <span className="text-[11px] font-semibold tracking-wide text-[var(--fs-text-muted)]">
+        <span className="text-xs font-semibold tracking-wide text-[var(--fs-text-muted)]">
           {isDraggingAny ? '拖入文件夹归类' : '文件夹分类'}
         </span>
         <button
@@ -223,7 +223,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
           setEditingId(null);
           setCreating(true);
         }}
-        className="md:hidden flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium text-fs-primary border border-dashed border-fs-primary/40 shrink-0 cursor-pointer"
+        className="md:hidden flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-fs-primary border border-dashed border-fs-primary/40 shrink-0 cursor-pointer"
         title="新建文件夹"
       >
         <FolderPlus className="w-3.5 h-3.5" />
@@ -261,7 +261,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
                   setEditName('');
                 }
               }}
-              className="flex-1 min-w-[72px] bg-transparent text-xs outline-none text-[var(--fs-text)]"
+              className="flex-1 min-w-[72px] bg-transparent text-sm outline-none text-[var(--fs-text)]"
             />
             <button
               type="button"
@@ -320,7 +320,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
                 setNewName('');
               }
             }}
-            className="flex-1 min-w-[84px] bg-transparent text-xs outline-none text-[var(--fs-text)]"
+            className="flex-1 min-w-[84px] bg-transparent text-sm outline-none text-[var(--fs-text)]"
           />
           <button
             type="button"

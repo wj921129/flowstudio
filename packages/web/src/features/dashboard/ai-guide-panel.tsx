@@ -5,6 +5,7 @@ import {
   Copy,
   Terminal,
   Globe,
+  Cloud,
   Wrench,
   Sparkles,
   AlertCircle,
@@ -19,6 +20,8 @@ export const GITHUB_QUICK_START_URL = `${GITHUB_REPO_URL}#quick-start`;
 export const GITHUB_QUICK_START_ZH_URL = `${GITHUB_REPO_URL}/blob/master/README.zh-CN.md#快速开始`;
 export const ONLINE_TRIAL_URL = 'https://flowd.fastutil.cc.cd';
 export const ONLINE_TRIAL_MCP_URL = `${ONLINE_TRIAL_URL}/mcp`;
+export const ONLINE_TRIAL_BACKUP_URL = 'https://flow.fasttoweb.xyz';
+export const ONLINE_TRIAL_BACKUP_MCP_URL = `${ONLINE_TRIAL_BACKUP_URL}/mcp`;
 
 export interface McpGuideTool {
   name: string;
@@ -135,6 +138,8 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
 }
 
 export type ConnectMode = 'stdio' | 'http';
+export type GuideTab = 'online' | 'http' | 'stdio';
+export type OnlineNodeKind = 'primary' | 'aliyun';
 export type ClientKind = 'claude' | 'codex' | 'antigravity' | 'cursor' | 'generic';
 
 export function getClientConfigSnippet(
@@ -168,6 +173,13 @@ export function isLocalOrigin(rawOrigin: string): boolean {
 
 export function getDefaultConnectMode(rawOrigin: string): ConnectMode {
   return isLocalOrigin(rawOrigin) ? 'stdio' : 'http';
+}
+
+export function getDefaultGuideTab(rawOrigin: string): GuideTab {
+  if (isLocalOrigin(rawOrigin)) return 'stdio';
+  const normalized = rawOrigin.replace(/\/+$/, '');
+  if (normalized === ONLINE_TRIAL_URL || normalized === ONLINE_TRIAL_BACKUP_URL) return 'online';
+  return 'http';
 }
 
 const CLIENT_ORDER: readonly ClientKind[] = ['claude', 'codex', 'antigravity', 'cursor', 'generic'];
@@ -246,13 +258,13 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
     <button
       type="button"
       onClick={handleCopy}
-      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer shrink-0 ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fs-primary/40 ${
         copied
-          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
           : 'border-[var(--fs-border)] bg-[var(--fs-surface)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:border-fs-primary/40'
       }`}
     >
-      {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
       <span>{copied ? '已复制' : label}</span>
     </button>
   );
@@ -260,43 +272,71 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
 
 export const AiGuidePanel: React.FC = () => {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000';
-  const [mode, setMode] = useState<ConnectMode>(() => getDefaultConnectMode(origin));
+  const [tab, setTab] = useState<GuideTab>(() => getDefaultGuideTab(origin));
+  const [onlineNode, setOnlineNode] = useState<OnlineNodeKind>(() =>
+    origin.replace(/\/+$/, '') === ONLINE_TRIAL_BACKUP_URL ? 'aliyun' : 'primary',
+  );
   const [client, setClient] = useState<ClientKind>('claude');
 
-  const configs = useMemo(() => buildMcpConfigs(origin), [origin]);
-  const isLocal = useMemo(() => isLocalOrigin(origin), [origin]);
-  const isOnlineTrial = configs.origin === ONLINE_TRIAL_URL;
-  const activeSnippet = getClientConfigSnippet(client, mode, configs);
-  const activeCliCmd =
-    mode === 'http'
-      ? client === 'claude'
-        ? configs.claudeCliCmd
-        : client === 'codex'
-          ? configs.codexCliCmd
-          : null
-      : null;
+  const localConfigs = useMemo(() => buildMcpConfigs(origin), [origin]);
+  const primaryOnlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_URL), []);
+  const backupOnlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_BACKUP_URL), []);
+
+  const isHttpLike = tab !== 'stdio';
+  const effectiveMode: ConnectMode = isHttpLike ? 'http' : 'stdio';
+  const activeConfigs =
+    tab === 'online'
+      ? onlineNode === 'aliyun'
+        ? backupOnlineConfigs
+        : primaryOnlineConfigs
+      : localConfigs;
+
+  const activeSnippet = getClientConfigSnippet(client, effectiveMode, activeConfigs);
+  const activeCliCmd = isHttpLike
+    ? client === 'claude'
+      ? activeConfigs.claudeCliCmd
+      : client === 'codex'
+        ? activeConfigs.codexCliCmd
+        : null
+    : null;
+
+  const onlineNodes: { id: OnlineNodeKind; label: string; badge: string; url: string; mcpUrl: string }[] = [
+    {
+      id: 'primary',
+      label: '主节点',
+      badge: '推荐',
+      url: ONLINE_TRIAL_URL,
+      mcpUrl: ONLINE_TRIAL_MCP_URL,
+    },
+    {
+      id: 'aliyun',
+      label: '备用节点（阿里云）',
+      badge: '备用',
+      url: ONLINE_TRIAL_BACKUP_URL,
+      mcpUrl: ONLINE_TRIAL_BACKUP_MCP_URL,
+    },
+  ];
 
   const steps = [
     {
       step: '01',
       title: '确认服务状态',
-      desc:
-        mode === 'http' ? (
-          <>
-            可先访问{' '}
-            <a href={configs.healthUrl} target="_blank" rel="noreferrer" className="font-mono text-fs-primary hover:underline break-all">
-              {configs.healthUrl}
-            </a>
-            ，确认返回 <code className="font-mono text-fs-primary">{'{"status":"ok","service":"flowstudio"}'}</code>。
-          </>
-        ) : (
-          '本机桥接模式无需提前启动服务，AI 客户端启动时会自动探测并在后台拉起。'
-        ),
+      desc: isHttpLike ? (
+        <>
+          可先访问{' '}
+          <a href={activeConfigs.healthUrl} target="_blank" rel="noreferrer" className="font-mono text-fs-primary hover:underline break-all">
+            {activeConfigs.healthUrl}
+          </a>
+          ，确认返回 <code className="font-mono text-[13px] text-fs-primary">{'{"status":"ok","service":"flowstudio"}'}</code>。
+        </>
+      ) : (
+        '本机桥接模式无需提前启动服务，AI 客户端启动时会自动探测并在后台拉起。'
+      ),
     },
     {
       step: '02',
       title: '写入配置',
-      desc: `复制左侧「${CLIENT_CONFIG_PATHS[client].label}」${activeSnippet.format} 配置粘贴至对应配置文件${mode === 'stdio' ? '并修正仓库路径' : ''}。`,
+      desc: `复制左侧「${CLIENT_CONFIG_PATHS[client].label}」${activeSnippet.format} 配置粘贴至对应配置文件${tab === 'stdio' ? '并修正仓库路径' : ''}。`,
     },
     {
       step: '03',
@@ -313,17 +353,17 @@ export const AiGuidePanel: React.FC = () => {
   return (
     <div className="w-full space-y-5">
       <section
-        className="rounded-2xl border p-5 shadow-xs space-y-4"
+        className="rounded-2xl border p-6 shadow-xs space-y-4"
         style={{ backgroundColor: 'var(--fs-surface)', borderColor: 'var(--fs-border)' }}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-fs-primary/10 text-fs-primary">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-fs-primary/10 text-fs-primary">
               <Bot className="w-3.5 h-3.5" />
               <span>Model Context Protocol (MCP) · 人机共治</span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight">AI 接入说明</h2>
-            <p className="text-xs sm:text-sm leading-relaxed text-[var(--fs-text-muted)]">
+            <h2 className="text-2xl font-bold tracking-tight">AI 接入说明</h2>
+            <p className="text-sm leading-relaxed text-[var(--fs-text-muted)]">
               将 Claude、Codex、Antigravity、Cursor 等 AI 助手接入 FlowStudio，直接在实时画布上生成或增量修改流程图与泳道图，并支持字段级防冲突批次撤回。
             </p>
           </div>
@@ -332,147 +372,194 @@ export const AiGuidePanel: React.FC = () => {
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
             >
-              <Github className="w-3.5 h-3.5" />
+              <Github className="w-4 h-4" />
               <span>GitHub</span>
               <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
               <span>Star</span>
             </a>
             <a
-              href={configs.healthUrl}
+              href={localConfigs.healthUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--fs-border)] hover:border-fs-primary/50 hover:text-fs-primary transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-[var(--fs-border)] hover:border-fs-primary/50 hover:text-fs-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fs-primary/40"
             >
               <span>检查服务健康</span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-4 h-4" />
             </a>
           </div>
         </div>
 
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs"
-          style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-sm"
+          style={{ backgroundColor: 'var(--fs-bg)' }}
         >
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="text-[var(--fs-text-muted)] shrink-0">当前 MCP 端点</span>
-            <code className="font-mono font-semibold text-fs-primary break-all">{configs.mcpUrl}</code>
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <span className="text-[var(--fs-text-muted)] shrink-0">当前实例 MCP 端点</span>
+            <code className="font-mono text-[13px] font-semibold text-fs-primary break-all">{localConfigs.mcpUrl}</code>
           </div>
-          <CopyButton text={configs.mcpUrl} label="复制地址" />
+          <CopyButton text={localConfigs.mcpUrl} label="复制地址" />
         </div>
       </section>
 
       <section
-        className="rounded-2xl border p-5 space-y-4"
+        className="rounded-2xl border p-6 space-y-5"
         style={{ backgroundColor: 'var(--fs-surface)', borderColor: 'var(--fs-border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-semibold flex items-center gap-2">
-            <Layers className="w-4 h-4 text-fs-primary" />
+          <h3 className="text-lg font-semibold flex items-center gap-2">
+            <Layers className="w-4.5 h-4.5 text-fs-primary" />
             <span>选择接入方式与配置</span>
           </h3>
           <div
-            className="inline-flex p-1 rounded-lg border"
-            style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+            className="inline-flex flex-wrap p-1 rounded-xl"
+            style={{ backgroundColor: 'var(--fs-bg)' }}
           >
-            <button
-              type="button"
-              onClick={() => setMode('http')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                mode === 'http' ? 'bg-fs-primary text-white shadow-xs' : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>HTTP 直连</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('stdio')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                mode === 'stdio' ? 'bg-fs-primary text-white shadow-xs' : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              <span>本机桥接</span>
-            </button>
+            {(
+              [
+                { id: 'online', label: '在线试用', icon: Cloud },
+                { id: 'http', label: 'HTTP 直连', icon: Globe },
+                { id: 'stdio', label: '本机桥接', icon: Terminal },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fs-primary/40 ${
+                  tab === id
+                    ? 'bg-fs-primary text-white shadow-xs'
+                    : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         </div>
 
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
-            mode === 'http' ? 'border-emerald-500/25 bg-emerald-500/5' : ''
+          className={`rounded-xl px-4 py-3 text-sm leading-relaxed space-y-3 ${
+            tab === 'online' ? 'bg-emerald-500/8' : ''
           }`}
-          style={mode === 'stdio' ? { backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' } : undefined}
+          style={tab !== 'online' ? { backgroundColor: 'var(--fs-bg)' } : undefined}
         >
-          <p className="text-[var(--fs-text-muted)] min-w-0 flex-1">
-            {mode === 'http' ? (
-              <>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-300">免拉取代码试用：</span>
-                无需克隆仓库或安装 Node.js / pnpm，在支持 Streamable HTTP（JSON-RPC 2.0）的客户端写入下方配置即可直接对话画图。
-                {isLocal ? (
-                  <>
-                    {' '}若无本地服务，可将端点替换为在线试用地址{' '}
-                    <code className="font-mono font-semibold text-fs-primary break-all">{ONLINE_TRIAL_MCP_URL}</code>
-                    （
-                    <a
-                      href={ONLINE_TRIAL_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 font-medium text-fs-primary hover:underline"
-                    >
-                      <span>打开在线试用</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                    ）。
-                  </>
-                ) : isOnlineTrial ? (
-                  ' 当前即在线试用实例，复制下方配置即可使用。'
-                ) : (
-                  ' 当前为远程实例，复制下方配置即可使用。'
-                )}
-              </>
-            ) : (
-              <>
-                <span className="font-semibold text-[var(--fs-text)]">前置与说明：</span>
-                需 Node.js &gt;= 20 与 pnpm &gt;= 9，克隆仓库并执行{' '}
-                <code className="font-mono text-fs-primary">pnpm install &amp;&amp; pnpm build</code>。使用{' '}
-                <code className="font-mono text-fs-primary">mcp/flowstudio-mcp.cjs</code> 桥接本机服务（127.0.0.1 / localhost）时会自动拉起与断连自愈，将{' '}
-                <code className="font-mono text-fs-primary">&lt;project-root&gt;</code> 替换为仓库绝对路径。
-              </>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="text-[var(--fs-text-muted)] min-w-0 flex-1">
+              {tab === 'online' ? (
+                <>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">免拉取代码试用：</span>
+                  无需克隆仓库或安装 Node.js / pnpm，直接选用下方在线端点配置到 AI 客户端即可对话画图。若主节点访问异常或较慢，可一键切换至备用阿里云节点。
+                </>
+              ) : tab === 'http' ? (
+                <>
+                  <span className="font-semibold text-[var(--fs-text)]">当前实例直连：</span>
+                  适用于自托管的远程、公网或局域网 FlowStudio 实例，在支持 Streamable HTTP（JSON-RPC 2.0）的客户端写入当前实例端点 <code className="font-mono text-[13px] font-semibold text-fs-primary break-all">{localConfigs.mcpUrl}</code> 即可。
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold text-[var(--fs-text)]">前置与说明：</span>
+                  需 Node.js &gt;= 20 与 pnpm &gt;= 9，克隆仓库并执行{' '}
+                  <code className="font-mono text-[13px] text-fs-primary">pnpm install &amp;&amp; pnpm build</code>。使用{' '}
+                  <code className="font-mono text-[13px] text-fs-primary">mcp/flowstudio-mcp.cjs</code> 桥接本机服务（127.0.0.1 / localhost）时会自动拉起与断连自愈，将{' '}
+                  <code className="font-mono text-[13px] text-fs-primary">&lt;project-root&gt;</code> 替换为仓库绝对路径。
+                </>
+              )}
+            </p>
+            {tab !== 'online' && (
+              <div className="flex items-center gap-3 shrink-0 text-xs pt-0.5">
+                <a
+                  href={GITHUB_QUICK_START_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-fs-primary hover:underline font-medium"
+                >
+                  <span>Quick Start</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <a
+                  href={GITHUB_QUICK_START_ZH_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[var(--fs-text-muted)] hover:text-fs-primary hover:underline"
+                >
+                  <span>中文文档</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
             )}
-          </p>
-          <div className="flex items-center gap-3 shrink-0 text-[11px]">
-            <a
-              href={GITHUB_QUICK_START_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-fs-primary hover:underline font-medium"
-            >
-              <span>Quick Start</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-            <a
-              href={GITHUB_QUICK_START_ZH_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[var(--fs-text-muted)] hover:text-fs-primary hover:underline"
-            >
-              <span>中文文档</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
           </div>
+
+          {tab === 'online' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {onlineNodes.map((node) => {
+                const selected = onlineNode === node.id;
+                return (
+                  <div
+                    key={node.id}
+                    onClick={() => setOnlineNode(node.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setOnlineNode(node.id);
+                      }
+                    }}
+                    className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fs-primary/40 ${
+                      selected
+                        ? 'border-fs-primary bg-[var(--fs-surface)] shadow-xs'
+                        : 'border-[var(--fs-border)] bg-[var(--fs-surface)]/70 hover:border-fs-primary/40'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-[var(--fs-text)]">{node.label}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-xs font-medium ${
+                            node.id === 'primary'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {node.badge}
+                        </span>
+                        {selected && (
+                          <span className="text-xs font-medium text-fs-primary">当前配置</span>
+                        )}
+                      </div>
+                      <code className="block font-mono text-[13px] text-fs-primary break-all">{node.mcpUrl}</code>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <CopyButton text={node.mcpUrl} label="复制" />
+                      <a
+                        href={node.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--fs-border)] bg-[var(--fs-surface)] text-[var(--fs-text-muted)] hover:text-fs-primary hover:border-fs-primary/40 transition-colors"
+                      >
+                        <span>打开</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <div className="xl:col-span-7 min-w-0 space-y-3.5">
-            <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-7 min-w-0 space-y-4">
+            <div className="flex flex-wrap gap-2">
               {CLIENT_ORDER.map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setClient(key)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fs-primary/40 ${
                     client === key
                       ? 'border-fs-primary bg-fs-primary/10 text-fs-primary'
                       : 'border-[var(--fs-border)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
@@ -488,7 +575,7 @@ export const AiGuidePanel: React.FC = () => {
               style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
             >
               <div
-                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b text-xs"
                 style={{ borderColor: 'var(--fs-border)' }}
               >
                 <span className="font-mono text-[var(--fs-text-muted)] break-all min-w-0">
@@ -496,7 +583,7 @@ export const AiGuidePanel: React.FC = () => {
                 </span>
                 <CopyButton text={activeSnippet.content} label={`复制 ${activeSnippet.format}`} />
               </div>
-              <pre className="p-3.5 text-xs font-mono leading-relaxed overflow-x-auto text-[var(--fs-text)]">
+              <pre className="p-4 text-[13px] font-mono leading-relaxed overflow-x-auto text-[var(--fs-text)]">
                 <code>{activeSnippet.content}</code>
               </pre>
             </div>
@@ -507,85 +594,83 @@ export const AiGuidePanel: React.FC = () => {
                 style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
               >
                 <div
-                  className="flex items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
+                  className="flex items-center justify-between gap-2 px-4 py-2.5 border-b text-xs"
                   style={{ borderColor: 'var(--fs-border)' }}
                 >
                   <span className="text-[var(--fs-text-muted)]">{CLIENT_CONFIG_PATHS[client].label} CLI 一键添加</span>
                   <CopyButton text={activeCliCmd} label="复制命令" />
                 </div>
-                <pre className="p-3 text-xs font-mono overflow-x-auto text-[var(--fs-text)]">
+                <pre className="p-3.5 text-[13px] font-mono overflow-x-auto text-[var(--fs-text)]">
                   <code>{activeCliCmd}</code>
                 </pre>
               </div>
             )}
 
-            <p className="text-[11px] leading-relaxed text-[var(--fs-text-muted)]">{CLIENT_CONFIG_PATHS[client].note}</p>
+            <p className="text-xs leading-relaxed text-[var(--fs-text-muted)]">{CLIENT_CONFIG_PATHS[client].note}</p>
 
-            {mode === 'http' && (
+            {isHttpLike && (
               <div
-                className="rounded-xl border overflow-hidden"
-                style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+                className="rounded-xl overflow-hidden"
+                style={{ backgroundColor: 'var(--fs-bg)' }}
               >
                 <div
-                  className="px-3.5 py-2 border-b text-[11px] text-[var(--fs-text-muted)]"
+                  className="px-4 py-2.5 border-b text-xs text-[var(--fs-text-muted)]"
                   style={{ borderColor: 'var(--fs-border)' }}
                 >
                   连通性校验（预期返回 9 个工具；浏览器 GET 打开 /mcp 返回 404 属正常）
                 </div>
-                <div className="divide-y" style={{ borderColor: 'var(--fs-border)' }}>
-                  <div className="px-3.5 py-2.5 space-y-1.5 text-xs">
+                <div className="divide-y divide-[var(--fs-border)]">
+                  <div className="px-4 py-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-[var(--fs-text-muted)]">Linux / macOS / Git Bash</span>
-                      <CopyButton text={configs.pingCurl} label="复制" />
+                      <span className="text-xs font-medium text-[var(--fs-text-muted)]">Linux / macOS / Git Bash</span>
+                      <CopyButton text={activeConfigs.pingCurl} label="复制" />
                     </div>
-                    <pre className="font-mono overflow-x-auto text-[var(--fs-text)]"><code>{configs.pingCurl}</code></pre>
+                    <pre className="text-[13px] font-mono overflow-x-auto text-[var(--fs-text)]"><code>{activeConfigs.pingCurl}</code></pre>
                   </div>
-                  <div className="px-3.5 py-2.5 space-y-1.5 text-xs">
+                  <div className="px-4 py-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-[var(--fs-text-muted)]">Windows PowerShell（使用 curl.exe）</span>
-                      <CopyButton text={configs.pingPowerShell} label="复制" />
+                      <span className="text-xs font-medium text-[var(--fs-text-muted)]">Windows PowerShell（使用 curl.exe）</span>
+                      <CopyButton text={activeConfigs.pingPowerShell} label="复制" />
                     </div>
-                    <pre className="font-mono overflow-x-auto text-[var(--fs-text)]"><code>{configs.pingPowerShell}</code></pre>
+                    <pre className="text-[13px] font-mono overflow-x-auto text-[var(--fs-text)]"><code>{activeConfigs.pingPowerShell}</code></pre>
                   </div>
                 </div>
               </div>
             )}
           </div>
 
-          <div className="xl:col-span-5 min-w-0 space-y-4">
+          <div className="xl:col-span-5 min-w-0 space-y-5">
             <div className="space-y-2.5">
-              <h4 className="text-xs font-semibold flex items-center gap-1.5 text-[var(--fs-text)]">
-                <Sparkles className="w-3.5 h-3.5 text-fs-primary" />
+              <h4 className="text-sm font-semibold flex items-center gap-1.5 text-[var(--fs-text)]">
+                <Sparkles className="w-4 h-4 text-fs-primary" />
                 <span>接入步骤（4 步完成）</span>
               </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-2">
+              <ol
+                className="rounded-xl divide-y divide-[var(--fs-border)] overflow-hidden"
+                style={{ backgroundColor: 'var(--fs-bg)' }}
+              >
                 {steps.map((item) => (
-                  <div
-                    key={item.step}
-                    className="rounded-xl border px-3.5 py-2.5 space-y-1"
-                    style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 rounded bg-fs-primary/10 text-fs-primary font-mono text-[11px] font-bold">
+                  <li key={item.step} className="px-4 py-3 space-y-1">
+                    <div className="flex items-center gap-2.5">
+                      <span className="px-1.5 py-0.5 rounded bg-fs-primary/10 text-fs-primary font-mono text-xs font-bold tabular-nums">
                         {item.step}
                       </span>
-                      <span className="text-xs font-semibold">{item.title}</span>
+                      <span className="text-sm font-semibold text-[var(--fs-text)]">{item.title}</span>
                     </div>
-                    <p className="text-xs leading-relaxed text-[var(--fs-text-muted)]">{item.desc}</p>
-                  </div>
+                    <p className="text-sm leading-relaxed text-[var(--fs-text-muted)]">{item.desc}</p>
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
 
-            <div className="space-y-2">
-              <h4 className="text-xs font-semibold text-[var(--fs-text-muted)]">开箱即用对话示例</h4>
-              <div className="space-y-2">
+            <div className="space-y-2.5">
+              <h4 className="text-sm font-semibold text-[var(--fs-text)]">开箱即用对话示例</h4>
+              <div
+                className="rounded-xl divide-y divide-[var(--fs-border)] overflow-hidden"
+                style={{ backgroundColor: 'var(--fs-bg)' }}
+              >
                 {PROMPT_EXAMPLES.map((prompt, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-start justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-xs"
-                    style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
-                  >
+                  <div key={idx} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
                     <span className="leading-relaxed text-[var(--fs-text)]">{prompt}</span>
                     <CopyButton text={prompt} />
                   </div>
@@ -598,39 +683,39 @@ export const AiGuidePanel: React.FC = () => {
 
       <div className="grid grid-cols-1 2xl:grid-cols-12 gap-5 items-start">
         <section
-          className="2xl:col-span-8 min-w-0 rounded-2xl border p-5 space-y-3"
+          className="2xl:col-span-8 min-w-0 rounded-2xl border p-6 space-y-4"
           style={{ backgroundColor: 'var(--fs-surface)', borderColor: 'var(--fs-border)' }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-fs-primary" />
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <Wrench className="w-4.5 h-4.5 text-fs-primary" />
               <span>9 大标准 MCP 工具清单</span>
             </h3>
-            <span className="text-[11px] text-[var(--fs-text-muted)]">
+            <span className="text-xs text-[var(--fs-text-muted)]">
               已默认收口全库枚举与 resources
             </span>
           </div>
           <div className="overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--fs-border)' }}>
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }} className="border-b">
-                  <th className="py-2.5 px-3 font-semibold whitespace-nowrap">工具名称</th>
-                  <th className="py-2.5 px-3 font-semibold whitespace-nowrap">调用阶段</th>
-                  <th className="py-2.5 px-3 font-semibold">功能说明</th>
+                  <th className="py-3 px-4 font-semibold whitespace-nowrap">工具名称</th>
+                  <th className="py-3 px-4 font-semibold whitespace-nowrap">调用阶段</th>
+                  <th className="py-3 px-4 font-semibold">功能说明</th>
                 </tr>
               </thead>
               <tbody>
                 {MCP_GUIDE_TOOLS.map((tool) => (
                   <tr key={tool.name} className="border-b last:border-b-0" style={{ borderColor: 'var(--fs-border)' }}>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-fs-primary whitespace-nowrap">
+                    <td className="py-3 px-4 font-mono text-[13px] font-semibold text-fs-primary whitespace-nowrap">
                       {tool.name}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-md text-[11px] bg-black/5 dark:bg-white/10 text-[var(--fs-text-muted)]">
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-md text-xs bg-black/5 dark:bg-white/10 text-[var(--fs-text-muted)]">
                         {tool.stage}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 leading-relaxed text-[var(--fs-text-muted)]">{tool.description}</td>
+                    <td className="py-3 px-4 leading-relaxed text-[var(--fs-text-muted)]">{tool.description}</td>
                   </tr>
                 ))}
               </tbody>
@@ -639,43 +724,43 @@ export const AiGuidePanel: React.FC = () => {
         </section>
 
         <section
-          className="2xl:col-span-4 min-w-0 rounded-2xl border p-5 space-y-3"
+          className="2xl:col-span-4 min-w-0 rounded-2xl border p-6 space-y-4"
           style={{ backgroundColor: 'var(--fs-surface)', borderColor: 'var(--fs-border)' }}
         >
-          <h3 className="text-base font-semibold flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-fs-primary" />
+          <h3 className="text-lg font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4.5 h-4.5 text-fs-primary" />
             <span>进阶参数与常见排障</span>
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-1 gap-3 text-xs leading-relaxed text-[var(--fs-text-muted)]">
-            <div className="rounded-xl border p-3.5 space-y-1" style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-1 gap-3 text-sm leading-relaxed text-[var(--fs-text-muted)]">
+            <div className="rounded-xl p-4 space-y-1.5" style={{ backgroundColor: 'var(--fs-bg)' }}>
               <div className="font-semibold text-[var(--fs-text)]">桥接可选启动参数</div>
               <p>
-                <code className="font-mono text-fs-primary">--no-autostart</code> 禁用自动拉起；
-                <code className="font-mono text-fs-primary">--startup-timeout 20000</code> 调整就绪超时；
-                <code className="font-mono text-fs-primary">--request-timeout 30000</code> 调整请求超时。
+                <code className="font-mono text-[13px] text-fs-primary">--no-autostart</code> 禁用自动拉起；
+                <code className="font-mono text-[13px] text-fs-primary">--startup-timeout 20000</code> 调整就绪超时；
+                <code className="font-mono text-[13px] text-fs-primary">--request-timeout 30000</code> 调整请求超时。
               </p>
             </div>
-            <div className="rounded-xl border p-3.5 space-y-1" style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}>
+            <div className="rounded-xl p-4 space-y-1.5" style={{ backgroundColor: 'var(--fs-bg)' }}>
               <div className="font-semibold text-[var(--fs-text)]">可选放开全库枚举</div>
               <p>
                 确需检索全部历史图或模板资源时，在服务端设置{' '}
-                <code className="font-mono text-fs-primary">FLOWSTUDIO_MCP_ENABLE_LIST=1</code> 或{' '}
-                <code className="font-mono text-fs-primary">FLOWSTUDIO_MCP_ENABLE_RESOURCES=1</code>。
+                <code className="font-mono text-[13px] text-fs-primary">FLOWSTUDIO_MCP_ENABLE_LIST=1</code> 或{' '}
+                <code className="font-mono text-[13px] text-fs-primary">FLOWSTUDIO_MCP_ENABLE_RESOURCES=1</code>。
               </p>
             </div>
-            <div className="rounded-xl border p-3.5 space-y-1" style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}>
+            <div className="rounded-xl p-4 space-y-1.5" style={{ backgroundColor: 'var(--fs-bg)' }}>
               <div className="font-semibold text-[var(--fs-text)]">自动拉起失败 / 端口占用</div>
               <p>
-                查看日志 <code className="font-mono text-fs-primary">data/server-autostart.log</code>，或运行{' '}
-                <code className="font-mono text-fs-primary">pnpm restart</code> 重启服务并核验端口未被占用。
+                查看日志 <code className="font-mono text-[13px] text-fs-primary">data/server-autostart.log</code>，或运行{' '}
+                <code className="font-mono text-[13px] text-fs-primary">pnpm restart</code> 重启服务并核验端口未被占用。
               </p>
             </div>
-            <div className="rounded-xl border p-3.5 space-y-1" style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}>
+            <div className="rounded-xl p-4 space-y-1.5" style={{ backgroundColor: 'var(--fs-bg)' }}>
               <div className="font-semibold text-[var(--fs-text)]">公网试用与安全边界</div>
               <p>
-                <code className="font-mono text-fs-primary">/mcp</code> 支持远程直连且不受前端签名锁拦截；默认关闭{' '}
-                <code className="font-mono text-fs-primary">list_diagrams</code> 防遍历他人图表，仅凭{' '}
-                <code className="font-mono text-fs-primary">diagramId</code> 读写。自托管敏感数据建议在反代层加鉴权或 IP 白名单。
+                <code className="font-mono text-[13px] text-fs-primary">/mcp</code> 支持远程直连且不受前端签名锁拦截；默认关闭{' '}
+                <code className="font-mono text-[13px] text-fs-primary">list_diagrams</code> 防遍历他人图表，仅凭{' '}
+                <code className="font-mono text-[13px] text-fs-primary">diagramId</code> 读写。自托管敏感数据建议在反代层加鉴权或 IP 白名单。
               </p>
             </div>
           </div>
