@@ -2,7 +2,13 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveDropFolderId, getFolderDropTargetId } from '../src/features/dashboard/folder-sidebar';
-import { buildMcpConfigs, MCP_GUIDE_TOOLS, GITHUB_REPO_URL } from '../src/features/dashboard/ai-guide-panel';
+import {
+  buildMcpConfigs,
+  getDefaultConnectMode,
+  isLocalOrigin,
+  MCP_GUIDE_TOOLS,
+  GITHUB_REPO_URL,
+} from '../src/features/dashboard/ai-guide-panel';
 
 describe('Dashboard folders & AI MCP guide helpers', () => {
   it('resolves folder drop target ids accurately', () => {
@@ -49,5 +55,25 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
 
   it('exposes the FlowStudio GitHub repository URL', () => {
     expect(GITHUB_REPO_URL).toBe('https://github.com/wj921129/flowstudio');
+  });
+
+  it('defaults to direct HTTP mode on public/remote origins and stdio on localhost', () => {
+    expect(isLocalOrigin('http://127.0.0.1:3000')).toBe(true);
+    expect(isLocalOrigin('http://localhost:5173')).toBe(true);
+    expect(isLocalOrigin('http://[::1]:3000')).toBe(true);
+    expect(isLocalOrigin('https://flowd.fastutil.cc.cd')).toBe(false);
+    expect(isLocalOrigin('not-a-url')).toBe(true);
+
+    expect(getDefaultConnectMode('http://127.0.0.1:3000')).toBe('stdio');
+    expect(getDefaultConnectMode('https://flowd.fastutil.cc.cd')).toBe('http');
+
+    const remote = buildMcpConfigs('https://flowd.fastutil.cc.cd/');
+    expect(remote.mcpUrl).toBe('https://flowd.fastutil.cc.cd/mcp');
+    expect(JSON.parse(remote.antigravityHttpJson).mcpServers.flowstudio.serverUrl).toBe(
+      'https://flowd.fastutil.cc.cd/mcp',
+    );
+    expect(JSON.parse(remote.httpJson).mcpServers.flowstudio.url).toBe(
+      'https://flowd.fastutil.cc.cd/mcp',
+    );
   });
 });

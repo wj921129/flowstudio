@@ -91,14 +91,27 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
   return { origin, mcpUrl, healthUrl, stdioJson, httpJson, antigravityHttpJson, pingCurl };
 }
 
-type ConnectMode = 'stdio' | 'http';
+export type ConnectMode = 'stdio' | 'http';
 type ClientKind = 'antigravity' | 'cursor' | 'claude' | 'generic';
+
+export function isLocalOrigin(rawOrigin: string): boolean {
+  try {
+    const { hostname } = new URL(rawOrigin);
+    return ['127.0.0.1', 'localhost', '::1', '[::1]', '0.0.0.0'].includes(hostname.toLowerCase());
+  } catch {
+    return true;
+  }
+}
+
+export function getDefaultConnectMode(rawOrigin: string): ConnectMode {
+  return isLocalOrigin(rawOrigin) ? 'stdio' : 'http';
+}
 
 const CLIENT_CONFIG_PATHS: Record<ClientKind, { label: string; path: string; note: string }> = {
   antigravity: {
     label: 'Antigravity',
     path: '~/.gemini/config/mcp_config.json',
-    note: 'HTTP 直连字段使用 serverUrl；本机推荐 stdio 桥接自动拉起服务。',
+    note: 'HTTP 直连字段使用 serverUrl（免拉取代码即可试用）；本机开发推荐 stdio 桥接自动拉起服务。',
   },
   cursor: {
     label: 'Cursor',
@@ -176,13 +189,11 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
 }
 
 export const AiGuidePanel: React.FC = () => {
-  const [mode, setMode] = useState<ConnectMode>('stdio');
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000';
+  const [mode, setMode] = useState<ConnectMode>(() => getDefaultConnectMode(origin));
   const [client, setClient] = useState<ClientKind>('antigravity');
 
-  const configs = useMemo(
-    () => buildMcpConfigs(typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000'),
-    [],
-  );
+  const configs = useMemo(() => buildMcpConfigs(origin), [origin]);
 
   const activeConfigJson =
     mode === 'stdio'
@@ -205,7 +216,8 @@ export const AiGuidePanel: React.FC = () => {
             </div>
             <h2 className="text-xl font-bold tracking-tight">AI 接入说明</h2>
             <p className="text-xs sm:text-sm leading-relaxed text-[var(--fs-text-muted)]">
-              通过标准 MCP 协议将 Antigravity、Cursor、Claude Desktop 等 AI 助手接入 FlowStudio，让 AI 直接在实时画布上生成流程图与泳道图，并支持字段级防冲突批次撤回。
+              通过标准 MCP 协议将 Antigravity、Cursor、Claude Desktop 等 AI 助手接入 FlowStudio，让 AI 直接在实时画布上生成流程图与泳道图，并支持字段级防冲突批次撤回。无需拉取代码到本地，直连当前{' '}
+              <code className="font-mono text-fs-primary">/mcp</code> 端点即可快速试用。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -241,6 +253,19 @@ export const AiGuidePanel: React.FC = () => {
             <code className="font-mono font-semibold text-fs-primary truncate">{configs.mcpUrl}</code>
           </div>
           <CopyButton text={configs.mcpUrl} label="复制地址" />
+        </div>
+
+        <div
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0">
+              免拉取代码试用
+            </span>
+            <span className="text-[var(--fs-text-muted)] leading-relaxed">
+              无需克隆仓库或安装 Node.js / pnpm，将下方「HTTP 直连」JSON 复制到支持 HTTP 的 AI 客户端即可直接对话画图（默认隐藏全库列表，避免误阅他人图表）。
+            </span>
+          </div>
         </div>
 
         <div
@@ -286,23 +311,23 @@ export const AiGuidePanel: React.FC = () => {
           >
             <button
               type="button"
-              onClick={() => setMode('stdio')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                mode === 'stdio' ? 'bg-fs-primary text-white shadow-xs' : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              <span>本机桥接（推荐）</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setMode('http')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 mode === 'http' ? 'bg-fs-primary text-white shadow-xs' : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
               }`}
             >
               <Globe className="w-3.5 h-3.5" />
-              <span>局域网 / HTTP 直连</span>
+              <span>HTTP 直连（免拉取代码）</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('stdio')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                mode === 'stdio' ? 'bg-fs-primary text-white shadow-xs' : 'text-[var(--fs-text-muted)] hover:text-[var(--fs-text)]'
+              }`}
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              <span>本机桥接（自动拉起）</span>
             </button>
           </div>
         </div>
@@ -310,7 +335,7 @@ export const AiGuidePanel: React.FC = () => {
         <p className="text-xs leading-relaxed text-[var(--fs-text-muted)]">
           {mode === 'stdio'
             ? '使用仓库内置脚本 mcp/flowstudio-mcp.cjs 作为 stdio 桥接：当 --url 指向本机（127.0.0.1 / localhost）时，Agent 启动会自动探测并后台静默拉起 FlowStudio 服务，断连重启后自动自愈。将 <project-root> 替换为本机仓库绝对路径。'
-            : '适合局域网内其他设备或仅支持 HTTP MCP 的客户端直接连接当前服务端点（JSON-RPC 2.0 / Streamable HTTP），无需在客户端本地克隆仓库。请确保服务端主机防火墙已放行对应端口。'}
+            : '无需拉取代码或安装 Node.js / pnpm，适合直接试用当前远程/公网实例（或局域网服务）。支持 Streamable HTTP（JSON-RPC 2.0）的 AI 客户端直接配置当前 /mcp 端点即可开始对话画图。'}
         </p>
 
         <div className="flex flex-wrap gap-1.5">
@@ -379,9 +404,27 @@ export const AiGuidePanel: React.FC = () => {
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {[
-            { step: '01', title: '准备运行环境', desc: '本机需安装 Node.js >= 20 与 pnpm >= 9；首次使用仓库桥接模式前在项目根目录执行 pnpm install && pnpm build。' },
-            { step: '02', title: '确认服务端状态', desc: `本机桥接会自动拉起服务；局域网直连请先访问 ${configs.healthUrl}，确认返回 {"status":"ok","service":"flowstudio"}。` },
-            { step: '03', title: '写入 MCP 配置', desc: '复制上方 JSON 配置粘贴至对应 AI 客户端配置文件，若为本机桥接模式将 <project-root> 替换为实际仓库路径。' },
+            {
+              step: '01',
+              title: mode === 'http' ? '免拉取代码准备' : '准备运行环境',
+              desc:
+                mode === 'http'
+                  ? '无需克隆仓库，也无需在本机安装 Node.js 或 pnpm；只需一个支持 HTTP MCP 的 AI 客户端（如 Antigravity、Cursor 等）即可直接试用。'
+                  : '本机需安装 Node.js >= 20 与 pnpm >= 9；首次使用仓库桥接模式前在项目根目录执行 pnpm install && pnpm build。',
+            },
+            {
+              step: '02',
+              title: '确认服务端状态',
+              desc: `HTTP 直连可先访问 ${configs.healthUrl}，确认返回 {"status":"ok","service":"flowstudio"}（本机桥接模式会自动拉起服务）。`,
+            },
+            {
+              step: '03',
+              title: '写入 MCP 配置',
+              desc:
+                mode === 'http'
+                  ? '复制上方「HTTP 直连」JSON 配置粘贴至对应 AI 客户端配置文件，无需修改本地路径。'
+                  : '复制上方 JSON 配置粘贴至对应 AI 客户端配置文件，将 <project-root> 替换为实际仓库路径。',
+            },
             { step: '04', title: '重启并校验工具', desc: '重启或刷新 AI 客户端 MCP 服务列表，确认服务状态为已连接且可见 9 个 FlowStudio 核心工具。' },
             { step: '05', title: '对话共创画图', desc: '向 AI 描述业务流程，AI 会先调 get_drawing_template 选型，再调 create_diagram 与 scaffold_diagram 落图并返回直连链接。' },
           ].map((item) => (
@@ -492,9 +535,11 @@ export const AiGuidePanel: React.FC = () => {
             </p>
           </div>
           <div className="rounded-xl border p-3.5 space-y-1" style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}>
-            <div className="font-semibold text-[var(--fs-text)]">局域网权限与安全提醒</div>
+            <div className="font-semibold text-[var(--fs-text)]">公网试用与安全边界</div>
             <p>
-              <code className="font-mono text-fs-primary">/mcp</code> 端点默认放行本机与局域网协作调用，不受前端签名锁拦截；若部署至公网环境，请务必通过反向代理或内网防火墙限制访问来源。
+              <code className="font-mono text-fs-primary">/mcp</code> 支持远程/公网直连协作试用，不受前端签名锁拦截；默认已关闭{' '}
+              <code className="font-mono text-fs-primary">list_diagrams</code> 防止遍历他人图表，仅知道{' '}
+              <code className="font-mono text-fs-primary">diagramId</code> 时才可读写已有图。自托管敏感数据时，建议在反向代理层增加 IP 白名单或鉴权保护。
             </p>
           </div>
         </div>
