@@ -394,7 +394,7 @@ export interface DiagramSummary {
 }
 
 /**
- * 局域网免登用户身份模型
+ * 免登协作者身份模型
  */
 export interface UserIdentity {
   /** 浏览器客户端唯一 ID */
@@ -421,7 +421,7 @@ export interface AwarenessUserState {
   cursor: { x: number; y: number } | null;
   /** 当前选中的节点 ID 集合 */
   selectedNodeIds: string[];
-  /** 当前画布视口偏移与缩放（用于局域网评审跟随带看） */
+  /** 当前画布视口偏移与缩放（用于在线评审跟随带看） */
   viewport?: { x: number; y: number; zoom: number };
   /** 当前聚光灯高亮的因果链路节点 ID 集合 */
   spotlightNodeIds?: string[];

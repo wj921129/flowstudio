@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 /**
- * 获取本机首选的局域网物理 IPv4 地址
+ * 获取本机首选的非回环 IPv4 地址
  */
 export function getLocalNetworkIp(): string {
   const interfaces = os.networkInterfaces();
@@ -101,7 +101,7 @@ async function main() {
     console.log(`\n========================================================`);
     console.log(`  🚀 FlowStudio 在线协作画图平台单进程服务已启动！`);
     console.log(`  💻 本机访问:   http://127.0.0.1:${port}`);
-    console.log(`  🌐 局域网访问: http://${lanIp}:${port}`);
+    console.log(`  🌐 网络访问:   http://${lanIp}:${port}`);
     console.log(`  🤖 AI MCP 端点: http://${lanIp}:${port}/mcp`);
     console.log(`  ⚡ 协同 WS:    ws://${lanIp}:${port}/collaboration`);
     console.log(`  📁 SQLite 数据: ${dbPath}`);

@@ -1,6 +1,6 @@
 # FlowStudio 项目级 Agent 上下文 (SSOT)
 
-局域网多人实时协作画图平台（流程图 + 泳道图），主打人机共治。结构：`packages/shared`（契约）｜ `packages/server`（Fastify + Hocuspocus + SQLite + MCP）｜ `packages/web`（React 19 + Tailwind + xyflow）。
+多人实时协作画图平台（流程图 + 泳道图），主打人机共治。结构：`packages/shared`（契约）｜ `packages/server`（Fastify + Hocuspocus + SQLite + MCP）｜ `packages/web`（React 19 + Tailwind + xyflow）。
 常用命令：`pnpm dev`（开发）｜ `pnpm test`（全量测试）｜ `pnpm restart`（无交互停启后台服务）｜ `pnpm --filter @flowstudio/web exec tsc -b`（前端类型检查）。
 
 ## 一、交付与文档（常驻必守）

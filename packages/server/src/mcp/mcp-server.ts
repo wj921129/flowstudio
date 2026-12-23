@@ -41,7 +41,7 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 const LIST_DIAGRAMS_TOOL: McpToolDefinition = {
   name: 'list_diagrams',
   description:
-    '【受限管理能力·默认已隐藏】列出局域网画图平台中的所有流程图与泳道图，返回标题、更新时间与浏览器访问 URL；画新图禁止调用，仅在查找历史图且未提供 diagramId 时使用',
+    '【受限管理能力·默认已隐藏】列出画图平台中的所有流程图与泳道图，返回标题、更新时间与浏览器访问 URL；画新图禁止调用，仅在查找历史图且未提供 diagramId 时使用',
   inputSchema: {
     type: 'object',
     properties: {},
