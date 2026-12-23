@@ -205,7 +205,7 @@ describe('MCP stdio Bridge Script (flowstudio-mcp.cjs)', () => {
       });
 
       const created = JSON.parse(createRes.result.content[0].text);
-      expect(created.url).toMatch(/^http:\/\/127\.0\.0\.1:4567\/#/);
+      expect(created.url).toMatch(/^http:\/\/127\.0\.0\.1:4567\/#\/diagram\//);
     } finally {
       await server.app.close();
     }

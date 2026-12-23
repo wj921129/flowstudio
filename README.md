@@ -289,7 +289,7 @@ For deployed servers or HTTP-capable MCP clients, connect straight to your insta
 
 - **Per-diagram `editSign`**: Share links distinguish read-only URLs (`#/diagram/:id`) from editable links (`#/diagram/:id?sign=...`). Once verified, `sign` is immediately stripped from the browser address bar and saved locally. Rotating a diagram's sign immediately downgrades existing edit sessions.
 - **Hidden super-admin mode**: Press `Ctrl+Shift+Alt+A` (or click the top-left FlowStudio logo 5 times within 2 seconds). Admin sessions store only SHA-256 token hashes in SQLite (`admin_sessions`), expire after 12 hours, and support instant revocation on logout.
-- **Public / cloud deployments**: Always set `FLOWSTUDIO_ADMIN_PASSWORD`, configure `FLOWSTUDIO_TRUST_PROXY` to your trusted reverse-proxy IP/CIDR (avoid setting it blindly to `true` to prevent spoofed `X-Forwarded-For` headers), and restrict external access to `/mcp` via private networking or reverse-proxy authentication rules.
+- **Public / cloud deployments**: Always set `FLOWSTUDIO_ADMIN_PASSWORD`, set `FLOWSTUDIO_PUBLIC_URL` (e.g. `https://flow.example.com`) so MCP tools return exact public `/#/diagram/:id` links, configure `FLOWSTUDIO_TRUST_PROXY` to your trusted reverse-proxy IP/CIDR (avoid setting it blindly to `true` to prevent spoofed `X-Forwarded-For` headers), and restrict external access to `/mcp` via private networking or reverse-proxy authentication rules.
 
 ### Environment Variables
 
@@ -301,6 +301,7 @@ For deployed servers or HTTP-capable MCP clients, connect straight to your insta
 | `WEB_DIST` | Server | `packages/web/dist` | Built frontend static directory. |
 | `AUTO_SNAPSHOT_INTERVAL_MS` | Server | *(disabled)* | Optional server-side periodic change-aware snapshot interval in ms. |
 | `FLOWSTUDIO_ADMIN_PASSWORD` | Server | *(dev default)* | **Required for production/cloud.** Overrides the super-admin login password. |
+| `FLOWSTUDIO_PUBLIC_URL` | Server | *(derived from request)* | Optional canonical public origin (e.g. `https://flow.example.com`) used when building MCP diagram URLs (`/#/diagram/:id`). When unset, derived from `X-Forwarded-Host`/`Forwarded`/`Host` and `X-Forwarded-Proto`/`Cf-Visitor`. |
 | `FLOWSTUDIO_TRUST_PROXY` | Server | `false` | Fastify `trustProxy` setting (recommended: trusted Nginx/SLB IP or CIDR) for accurate login rate limiting. |
 | `FLOWSTUDIO_MCP_ENABLE_LIST` | Server | `0` | Set to `1` to expose `list_diagrams` in `tools/list`. |
 | `FLOWSTUDIO_MCP_ENABLE_RESOURCES` | Server | `0` | Set to `1` to advertise & serve `resources/list` and `resources/read`. |

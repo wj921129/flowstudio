@@ -4,6 +4,7 @@
 
 | 日期 | 编号/模块 | 问题描述与修复摘要 | 关联文档 |
 | --- | --- | --- | --- |
+| 2026-12-23 | MCP 返回链接 / 语义巡检 / 泳道校验 | 修复 3 处 MCP 缺陷：(1) 返回链接硬编码 `http://127.0.0.1:${port}` 且缺少 `/diagram/` 路径（`/#<id>` 会落回首页），现支持 `FLOWSTUDIO_PUBLIC_URL` 或按请求头（`X-Forwarded-Host`/`Forwarded`/`Host` + `X-Forwarded-Proto`/`Cf-Visitor`）动态推导并统一输出 `/#/diagram/:id`；(2) `diagram-inspector` 误将 `decision` 节点上的 `annotate` 附注边计入缺失条件标签分支告警，改为排除 `kind='annotate'` 及目标为 `comment` 的边；(3) `normalizeSpec` 中 `swimlane`/`tree` 范式允许分支节点使用 `kind='jump'` 跨泳道旁路连线（仍禁止附注端点） | — |
 | 2026-12-23 | Web 站点图标 (favicon) | 补齐缺失的站点图标（此前无 `<link rel="icon">` 且无 `public/` 资源，`/favicon.ico` 命中 SPA 回退返回 `index.html`）：新增与 `BrandLogo` 一致的 `favicon.svg`、多尺寸 `favicon.ico`（16/32/48px）与 `apple-touch-icon.png`（180×180px），并在 `packages/web/index.html` 补充引用 | — |
 | 2026-12-09 | circuit-flow / vertical-flow 跨段 jump 绕行缺陷 | 修复 `circuit-flow-layout.ts`（`isBypass`）与 `vertical-flow.ts`（`kind: "jump"`）硬编码使用全图最右外廓（`globalMaxRight + LOOP_SIDE`）和 `right -> right` 端口导致目标在源左侧时（如 `d-prd -> s-feature`）被迫向右绕远并水平贯穿整排下游节点的缺陷；改为计算局部纵带边界与左右侧廊障碍穿切成本，按目标相对方位自动选择最短无障碍侧廊（左侧目标走 `left -> left`，右侧目标走 `right -> right`，同排内侧遮挡自动回退顶入避让） | — |
 | 2026-11-28 | 画布直线快路径与四端渲染对齐 | 修复树状图 `straight` 斜线因 `OrthogonalEdge` 与离线 HTML 的 `isAlignedStraight` 门禁及 SVG 导出未分流导致“首页缩略图呈斜线树状图、画布与导出变回 90° 电路折线/拱桥”的分裂缺陷；抽离 `shared/edge-routing` 与 `resolveStaticEdgePoints` 统一画布、缩略图、SVG/PNG 与离线 HTML 直连逻辑，并将 `StraightEdgeView` 从 `EdgeRoutingManager` 与全图重叠订阅中解耦短路至 `O(1)` 直线渲染，同时屏蔽 `straight` 边残余 `waypoints` | — |

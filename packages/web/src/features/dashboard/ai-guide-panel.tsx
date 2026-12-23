@@ -574,7 +574,7 @@ export const AiGuidePanel: React.FC = () => {
                   : '复制上方配置粘贴至对应 AI 客户端配置文件，将 <project-root> 替换为实际仓库路径。',
             },
             { step: '04', title: '重启并校验工具', desc: '重启或刷新 AI 客户端 MCP 服务列表，确认服务状态为已连接且可见 9 个 FlowStudio 核心工具。' },
-            { step: '05', title: '对话共创画图', desc: '向 AI 描述业务流程，AI 会先调 get_drawing_template 选型，再落图并返回结果；若链接显示 127.0.0.1，请用当前域名打开 #/diagram/<diagramId> 或从首页进入。' },
+            { step: '05', title: '对话共创画图', desc: '向 AI 描述业务流程（即使未点名 FlowStudio 也会优先命中 MCP），AI 会先调 get_drawing_template 选型，再落图并返回可直达 #/diagram/<diagramId> 的链接。' },
           ].map((item) => (
             <div
               key={item.step}

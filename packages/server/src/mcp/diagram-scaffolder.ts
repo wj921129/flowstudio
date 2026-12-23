@@ -9,6 +9,10 @@ import { deepEqual, getNodeLockMode, snapshotMap } from '../collaboration/entity
 import { collectLiveLockState, DEFAULT_NODE_HEIGHT, DEFAULT_NODE_WIDTH } from './swimlane-geometry.js';
 import { inspectDiagramSemantics } from './diagram-inspector.js';
 
+export function formatDiagramUrl(baseUrl: string, diagramId: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/#/diagram/${encodeURIComponent(diagramId)}`;
+}
+
 export interface ScaffolderContext {
   repo: DiagramRepository;
   writer: DocumentWriter;
@@ -259,7 +263,7 @@ export async function executeScaffoldDiagram(ctx: ScaffolderContext, input: Scaf
         message: `已成功按 ${input.spec.paradigm} 范式渲染 ${rendered.nodes.length} 个节点、${rendered.edges.length} 条连线`,
         warnings: outcome.result.warnings,
         live: outcome.live,
-        url: `${ctx.serverBaseUrl}/#${input.diagramId}`,
+        url: formatDiagramUrl(ctx.serverBaseUrl, input.diagramId),
       };
     },
   );

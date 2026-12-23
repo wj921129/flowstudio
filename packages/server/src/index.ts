@@ -83,12 +83,13 @@ async function main() {
   const autoSnapshotIntervalMs = Number(process.env.AUTO_SNAPSHOT_INTERVAL_MS) || undefined;
   const adminPassword = process.env.FLOWSTUDIO_ADMIN_PASSWORD || undefined;
   const trustProxy = process.env.FLOWSTUDIO_TRUST_PROXY;
+  const publicBaseUrl = process.env.FLOWSTUDIO_PUBLIC_URL?.trim() || undefined;
 
   const { app } = await buildServer({
     dbPath,
     webDistPath,
     autoSnapshotIntervalMs,
-    serverBaseUrl: `http://127.0.0.1:${port}`,
+    serverBaseUrl: publicBaseUrl,
     adminPassword,
     trustProxy,
   });

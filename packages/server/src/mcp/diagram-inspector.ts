@@ -52,7 +52,8 @@ export function inspectDiagramSemantics(
   if (businessNodes.length === 0) return warnings;
 
   const connectedIds = new Set<string>();
-  const outEdgesBySource = new Map<string, Array<{ label: string }>>();
+  const outEdgesBySource = new Map<string, Array<{ label: string; kind?: string; target?: string }>>();
+  const nodeTypeById = new Map(flowNodes.map((fn) => [fn.id, fn.type]));
   edgesMap.forEach((edgeMap, id) => {
     const source = edgeMap.get('source') as string;
     const target = edgeMap.get('target') as string;
@@ -61,13 +62,14 @@ export function inspectDiagramSemantics(
     const type = edgeMap.get('type') as FlowEdge['type'] | undefined;
     const data = (edgeMap.get('data') as Record<string, unknown>) || {};
     const label = typeof data.label === 'string' ? data.label.trim() : '';
+    const kind = typeof data.kind === 'string' ? data.kind : undefined;
     if (source && target) {
       flowEdges.push({ id, source, target, ...(type ? { type } : {}), sourceHandle, targetHandle, data: data as FlowEdge['data'] });
     }
     if (source) {
       connectedIds.add(source);
       const list = outEdgesBySource.get(source) ?? [];
-      list.push({ label });
+      list.push({ label, kind, target });
       outEdgesBySource.set(source, list);
     }
     if (target) connectedIds.add(target);
@@ -82,7 +84,9 @@ export function inspectDiagramSemantics(
 
   for (const n of businessNodes) {
     if (n.type !== 'decision') continue;
-    const outEdges = outEdgesBySource.get(n.id) ?? [];
+    const outEdges = (outEdgesBySource.get(n.id) ?? []).filter(
+      (e) => e.kind !== 'annotate' && (!e.target || nodeTypeById.get(e.target) !== 'comment'),
+    );
     if (outEdges.length >= 2) {
       const missingCount = outEdges.filter((e) => !e.label).length;
       if (missingCount > 0) {

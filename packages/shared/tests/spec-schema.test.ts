@@ -203,4 +203,36 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(nLegacy.nodes[0].label).toBe('旧节点');
     expect(nLegacy.nodes[0].content).toBe('旧版详述');
   });
+
+  it('swimlane 允许分支节点使用 jump 跨泳道旁路，仍拒绝附注端点', () => {
+    const ok = normalizeSpec({
+      paradigm: 'swimlane',
+      lanes: [
+        { id: 'l1', label: '客户端' },
+        { id: 'l2', label: '宿主' },
+      ],
+      nodes: [
+        { id: 'alive', title: '在线？', type: 'decision', laneId: 'l1' },
+        { id: 'fallback', title: 'FTS5降级', laneId: 'l1' },
+        { id: 'inject', title: '注入卡片', laneId: 'l2' },
+        { id: 'note', title: '附注', type: 'comment', attachTo: 'alive' },
+      ],
+      edges: [
+        { from: 'alive', to: 'fallback', kind: 'branch', label: '离线' },
+        { from: 'alive', to: 'inject', kind: 'next', label: '在线' },
+        { from: 'fallback', to: 'inject', kind: 'jump', label: '直查' },
+      ],
+    });
+    expect(ok.edges.some((e) => e.from === 'fallback' && e.to === 'inject' && e.kind === 'jump')).toBe(true);
+
+    expect(() => normalizeSpec({
+      paradigm: 'swimlane',
+      lanes: [{ id: 'l1', label: '客户端' }],
+      nodes: [
+        { id: 'a', title: '节点', laneId: 'l1' },
+        { id: 'n', title: '附注', type: 'comment', attachTo: 'a' },
+      ],
+      edges: [{ from: 'a', to: 'n', kind: 'jump' }],
+    })).toThrow(SpecError);
+  });
 });

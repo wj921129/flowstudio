@@ -40,6 +40,9 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     const initData = initRes.json();
     expect(initData.result.serverInfo.name).toBe('flowstudio-mcp-server');
     expect(initData.result.capabilities).toEqual({ tools: {} });
+    expect(initData.result.instructions).toContain('FlowStudio');
+    expect(initData.result.instructions).toContain('未显式点名 FlowStudio');
+    expect(initData.result.instructions).toContain('get_drawing_template');
 
     // 2. 工具列表查询
     const listRes = await server.app.inject({
@@ -54,6 +57,9 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     expect(listRes.statusCode).toBe(200);
     const tools = listRes.json().result.tools;
     expect(tools.length).toBe(9);
+    expect(tools[0].description).toContain('未点名 FlowStudio');
+    expect(tools.find((t: any) => t.name === 'create_diagram').description).toContain('未显式点名 FlowStudio');
+    expect(tools.find((t: any) => t.name === 'scaffold_diagram').description).toContain('未显式指定 FlowStudio');
 
     const toolNames = tools.map((t: any) => t.name);
     expect(toolNames[0]).toBe('get_drawing_template');
@@ -360,5 +366,139 @@ describe('Server MCP Endpoint & 7 AI Collaborative Tools', () => {
     expect(opsRes.warnings.some((w: string) => w.includes('未归属泳道'))).toBe(true);
 
     await server.app.close();
+  });
+
+  it('resolves /#/diagram/:id URLs from reverse proxy headers and FLOWSTUDIO_PUBLIC_URL', async () => {
+    const prevPublic = process.env.FLOWSTUDIO_PUBLIC_URL;
+    const prevList = process.env.FLOWSTUDIO_MCP_ENABLE_LIST;
+    delete process.env.FLOWSTUDIO_PUBLIC_URL;
+    process.env.FLOWSTUDIO_MCP_ENABLE_LIST = '1';
+    const server = await buildServer({ dbPath: tmpDbPath });
+
+    try {
+      const proxyCreate = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        headers: {
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'flow.example.com:443',
+        },
+        payload: {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'create_diagram', arguments: { title: '反代测试图' } },
+        },
+      });
+      const created = JSON.parse(proxyCreate.json().result.content[0].text);
+      expect(created.url).toBe(`https://flow.example.com/#/diagram/${encodeURIComponent(created.id)}`);
+
+      const scaffoldRes = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        headers: {
+          forwarded: 'for=1.2.3.4;proto=https;host="rfc.example.com"',
+        },
+        payload: {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: {
+            name: 'scaffold_diagram',
+            arguments: {
+              diagramId: created.id,
+              spec: {
+                paradigm: 'swimlane',
+                lanes: [
+                  { id: 'l1', label: 'A' },
+                  { id: 'l2', label: 'B' },
+                ],
+                nodes: [
+                  { id: 'n1', title: '起点', type: 'decision', laneId: 'l1' },
+                  { id: 'n2', title: '分支', laneId: 'l2' },
+                  { id: 'n3', title: '主干终点', laneId: 'l1' },
+                  { id: 'note', title: '附注', type: 'comment', attachTo: 'n1' },
+                ],
+                edges: [
+                  { from: 'n1', to: 'n2', kind: 'branch', label: '走分支' },
+                  { from: 'n1', to: 'n3', label: '直走' },
+                  { from: 'n2', to: 'n3', kind: 'jump', label: '跨泳道回流' },
+                  { from: 'n1', to: 'note', kind: 'annotate' },
+                ],
+              },
+            },
+          },
+        },
+      });
+      const scaffoldBody = scaffoldRes.json();
+      expect(scaffoldBody.result.isError).toBeUndefined();
+      const scaffolded = JSON.parse(scaffoldBody.result.content[0].text);
+      expect(scaffolded.url).toBe(`https://rfc.example.com/#/diagram/${encodeURIComponent(created.id)}`);
+      expect(scaffolded.warnings.some((w: string) => w.includes('缺少条件标签'))).toBe(false);
+
+      const cfRes = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        headers: {
+          host: 'tunnel.example.com',
+          'cf-visitor': '{"scheme":"https"}',
+        },
+        payload: {
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'list_diagrams', arguments: {} },
+        },
+      });
+      const listed = JSON.parse(cfRes.json().result.content[0].text);
+      expect(listed[0].url).toBe(`https://tunnel.example.com/#/diagram/${encodeURIComponent(created.id)}`);
+
+      const badHostRes = await server.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        headers: {
+          'x-forwarded-host': 'evil.com/path?x=1',
+        },
+        payload: {
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'tools/call',
+          params: { name: 'list_diagrams', arguments: {} },
+        },
+      });
+      const badHostListed = JSON.parse(badHostRes.json().result.content[0].text);
+      expect(badHostListed[0].url).toBe(`http://127.0.0.1:3000/#/diagram/${encodeURIComponent(created.id)}`);
+    } finally {
+      if (prevPublic === undefined) delete process.env.FLOWSTUDIO_PUBLIC_URL;
+      else process.env.FLOWSTUDIO_PUBLIC_URL = prevPublic;
+      if (prevList === undefined) delete process.env.FLOWSTUDIO_MCP_ENABLE_LIST;
+      else process.env.FLOWSTUDIO_MCP_ENABLE_LIST = prevList;
+      await server.app.close();
+    }
+
+    process.env.FLOWSTUDIO_PUBLIC_URL = 'https://public.example.com///';
+    const serverWithEnv = await buildServer({ dbPath: tmpDbPath });
+    try {
+      const res = await serverWithEnv.app.inject({
+        method: 'POST',
+        url: '/mcp',
+        headers: {
+          'x-forwarded-proto': 'http',
+          'x-forwarded-host': 'ignored.internal:8080',
+        },
+        payload: {
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: { name: 'create_diagram', arguments: { title: '环境变量覆盖' } },
+        },
+      });
+      const envCreated = JSON.parse(res.json().result.content[0].text);
+      expect(envCreated.url).toBe(`https://public.example.com/#/diagram/${encodeURIComponent(envCreated.id)}`);
+    } finally {
+      if (prevPublic === undefined) delete process.env.FLOWSTUDIO_PUBLIC_URL;
+      else process.env.FLOWSTUDIO_PUBLIC_URL = prevPublic;
+      await serverWithEnv.app.close();
+    }
   });
 });

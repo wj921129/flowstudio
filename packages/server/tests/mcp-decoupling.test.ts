@@ -49,6 +49,41 @@ describe('MCP 巨型模块解耦子模块契约', () => {
       expect(warnings.some((w) => w.includes('判断节点 判断一(d1) 有 2 条分支连线缺少条件标签'))).toBe(true);
       expect(warnings.some((w) => w.includes('泳道图中存在未归属泳道的游离节点'))).toBe(true);
     });
+
+    it('不将判断节点的 annotate 附注边或 comment 边误报为缺少条件标签的分支', () => {
+      const doc = new Y.Doc();
+      const nodesMap = doc.getMap<Y.Map<unknown>>('nodes');
+      const edgesMap = doc.getMap<Y.Map<unknown>>('edges');
+
+      const addNode = (id: string, type: string, label: string) => {
+        const m = new Y.Map<unknown>();
+        m.set('id', id);
+        m.set('type', type);
+        m.set('data', { label });
+        nodesMap.set(id, m);
+      };
+
+      const addEdge = (id: string, source: string, target: string, label?: string, kind?: string) => {
+        const m = new Y.Map<unknown>();
+        m.set('id', id);
+        m.set('source', source);
+        m.set('target', target);
+        m.set('data', { ...(label ? { label } : {}), ...(kind ? { kind } : {}) });
+        edgesMap.set(id, m);
+      };
+
+      addNode('d1', 'decision', '服务在线？');
+      addNode('p1', 'process', '走在线');
+      addNode('p2', 'process', '走降级');
+      addNode('c1', 'comment', '探活说明');
+
+      addEdge('e1', 'd1', 'p1', '是', 'next');
+      addEdge('e2', 'd1', 'p2', '否', 'branch');
+      addEdge('e3', 'd1', 'c1', undefined, 'annotate');
+
+      const warnings = inspectDiagramSemantics(nodesMap, edgesMap);
+      expect(warnings.some((w) => w.includes('缺少条件标签'))).toBe(false);
+    });
   });
 
   describe('swimlane-geometry: 泳道几何子模块', () => {

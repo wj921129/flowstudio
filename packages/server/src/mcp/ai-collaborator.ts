@@ -13,7 +13,7 @@ import { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import { DocumentWriter } from '../collaboration/document-writer.js';
 import { getNodeLockMode } from '../collaboration/entity-state.js';
 import type { CompactDiagram, McpOp } from './types.js';
-import { executeScaffoldDiagram } from './diagram-scaffolder.js';
+import { executeScaffoldDiagram, formatDiagramUrl } from './diagram-scaffolder.js';
 import { executeApplyOps } from './op-executor.js';
 import { executeAutoLayout } from './diagram-auto-layout.js';
 
@@ -57,22 +57,23 @@ export class AiCollaborator {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   }
 
-  async listDiagrams() {
+  async listDiagrams(baseUrl?: string) {
     const list = this.repo.listDiagrams();
+    const resolvedBase = baseUrl ?? this.serverBaseUrl;
     return list.map((d) => ({
       id: d.id,
       title: d.title,
       updatedAt: d.updatedAt,
-      url: `${this.serverBaseUrl}/#${d.id}`,
+      url: formatDiagramUrl(resolvedBase, d.id),
     }));
   }
 
-  async createDiagram(title: string) {
+  async createDiagram(title: string, baseUrl?: string) {
     const summary = this.repo.createDiagram({ title: title || '未命名流程图' });
     return {
       id: summary.id,
       title: summary.title,
-      url: `${this.serverBaseUrl}/#${summary.id}`,
+      url: formatDiagramUrl(baseUrl ?? this.serverBaseUrl, summary.id),
     };
   }
 
@@ -254,13 +255,14 @@ export class AiCollaborator {
     title?: string;
     agentName?: string;
     spec: DiagramSpec;
+    serverBaseUrl?: string;
   }) {
     return executeScaffoldDiagram(
       {
         repo: this.repo,
         writer: this.writer,
         batchManager: this.batchManager,
-        serverBaseUrl: this.serverBaseUrl,
+        serverBaseUrl: input.serverBaseUrl ?? this.serverBaseUrl,
         withAiAwareness: this.withAiAwareness.bind(this),
         newBatchId: this.newBatchId.bind(this),
       },
@@ -376,7 +378,7 @@ export class AiCollaborator {
     };
   }
 
-  async renameDiagram(input: { diagramId: string; title: string }) {
+  async renameDiagram(input: { diagramId: string; title: string }, baseUrl?: string) {
     const trimmed = input.title.trim();
     if (!trimmed) {
       throw new Error('图表标题不能为空');
@@ -393,7 +395,7 @@ export class AiCollaborator {
       id: updated.id,
       title: trimmed,
       live: outcome.live,
-      url: `${this.serverBaseUrl}/#${updated.id}`,
+      url: formatDiagramUrl(baseUrl ?? this.serverBaseUrl, updated.id),
     };
   }
 

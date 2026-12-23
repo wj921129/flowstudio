@@ -289,7 +289,7 @@ FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），
 
 - **每图随机 `editSign`**：分享菜单区分「只读链接」（`#/diagram/:id`）与「可编辑授权链接」（`#/diagram/:id?sign=...`）；校验通过后立即从地址栏剔除 `sign` 并缓存至本地。一键重置签名会立即踢下线旧编辑连接并降级为只读。
 - **隐秘超级管理员入口**：按快捷键 `Ctrl+Shift+Alt+A`，或在 2 秒内连点左上角 Logo 5 次。管理员会话在 SQLite `admin_sessions` 表中仅存 Token 的 SHA-256 哈希，12 小时过期且登出即吊销。
-- **公网 / 云上部署建议**：务必设置 `FLOWSTUDIO_ADMIN_PASSWORD`；将 `FLOWSTUDIO_TRUST_PROXY` 配置为可信反代 IP/CIDR（避免盲目设为 `true` 导致 `X-Forwarded-For` 被伪造）；并通过内网隔离或反向代理鉴权保护 `/mcp` 端点。
+- **公网 / 云上部署建议**：务必设置 `FLOWSTUDIO_ADMIN_PASSWORD`；建议设置 `FLOWSTUDIO_PUBLIC_URL`（如 `https://flow.example.com`）以保证 MCP 返回准确的公网 `/#/diagram/:id` 链接；将 `FLOWSTUDIO_TRUST_PROXY` 配置为可信反代 IP/CIDR（避免盲目设为 `true` 导致 `X-Forwarded-For` 被伪造）；并通过内网隔离或反向代理鉴权保护 `/mcp` 端点。
 
 ### 环境变量一览
 
@@ -301,6 +301,7 @@ FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），
 | `WEB_DIST` | 服务端 | `packages/web/dist` | 前端构建产物静态目录。 |
 | `AUTO_SNAPSHOT_INTERVAL_MS` | 服务端 | *(关闭)* | 可选服务端定时变更感知自动快照间隔（毫秒）。 |
 | `FLOWSTUDIO_ADMIN_PASSWORD` | 服务端 | *(开发默认)* | **公网/生产必配**，覆盖超级管理员登录密码。 |
+| `FLOWSTUDIO_PUBLIC_URL` | 服务端 | *(按请求自动推导)* | 可选对外访问基址（如 `https://flow.example.com`），用于生成 MCP 返回的 `/#/diagram/:id` 链接；未设置时自动按 `X-Forwarded-Host`/`Forwarded`/`Host` 与 `X-Forwarded-Proto`/`Cf-Visitor` 推导。 |
 | `FLOWSTUDIO_TRUST_PROXY` | 服务端 | `false` | Fastify `trustProxy`（建议填写可信 Nginx/SLB IP 或 CIDR），用于登录限流识别真实客户端 IP。 |
 | `FLOWSTUDIO_MCP_ENABLE_LIST` | 服务端 | `0` | 设为 `1` 时在 `tools/list` 中重新暴露 `list_diagrams`。 |
 | `FLOWSTUDIO_MCP_ENABLE_RESOURCES` | 服务端 | `0` | 设为 `1` 时启用 `resources/list` 与 `resources/read`。 |

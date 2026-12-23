@@ -188,6 +188,12 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
   for (const e of edges.filter((x) => x.kind === 'jump')) {
     const from = byId.get(e.from)!;
     const to = byId.get(e.to)!;
+    if (s.paradigm === 'swimlane' || s.paradigm === 'tree') {
+      if (from.role === 'annotation' || to.role === 'annotation') {
+        throw new SpecError(`jump 边端点不能是附注节点: ${e.from} -> ${e.to}`);
+      }
+      continue;
+    }
     if (from.role !== 'main' || to.role !== 'main') throw new SpecError(`jump 边端点必须是主干节点: ${e.from} -> ${e.to}`);
     const a = order.get(e.from);
     const b = order.get(e.to);
