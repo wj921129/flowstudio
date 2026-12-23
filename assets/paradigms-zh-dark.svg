@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 534" width="1000" height="534" role="img" aria-label="5 大确定性渲染范式与 3 种连线路由">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="topAccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="50%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#475569" fill-opacity="0.32" />
+    </pattern>
+    <filter id="fsCardShadow" x="-4%" y="-8%" width="108%" height="122%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.38" />
+    </filter>
+    <marker id="miniArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#64748B" /></marker>
+    <marker id="miniArrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#60A5FA" /></marker>
+    <marker id="miniArrEm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#34D399" /></marker>
+    <marker id="miniArrPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#A78BFA" /></marker>
+    <marker id="miniArrAm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#FBBF24" /></marker>
+    <marker id="miniArrRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#FB7185" /></marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="533" rx="16" fill="url(#bg)" stroke="#1E293B" stroke-width="1" />
+  <rect x="1" y="1" width="998" height="532" rx="15.5" fill="url(#dots)" />
+  <rect x="30" y="1" width="150" height="2.6" rx="1.3" fill="url(#topAccent)" />
+
+  <text x="30" y="39" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">5 大确定性渲染范式与 3 种连线路由</text>
+  <text x="30" y="59" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.5" fill="#94A3B8">人机两侧共享 packages/shared 确定性排版内核 · 全部默认纵向，支持显式横向正交转置</text>
+
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="30" y="82" width="300" height="206" rx="11" fill="#131B2E" stroke="#2A3650" stroke-width="1" />
+      <rect x="44" y="82" width="40" height="2.6" rx="1.3" fill="#60A5FA" />
+    </g>
+    <text x="46" y="104" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="11.5" font-weight="700" fill="#60A5FA">circuit-flow</text>
+    <text x="314" y="104" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#F8FAFC">电路控制流（首选）</text>
+    <rect x="44" y="114" width="272" height="138" rx="8" fill="#0C1424" stroke="#2A3650" stroke-width="0.8" />
+    
+    <g transform="translate(44,114)">
+      <!-- start -->
+      <rect x="92" y="8" width="58" height="22" rx="11" fill="#0A251D" stroke="#34D399" stroke-width="1.3" />
+      <text x="121" y="22.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.5" font-weight="600" fill="#34D399">入口</text>
+      <!-- decision -->
+      <polygon points="121,42 155,61 121,80 87,61" fill="#2A1D06" stroke="#FBBF24" stroke-width="1.3" />
+      <text x="121" y="64.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="600" fill="#FBBF24">校验?</text>
+      <!-- early exit right -->
+      <rect x="196" y="50" width="58" height="22" rx="11" fill="#2E0F1B" stroke="#FB7185" stroke-width="1.3" />
+      <text x="225" y="64.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.5" font-weight="600" fill="#FB7185">早退</text>
+      <!-- process -->
+      <rect x="92" y="92" width="58" height="22" rx="5" fill="#0E1E3A" stroke="#60A5FA" stroke-width="1.3" />
+      <text x="121" y="106.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.5" font-weight="600" fill="#60A5FA">处理</text>
+      <!-- edges -->
+      <line x1="121" y1="30" x2="121" y2="41" stroke="#64748B" stroke-width="1.3" marker-end="url(#miniArr)" />
+      <line x1="155" y1="61" x2="194" y2="61" stroke="#FB7185" stroke-width="1.3" marker-end="url(#miniArrRose)" />
+      <line x1="121" y1="80" x2="121" y2="91" stroke="#34D399" stroke-width="1.3" marker-end="url(#miniArrEm)" />
+      <!-- loop arc left -->
+      <path d="M92 103 L48 103 L48 61 L85 61" fill="none" stroke="#A78BFA" stroke-width="1.2" stroke-dasharray="3.5 2.5" marker-end="url(#miniArrPur)" />
+      <text x="41" y="84" text-anchor="end" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="8.2" fill="#A78BFA">loop</text>
+      <!-- end tick -->
+      <line x1="121" y1="114" x2="121" y2="128" stroke="#64748B" stroke-width="1.3" marker-end="url(#miniArr)" />
+    </g>
+    <text x="46" y="274" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#94A3B8">入口出口共轴 · 守卫早退外延 · 回边避让</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="350" y="82" width="300" height="206" rx="11" fill="#131B2E" stroke="#2A3650" stroke-width="1" />
+      <rect x="364" y="82" width="40" height="2.6" rx="1.3" fill="#34D399" />
+    </g>
+    <text x="366" y="104" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="11.5" font-weight="700" fill="#34D399">swimlane</text>
+    <text x="634" y="104" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#F8FAFC">横/竖泳道图</text>
+    <rect x="364" y="114" width="272" height="138" rx="8" fill="#0C1424" stroke="#2A3650" stroke-width="0.8" />
+    
+    <g transform="translate(364,114)">
+      <rect x="14" y="10" width="244" height="118" rx="7" fill="#131C31" stroke="#2A3650" stroke-width="1" />
+      <rect x="14" y="10" width="244" height="22" rx="7" fill="#0E1E3A" stroke="#1E3A8A" stroke-width="0.9" />
+      <line x1="95" y1="10" x2="95" y2="128" stroke="#2A3650" stroke-width="0.9" stroke-dasharray="3 3" />
+      <line x1="177" y1="10" x2="177" y2="128" stroke="#2A3650" stroke-width="0.9" stroke-dasharray="3 3" />
+      <text x="54.5" y="24.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="650" fill="#60A5FA">客户端</text>
+      <text x="136" y="24.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="650" fill="#60A5FA">服务端</text>
+      <text x="217.5" y="24.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="650" fill="#60A5FA">业管端</text>
+      <rect x="29" y="42" width="51" height="20" rx="10" fill="#0A251D" stroke="#34D399" stroke-width="1.2" />
+      <rect x="110" y="64" width="52" height="22" rx="4" fill="#0E1E3A" stroke="#60A5FA" stroke-width="1.2" />
+      <rect x="192" y="64" width="52" height="22" rx="4" fill="#2A1D06" stroke="#FBBF24" stroke-width="1.2" />
+      <rect x="29" y="96" width="51" height="20" rx="10" fill="#0A251D" stroke="#34D399" stroke-width="1.2" />
+      <path d="M80 52 L136 52 L136 62" fill="none" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <line x1="162" y1="75" x2="190" y2="75" stroke="#FBBF24" stroke-width="1.2" marker-end="url(#miniArrAm)" />
+      <path d="M218 86 L218 106 L82 106" fill="none" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+    </g>
+    <text x="366" y="274" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#94A3B8">毛玻璃 Pool/Lane · 主干居中 · 旁路直连</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="670" y="82" width="300" height="206" rx="11" fill="#131B2E" stroke="#2A3650" stroke-width="1" />
+      <rect x="684" y="82" width="40" height="2.6" rx="1.3" fill="#A78BFA" />
+    </g>
+    <text x="686" y="104" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="11.5" font-weight="700" fill="#A78BFA">tree</text>
+    <text x="954" y="104" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#F8FAFC">纯直线树状图</text>
+    <rect x="684" y="114" width="272" height="138" rx="8" fill="#0C1424" stroke="#2A3650" stroke-width="0.8" />
+    
+    <g transform="translate(684,114)">
+      <rect x="108" y="10" width="56" height="22" rx="6" fill="#0E1E3A" stroke="#60A5FA" stroke-width="1.3" />
+      <text x="136" y="24.5" text-anchor="middle" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.2" font-weight="700" fill="#60A5FA">API</text>
+      <rect x="24" y="56" width="56" height="22" rx="5" fill="#131C31" stroke="#34D399" stroke-width="1.2" />
+      <text x="52" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9" fill="#34D399">鉴权</text>
+      <rect x="108" y="56" width="56" height="22" rx="5" fill="#131C31" stroke="#60A5FA" stroke-width="1.2" />
+      <text x="136" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9" fill="#60A5FA">核心</text>
+      <rect x="192" y="56" width="56" height="22" rx="5" fill="#131C31" stroke="#A78BFA" stroke-width="1.2" />
+      <text x="220" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9" fill="#A78BFA">异步</text>
+      <rect x="108" y="104" width="56" height="22" rx="7" fill="#2A1D06" stroke="#FBBF24" stroke-width="1.2" />
+      <text x="136" y="118.5" text-anchor="middle" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.2" font-weight="700" fill="#FBBF24">DB</text>
+      <!-- straight lines -->
+      <line x1="120" y1="32" x2="54" y2="55" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <line x1="136" y1="32" x2="136" y2="54" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <line x1="152" y1="32" x2="218" y2="55" stroke="#A78BFA" stroke-width="1.2" stroke-dasharray="3.5 2.5" marker-end="url(#miniArrPur)" />
+      <line x1="58" y1="78" x2="116" y2="103" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <line x1="136" y1="78" x2="136" y2="102" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <line x1="214" y1="78" x2="156" y2="103" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+    </g>
+    <text x="686" y="274" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#94A3B8">调用链与组织架构 · 支持多父汇聚节点</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="30" y="304" width="300" height="206" rx="11" fill="#131B2E" stroke="#2A3650" stroke-width="1" />
+      <rect x="44" y="304" width="40" height="2.6" rx="1.3" fill="#60A5FA" />
+    </g>
+    <text x="46" y="326" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="11.5" font-weight="700" fill="#60A5FA">tiered-dag</text>
+    <text x="314" y="326" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#F8FAFC">分层拓扑 DAG</text>
+    <rect x="44" y="336" width="272" height="138" rx="8" fill="#0C1424" stroke="#2A3650" stroke-width="0.8" />
+    
+    <g transform="translate(44,336)">
+      <line x1="16" y1="36" x2="256" y2="36" stroke="#2A3650" stroke-dasharray="2 3" />
+      <line x1="16" y1="80" x2="256" y2="80" stroke="#2A3650" stroke-dasharray="2 3" />
+      <rect x="92" y="10" width="88" height="22" rx="6" fill="#0E1E3A" stroke="#60A5FA" stroke-width="1.3" />
+      <text x="136" y="24.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="600" fill="#60A5FA">API 网关</text>
+      <rect x="44" y="56" width="76" height="22" rx="5" fill="#1E1538" stroke="#A78BFA" stroke-width="1.2" />
+      <text x="82" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" fill="#A78BFA">订单</text>
+      <rect x="152" y="56" width="76" height="22" rx="5" fill="#1E1538" stroke="#A78BFA" stroke-width="1.2" />
+      <text x="190" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" fill="#A78BFA">用户</text>
+      <rect x="98" y="102" width="76" height="22" rx="7" fill="#0A251D" stroke="#34D399" stroke-width="1.2" />
+      <text x="136" y="116.5" text-anchor="middle" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.2" font-weight="700" fill="#34D399">DB</text>
+      <path d="M122 32 L122 44 L82 44 L82 54" fill="none" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <path d="M150 32 L150 44 L190 44 L190 54" fill="none" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <path d="M82 78 L82 90 L122 90 L122 100" fill="none" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+      <path d="M190 78 L190 90 L150 90 L150 100" fill="none" stroke="#64748B" stroke-width="1.2" marker-end="url(#miniArr)" />
+    </g>
+    <text x="46" y="496" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#94A3B8">网关/服务/缓存/数据库居中分层</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="350" y="304" width="300" height="206" rx="11" fill="#131B2E" stroke="#2A3650" stroke-width="1" />
+      <rect x="364" y="304" width="40" height="2.6" rx="1.3" fill="#FBBF24" />
+    </g>
+    <text x="366" y="326" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="11.5" font-weight="700" fill="#FBBF24">timeline-annotated</text>
+    <text x="634" y="326" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#F8FAFC">纵向时间线</text>
+    <rect x="364" y="336" width="272" height="138" rx="8" fill="#0C1424" stroke="#2A3650" stroke-width="0.8" />
+    
+    <g transform="translate(364,336)">
+      <line x1="88" y1="22" x2="88" y2="112" stroke="#60A5FA" stroke-width="1.6" />
+      <rect x="38" y="14" width="100" height="22" rx="11" fill="#0E1E3A" stroke="#60A5FA" stroke-width="1.2" />
+      <text x="88" y="28.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="600" fill="#60A5FA">立项评审</text>
+      <rect x="38" y="56" width="100" height="22" rx="5" fill="#0A251D" stroke="#34D399" stroke-width="1.2" />
+      <text x="88" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="600" fill="#34D399">架构设计</text>
+      <rect x="38" y="98" width="100" height="22" rx="11" fill="#1E1538" stroke="#A78BFA" stroke-width="1.2" />
+      <text x="88" y="112.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="9.2" font-weight="600" fill="#A78BFA">联调上线</text>
+      <!-- aligned notes -->
+      <line x1="138" y1="25" x2="164" y2="25" stroke="#FBBF24" stroke-width="1.1" stroke-dasharray="3 2.5" />
+      <rect x="165" y="14" width="76" height="22" rx="4" fill="#2A1D06" stroke="#FBBF24" stroke-width="1" stroke-dasharray="4 2" />
+      <text x="203" y="28.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="8.8" fill="#FBBF24">附注说明 01</text>
+      <line x1="138" y1="67" x2="164" y2="67" stroke="#FBBF24" stroke-width="1.1" stroke-dasharray="3 2.5" />
+      <rect x="165" y="56" width="76" height="22" rx="4" fill="#2A1D06" stroke="#FBBF24" stroke-width="1" stroke-dasharray="4 2" />
+      <text x="203" y="70.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="8.8" fill="#FBBF24">附注说明 02</text>
+      <line x1="138" y1="109" x2="164" y2="109" stroke="#FBBF24" stroke-width="1.1" stroke-dasharray="3 2.5" />
+      <rect x="165" y="98" width="76" height="22" rx="4" fill="#2A1D06" stroke="#FBBF24" stroke-width="1" stroke-dasharray="4 2" />
+      <text x="203" y="112.5" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="8.8" fill="#FBBF24">附注说明 03</text>
+    </g>
+    <text x="366" y="496" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#94A3B8">严格阶段串联 · 附注自动对齐宿主</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="670" y="304" width="300" height="206" rx="11" fill="#131B2E" stroke="#2A3650" stroke-width="1" />
+      <rect x="684" y="304" width="40" height="2.6" rx="1.3" fill="#FB7185" />
+    </g>
+    <text x="686" y="326" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="11.5" font-weight="700" fill="#FB7185">edgeRouting</text>
+    <text x="954" y="326" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#F8FAFC">3 种路由 + 3 线型</text>
+    <rect x="684" y="336" width="272" height="138" rx="8" fill="#0C1424" stroke="#2A3650" stroke-width="0.8" />
+    
+    <g transform="translate(684,336)">
+      <!-- orthogonal -->
+      <circle cx="24" cy="24" r="3.5" fill="#60A5FA" />
+      <path d="M24 24 L42 24 L42 48 L72 48" fill="none" stroke="#60A5FA" stroke-width="1.6" marker-end="url(#miniArrBlue)" />
+      <text x="48" y="82" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="8.6" font-weight="600" fill="#60A5FA">orthogonal 折线</text>
+      <!-- straight -->
+      <circle cx="106" cy="24" r="3.5" fill="#34D399" />
+      <line x1="106" y1="24" x2="154" y2="48" stroke="#34D399" stroke-width="1.6" marker-end="url(#miniArrEm)" />
+      <text x="132" y="82" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="8.6" font-weight="600" fill="#34D399">straight 纯直线</text>
+      <!-- brace 1->3 -->
+      <circle cx="192" cy="36" r="3.5" fill="#A78BFA" />
+      <path d="M192 36 C214 36 218 16 244 16" fill="none" stroke="#A78BFA" stroke-width="1.5" marker-end="url(#miniArrPur)" />
+      <path d="M192 36 C214 36 220 36 244 36" fill="none" stroke="#A78BFA" stroke-width="1.5" marker-end="url(#miniArrPur)" />
+      <path d="M192 36 C214 36 218 56 244 56" fill="none" stroke="#A78BFA" stroke-width="1.5" marker-end="url(#miniArrPur)" />
+      <text x="220" y="82" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="8.6" font-weight="600" fill="#A78BFA">brace 弧线</text>
+      <!-- divider & stroke swatches -->
+      <line x1="16" y1="96" x2="256" y2="96" stroke="#2A3650" stroke-width="0.9" />
+      <line x1="20" y1="115" x2="62" y2="115" stroke="#F8FAFC" stroke-width="1.8" />
+      <text x="68" y="118.5" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9" fill="#94A3B8">实线</text>
+      <line x1="104" y1="115" x2="146" y2="115" stroke="#F8FAFC" stroke-width="1.8" stroke-dasharray="6 4" />
+      <text x="152" y="118.5" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9" fill="#94A3B8">虚线</text>
+      <line x1="190" y1="115" x2="226" y2="115" stroke="#F8FAFC" stroke-width="2" stroke-dasharray="1.5 4.5" stroke-linecap="round" />
+      <text x="232" y="118.5" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9" fill="#94A3B8">点线</text>
+    </g>
+    <text x="686" y="496" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#94A3B8">折线 / 纯直线 / 弧线汇流 · 实/虚/点线</text>
+</svg>

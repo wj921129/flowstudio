@@ -1,0 +1,334 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-light.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/logo-dark.svg" />
+  <img src="assets/logo.svg" alt="FlowStudio logo" width="80" />
+</picture>
+
+# FlowStudio
+
+**面向人类团队与 AI Agent 的实时协作画图平台（流程图 + 泳道图 · 人机共治）**
+
+[![版本](https://img.shields.io/badge/version-0.1.0-2563EB?style=flat-square&labelColor=0F172A)](#快速开始)
+[![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-22C55E?style=flat-square&logo=node.js&logoColor=white&labelColor=0F172A)](#快速开始)
+[![pnpm >= 9](https://img.shields.io/badge/pnpm-%3E%3D9-F69220?style=flat-square&logo=pnpm&logoColor=white&labelColor=0F172A)](#快速开始)
+[![MCP 9 大核心工具](https://img.shields.io/badge/MCP-9%20core%20tools-8B5CF6?style=flat-square&labelColor=0F172A)](#ai-agent-接入mcp)
+[![21 类节点与 5 范式](https://img.shields.io/badge/nodes-21%20types%20%C2%B7%205%20paradigms-0EA5E9?style=flat-square&labelColor=0F172A)](#确定性渲染范式与连线路由)
+[![自动化测试](https://img.shields.io/badge/tests-96%20suites%20%C2%B7%20601%20cases-10B981?style=flat-square&labelColor=0F172A)](#自动化测试)
+[![TypeScript 5.7](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white&labelColor=0F172A)](#核心技术栈)
+[![React 19](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white&labelColor=0F172A)](#核心技术栈)
+[![Fastify 5](https://img.shields.io/badge/Fastify-5-202020?style=flat-square&logo=fastify&logoColor=white&labelColor=0F172A)](#核心技术栈)
+
+[English](README.md) · 简体中文 · [快速开始](#快速开始) · [渲染范式](#确定性渲染范式与连线路由) · [系统架构](#系统架构) · [MCP 接入](#ai-agent-接入mcp) · [权限与部署](#权限与环境变量)
+
+</div>
+
+<br />
+
+**FlowStudio** 是一款全栈 TypeScript 实时协作画图平台，聚焦**流程图、泳道图、代码调用树、系统拓扑与时间线**，主打**人机共治（Human-AI Co-Governance）**。它结合 Yjs CRDT、Hocuspocus v4、React 19、Fastify 5、SQLite 与原生 [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 端点，让人类团队与外部 AI Agent（Antigravity、Cursor、Claude Desktop 或自研 Agent）在同一画布上安全共治，并支持**本机运行、私有内网、自托管服务器与云端反向代理**等多场景部署。
+
+| 节点类型 | 渲染范式 | 核心 MCP 工具 | 自动化测试 |
+| :---: | :---: | :---: | :---: |
+| **21**<br><sub>流程 · 泳道 · 架构 · UML · 形状</sub> | **5**<br><sub>13 套预设模板 · 3 种路由</sub> | **9**<br><sub>默认收口防无效探测</sub> | **96 / 601**<br><sub>单测 · E2E · 5 端 CRDT</sub> |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/preview-canvas-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/preview-canvas-light.png" />
+    <img src="assets/preview-canvas-light.png" alt="FlowStudio 画布实时渲染出金指令电路控制流预设（含双层节点详情、早退外延翼与 AI 批次控制条）" width="100%" />
+  </picture>
+  <br />
+  <sub><em>编辑器画布实拍：内置 <code>flowchart-circuit-code</code> 预设，支持亮/暗主题自适应、双层节点详情、导航缩略图与 AI 批次审阅控制。</em></sub>
+</p>
+
+---
+
+## 核心特性
+
+| 维度 | 核心能力说明 |
+| :--- | :--- |
+| **多人实时协同** | 基于 Yjs CRDT + Hocuspocus v4 WebSocket，支持多人同时编辑、实时光标、彩色头像气泡、选区描边高亮、视角带看跟随（Spotlight）、客户端隔离撤销重做，以及锚定批注讨论串与评审模式（Review Mode）。 |
+| **AI 人机共治** | Fastify 原生内置 `/mcp` 端点（JSON-RPC 2.0 / Streamable HTTP）并配套跨平台自动拉起 stdio 桥接脚本。AI 写入走真实 CRDT 在线事务，`AiBatchManager` 记录批次变更并提供 Visual Diff 审阅与**字段级防冲突撤回**（人类二次修改优先保留）。 |
+| **21 类图元与画布体验** | 统一注册中心覆盖 **5 大分类**：流程（`start-end`、`process`、`decision`、`io`、`document`、`subprocess`、`database`）、泳道（`pool`、`lane`）、云原生架构（`arch-microservice`、`arch-gateway`、`arch-db-shard`、`arch-cache`、`arch-k8s-pod`、`arch-docker`）、UML 时序（`uml-lifeline`、`uml-activation`、`uml-message`）与形状（`comment`、`group`、`rich-card`）。支持 `title + content` 双层悬停详情、IME 安全内联文本编辑、像素磁吸与对齐线、断线智能串接推挤，以及右侧属性栏单/多选三档锁定（未锁 / 坐标锁 / 完全锁）与删除。 |
+| **确定性排版与路由** | 内置 5 大确定性渲染范式与 `elkjs` 泳道感知自动排版（先全局因果拓扑，再局部泳道投影，杜绝跨泳道倒流）。支持**正交折线 / 纯直线 / 弧线（`brace` 汇流与分流）** 3 种路由、实/虚/点 3 种线型、任意边框锚点吸附（`side@0.04~0.96`）、空间网格 A* 避障、跨线拱桥与共线重叠阶梯加粗。 |
+| **工作台组织与引导** | 支持单层共享文件夹分类（SQLite v3 持久化，删文件夹自动归入「未分类」不丢图）、基于 `@dnd-kit/react` 的卡片右上角拖动手柄与 GPU `DragOverlay` 浮层跟随（菜单同步提供「移动到文件夹」兜底）、语义矢量缩略图、13 套内置模板，以及首页内置**「AI 接入说明」**面板（动态服务地址、一键复制配置、9 工具清单与排障指引）。 |
+| **快照、导出与互通** | 无损差量快照引擎（单协同事务平滑恢复、全员不断连、支持另存为新图），变更感知自动快照与进度倒计时；支持 **Mermaid** 双向同频抽屉、**Draw.io** 与 **BPMN 2.0** 导入导出，离线独立 **HTML**、Retina 2x **PNG**、矢量 **SVG** 与 **JSON** 导出，以及全屏故事板演示与动态水印。 |
+| **权限与超级管理员** | 每张图自动生成独立随机 `editSign`，前后端 REST 与 WebSocket 双层强拦写（无有效签名默认只读，MCP 写入默认放行）；分享菜单区分只读链接与可编辑链接（`#/diagram/:id?sign=...`，打开校验后立即从地址栏剔除）并支持一键重置签名踢旧连接降级；内置隐秘超级管理员入口（`Ctrl+Shift+Alt+A` 或 2 秒内连点左上角 Logo 5 次）与 SQLite SHA-256 哈希会话。 |
+
+---
+
+## 确定性渲染范式与连线路由
+
+人类交互与 AI MCP 调用共享 [`packages/shared/src/render/`](packages/shared/src/render/) 下的同一套确定性排版与端口分摊内核。全范式默认**纵向（`vertical`）**排版，并支持显式**横向（`horizontal`）**正交转置同步。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/paradigms-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/paradigms-zh-light.svg" />
+    <img src="assets/paradigms-zh-light.svg" alt="FlowStudio 5 大确定性渲染范式与 3 种连线路由示意图" width="100%" />
+  </picture>
+</p>
+
+| 范式名称 | 适用场景 | 核心排版特性 |
+| :--- | :--- | :--- |
+| **`circuit-flow`** | 业务与代码控制流（首选） | 入口出口共轴、同级分支居中横展、单边守卫 `earlyExit` 左右纯直线外延、支线 ≥ 4 条自动拉长纵距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍侧廊绕行及 `loop` 回环弧线。 |
+| **`swimlane`** | 跨角色 / 跨端泳道图 | 毛玻璃 `pool → lane → node` 层级（支持横/竖双方向），主干严格居中共轴、门禁早退与结束边左右旁路直连、附注自动居中并列。 |
+| **`tree`** | 接口调用链 / 组织架构 | 默认纯直线展开，支持多父共享汇聚节点以及单边正交回环覆盖。 |
+| **`tiered-dag`** | 分层系统与部署拓扑 | 纯 DAG 居中分层，规整呈现网关、服务集群、消息队列、缓存与数据库层级。 |
+| **`timeline-annotated`** | 阶段演进与时间线 | 严格线性主干阶段串联，附注说明自动对齐宿主节点。 |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/preview-swimlane-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/preview-swimlane-light.png" />
+    <img src="assets/preview-swimlane-light.png" alt="FlowStudio 竖向毛玻璃泳道图画布实拍（跨端订单风控审批流）" width="100%" />
+  </picture>
+  <br />
+  <sub><em>编辑器画布实拍：内置 <code>swimlane-vertical-business</code> 竖向泳道预设，展示毛玻璃多泳道分栏、跨道正交走线与附注关联。</em></sub>
+</p>
+
+---
+
+## 快速开始
+
+### 环境要求
+
+- **Node.js** `>= 20.0.0`
+- **pnpm** `>= 9.0.0`
+
+### 1. 克隆、安装与编译
+
+```bash
+git clone https://github.com/wj921129/flowstudio.git
+cd flowstudio
+
+# 安装工作区依赖
+pnpm install
+
+# Monorepo 全局编译（shared / server / web）
+pnpm build
+```
+
+### 2. 单进程生产启动（推荐）
+
+FlowStudio 在**单一 Node.js 进程**内统一托管前端静态资源、REST API、Hocuspocus WebSocket（`/collaboration`）、健康检查（`/health`）与 MCP 端点（`/mcp`）：
+
+```bash
+# 方式一：Windows 前台交互启动（自动构建、检测端口并唤起浏览器）
+scripts\start.bat
+# 或：
+pnpm start
+
+# 方式二：无交互后台启停（适合服务器部署 / CI / Agent 自动化）
+pnpm restart                    # 等价于 stop.bat --yes && start.bat --background
+scripts\restart.bat --skip-build
+scripts\start.bat --background
+scripts\stop.bat --yes
+
+# 方式三：跨平台直接启动（Linux / macOS / 容器 / 云主机）
+NODE_ENV=production PORT=3000 HOST=0.0.0.0 node packages/server/dist/index.js
+```
+
+启动后验证健康检查接口：
+
+```bash
+curl http://127.0.0.1:3000/health
+# {"status":"ok","service":"flowstudio"}
+```
+
+服务默认监听 `0.0.0.0:3000`，控制台会同步输出本机地址与自动探测的 IPv4 地址，既可本机/内网直连，也可挂接 Nginx / SLB / HTTPS 反向代理面向远程团队或云上部署。
+
+### 3. 开发模式
+
+```bash
+# 前端 Vite 热更新（默认端口 5173）
+pnpm dev
+
+# 后端开发服务
+pnpm dev:server
+
+# Windows 双窗口前后端联调启动
+scripts\dev-all.bat
+```
+
+---
+
+## 系统架构
+
+项目采用 `pnpm workspace` Monorepo 架构，全栈 TypeScript 开发；人类浏览器会话与外部 AI Agent 的 MCP 请求最终汇流至同一 Yjs CRDT 协同事务内核：
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/architecture-zh-light.svg" />
+    <img src="assets/architecture-zh-light.svg" alt="FlowStudio 人机共治协同架构图" width="100%" />
+  </picture>
+</p>
+
+### 工作区模块
+
+| 模块 | 路径 | 职责说明 |
+| :--- | :--- | :--- |
+| **共享契约层** | [`packages/shared/`](packages/shared) | Zod 4 数据契约、21 类节点 SSOT 注册表、5 范式确定性渲染器、端口分摊算法，以及 Mermaid / Draw.io / BPMN 2.0 互通桥接。 |
+| **服务端内核** | [`packages/server/`](packages/server) | Fastify 5 REST API、`/health`、原生 `/mcp` 端点（9 大核心工具）、Hocuspocus v4 WebSocket 协同、`DocumentWriter`、`AiBatchManager`、SQLite v3 仓储与双层鉴权服务。 |
+| **Web 前端** | [`packages/web/`](packages/web) | React 19 + `@xyflow/react` 12 + Tailwind CSS v4 画布、Yjs 双向桥接与 Awareness、文件夹拖拽工作台（`@dnd-kit/react`）、内置 AI 接入说明、快照/批注/演示与多格式导出。 |
+| **MCP Stdio 桥接** | [`mcp/flowstudio-mcp.cjs`](mcp/flowstudio-mcp.cjs) | 跨平台 stdio ↔ Streamable HTTP 转发脚本，支持本机自动探测拉起、单飞锁与断连自恢复。 |
+| **运维与验收脚本** | [`scripts/`](scripts) | 无交互启停/联调脚本（`start.bat`、`stop.bat`、`restart.bat`、`dev-all.bat`、`pull.bat`）与 SVG 几何断言验收脚本（`render-acceptance-svg.mjs`）。 |
+
+<details>
+<summary>展开完整目录结构</summary>
+
+```text
+flowstudio/
+├── packages/
+│   ├── shared/
+│   │   ├── src/schemas/          # 统一 Zod 4 契约（图表、文件夹、操作、快照）
+│   │   ├── src/render/           # 5 大确定性渲染器 + 正交转置 + tree/circuit 布局引擎
+│   │   ├── src/spec/             # DiagramSpec 归一化与 13 套内置预设模板
+│   │   ├── src/interop/          # Draw.io / BPMN 2.0 XML 互通与安全熔断阈值
+│   │   └── tests/                # 共享层契约、路由、端口分摊与渲染单测
+│   ├── server/
+│   │   ├── src/auth/             # editSign 校验、SHA-256 管理员会话与防爆破限流
+│   │   ├── src/db/               # SQLite v3 仓储（图表、文件夹、快照、管理员会话）
+│   │   ├── src/collaboration/    # Hocuspocus v4、DocumentWriter、AiBatchManager、安全压缩
+│   │   ├── src/mcp/              # Fastify /mcp 插件、绘图模板与解耦执行器
+│   │   ├── src/routes/           # REST 路由（图表、文件夹、管理员）
+│   │   └── tests/                # 单测、API、权限、MCP 与 5 端 CRDT E2E 测试
+│   └── web/
+│       ├── src/features/
+│       │   ├── auth/             # 签名本地存储、URL 剥离、隐秘管理员触发器与弹窗
+│       │   ├── canvas/           # 21 类节点、毛玻璃泳道、A* 避障、折线/直线/弧线路由
+│       │   ├── collaboration/    # YjsDocBridge、光标/头像、AI 批次横幅与 Visual Diff
+│       │   ├── comments/         # 批注图钉、讨论串、Reaction 与评审模式
+│       │   ├── dashboard/        # 文件夹侧栏、@dnd-kit/react 拖拽归类、模板库与 AI 接入说明
+│       │   ├── layout/           # elkjs 泳道感知自动排版与间距调节
+│       │   ├── snapshot/         # 快照时间线抽屉、无损差量恢复与 Visual Diff
+│       │   └── theme/            # 亮暗双色设计令牌（tokens.css）
+│       └── tests/                # 前端算法、互通与组件测试
+├── assets/                       # README 品牌 Logo、矢量架构/范式图与亮暗界面预览图
+├── data/                         # 运行时 SQLite 数据库与 WAL（已 gitignore）
+├── mcp/                          # stdio ↔ HTTP MCP 桥接脚本（flowstudio-mcp.cjs）
+├── scripts/                      # 运维启停与几何验收脚本
+└── .work/                        # 产品需求文档与功能/Bug 时间轴记录
+```
+
+</details>
+
+---
+
+## AI Agent 接入（MCP）
+
+FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），并提供跨平台转发桥接脚本 [`mcp/flowstudio-mcp.cjs`](mcp/flowstudio-mcp.cjs)。也可在启动后的首页左侧点击**「AI 接入说明」**，动态读取当前服务地址并一键复制配置。
+
+### 方式一：本机 Stdio 桥接（自动拉起与断连自愈）
+
+当 `--url` 指向本机（`127.0.0.1` / `localhost` / `::1`）时，`flowstudio-mcp.cjs` 会自动探测 `/health`、产物缺失时自动构建并在后台静默拉起服务，服务端重启或意外断连后自动重拉自愈。
+
+在 Antigravity（`~/.gemini/config/mcp_config.json`）、Cursor（`~/.cursor/mcp.json`）或 Claude Desktop 配置中添加（替换 `<project-root>` 为仓库路径）：
+
+```json
+{
+  "mcpServers": {
+    "flowstudio": {
+      "command": "node",
+      "args": [
+        "<project-root>/mcp/flowstudio-mcp.cjs",
+        "--url",
+        "http://127.0.0.1:3000/mcp"
+      ]
+    }
+  }
+}
+```
+
+### 方式二：HTTP 直连（远程 / 自托管 / 云端部署）
+
+对于远程服务器部署或支持 Streamable HTTP 的 MCP 客户端，无需在客户端克隆仓库，直接指向目标实例的 `/mcp` 端点即可：
+
+```json
+{
+  "mcpServers": {
+    "flowstudio": {
+      "url": "https://your-flowstudio-host/mcp"
+    }
+  }
+}
+```
+
+*（在 Antigravity 中直连 HTTP MCP 时，请将字段名 `"url"` 替换为 `"serverUrl"`。）*
+
+<details>
+<summary>桥接脚本参数与入口收口策略</summary>
+
+- **可选参数**（`mcp/flowstudio-mcp.cjs`）：`--url <url>`、`--no-autostart`、`--startup-timeout <ms>`、`--request-timeout <ms>`、`--server-entry <path>`。
+- **桥接环境变量**：`FLOWSTUDIO_MCP_URL`、`FLOWSTUDIO_MCP_AUTOSTART`（设为 `0`/`false`/`no` 可关闭本机自动拉起）。
+- **默认入口收口**：为防止模型画图前空跑全库探测浪费 Token，`list_diagrams` 与 `resources/list` / `resources/read` **默认隐藏**（返回 JSON-RPC `-32601`）；确需开启时可在服务端设置 `FLOWSTUDIO_MCP_ENABLE_LIST=1` 或 `FLOWSTUDIO_MCP_ENABLE_RESOURCES=1`。
+
+</details>
+
+### 9 大核心 MCP 协作工具
+
+| 工具名称 | 调用时机 | 功能说明 |
+| :--- | :--- | :--- |
+| `get_drawing_template` | **画图前优先单次调用** | 一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线 / `brace` 弧线）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与规范。 |
+| `create_diagram` | 确定新建图表时 | 创建空白图表并返回 `diagramId` 与浏览器直连 URL，紧接调用 `scaffold_diagram` 写入内容。 |
+| `get_diagram` | 已知 ID 且需改全图 | 读取指定图表的全部节点（含 `title` / `content`）、连线与泳道结构（局部查找优先用 `search_nodes`）。 |
+| `search_nodes` | 局部检索 | 按关键词（同步匹配 `title` / `label` / `content`）、`laneId` 或 `type` 局部检索节点及直接关联连线，节省上下文。 |
+| `get_selection` | 仅用户提及选区时 | 经 Awareness 实时获取某位或全体在线同事当前选中的节点，禁止作为前置探测。 |
+| `scaffold_diagram` | 整图生成 / 重渲染 | 依据 `DiagramSpec` 语义规范生成整图（支持 5 大范式、`title + content` 双层结构、`earlyExit` 纯直线外延、多支线自动拉长间距并优先用 `brace` 弧线分流/汇合，附带几何/语义软体检 `warnings`）。 |
+| `apply_ops` | 局部增量编辑 | 原子事务执行批量增量操作（`add_node` / `update_node` / `delete_node` / `connect` / `disconnect` / `move_node` / `move_to_lane` / `update_edge` / `add_lane` / `insert_between`），含自动端口避让与软体检告警。 |
+| `auto_layout` | 结构大改后收拢 | 触发服务端 `circuit` / `layered` / `tree` 自动排版（省略 `edgeRouting` 时保留原图折线/直线/弧线不误洗），并刷新未人工手调的端口分布。 |
+| `undo_ai_batch` | 防冲突撤回 | 撤回指定或最近一条活跃 AI 批次，**字段级跳过**并保留人类同事的二次修改。 |
+
+---
+
+## 权限与环境变量
+
+### 图表授权与隐秘超级管理员模式
+
+- **每图随机 `editSign`**：分享菜单区分「只读链接」（`#/diagram/:id`）与「可编辑授权链接」（`#/diagram/:id?sign=...`）；校验通过后立即从地址栏剔除 `sign` 并缓存至本地。一键重置签名会立即踢下线旧编辑连接并降级为只读。
+- **隐秘超级管理员入口**：按快捷键 `Ctrl+Shift+Alt+A`，或在 2 秒内连点左上角 Logo 5 次。管理员会话在 SQLite `admin_sessions` 表中仅存 Token 的 SHA-256 哈希，12 小时过期且登出即吊销。
+- **公网 / 云上部署建议**：务必设置 `FLOWSTUDIO_ADMIN_PASSWORD`；将 `FLOWSTUDIO_TRUST_PROXY` 配置为可信反代 IP/CIDR（避免盲目设为 `true` 导致 `X-Forwarded-For` 被伪造）；并通过内网隔离或反向代理鉴权保护 `/mcp` 端点。
+
+### 环境变量一览
+
+| 变量名 | 作用域 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `PORT` | 服务端 | `3000` | HTTP / WebSocket 监听端口。 |
+| `HOST` | 服务端 | `0.0.0.0` | 绑定的网络接口地址。 |
+| `DB_PATH` | 服务端 | `./data/flowstudio.sqlite` | SQLite 数据库文件路径（WAL 模式）。 |
+| `WEB_DIST` | 服务端 | `packages/web/dist` | 前端构建产物静态目录。 |
+| `AUTO_SNAPSHOT_INTERVAL_MS` | 服务端 | *(关闭)* | 可选服务端定时变更感知自动快照间隔（毫秒）。 |
+| `FLOWSTUDIO_ADMIN_PASSWORD` | 服务端 | *(开发默认)* | **公网/生产必配**，覆盖超级管理员登录密码。 |
+| `FLOWSTUDIO_TRUST_PROXY` | 服务端 | `false` | Fastify `trustProxy`（建议填写可信 Nginx/SLB IP 或 CIDR），用于登录限流识别真实客户端 IP。 |
+| `FLOWSTUDIO_MCP_ENABLE_LIST` | 服务端 | `0` | 设为 `1` 时在 `tools/list` 中重新暴露 `list_diagrams`。 |
+| `FLOWSTUDIO_MCP_ENABLE_RESOURCES` | 服务端 | `0` | 设为 `1` 时启用 `resources/list` 与 `resources/read`。 |
+| `FLOWSTUDIO_MCP_URL` | 桥接脚本 | `http://127.0.0.1:3000/mcp` | `flowstudio-mcp.cjs` 默认连接的 MCP 端点地址。 |
+| `FLOWSTUDIO_MCP_AUTOSTART` | 桥接脚本 | `1` | 设为 `0`/`false`/`no` 时禁用本机自动拉起服务。 |
+
+---
+
+## 自动化测试
+
+项目内置 **96 个测试文件（601 个测试用例）**，覆盖 Zod 契约、确定性排版不变量、REST 与鉴权接口、Hocuspocus 协同同步、5 客户端并发协作及 MCP 人机共治端到端测试：
+
+```bash
+# 运行全部自动化测试
+pnpm test
+
+# 运行统一质量门禁（shared 编译 + server/web 类型检查 + 全量测试）
+pnpm gate
+```
+
+---
+
+## 核心技术栈
+
+- **Frontend**：React 19、[@xyflow/react](https://reactflow.dev/) 12、Vite 6、Tailwind CSS v4、Zustand 5、[@dnd-kit/react](https://dndkit.com/) 0.5、Lucide React
+- **Backend**：Fastify 5、[@hocuspocus/server](https://tiptap.dev/docs/hocuspocus) 4、[Yjs](https://yjs.dev/) 13、[better-sqlite3](https://github.com/WiseLibs/better-sqlite3) 13、[elkjs](https://github.com/kieler/elkjs) 0.12
+- **Shared & Tooling**：TypeScript 5.7、Zod 4、Vitest 5、pnpm workspaces
+
+## 规则与规范
+
+面向贡献者与 AI Agent 的开发红线、交付流程与架构不变量请参阅 [AGENTS.md](AGENTS.md)。

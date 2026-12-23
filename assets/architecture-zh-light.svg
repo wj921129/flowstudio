@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 578" width="1000" height="578" role="img" aria-label="FlowStudio 人机共治协同架构">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#F1F5F9" />
+    </linearGradient>
+    <linearGradient id="topAccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="50%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+    <linearGradient id="leftLane" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EFF6FF" />
+      <stop offset="100%" stop-color="#F8FAFC" />
+    </linearGradient>
+    <linearGradient id="rightLane" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F5F3FF" />
+      <stop offset="100%" stop-color="#F8FAFC" />
+    </linearGradient>
+    <linearGradient id="coreBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EFF6FF" />
+      <stop offset="100%" stop-color="#FFFFFF" />
+    </linearGradient>
+    <linearGradient id="footBg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="55%" stop-color="#162440" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94A3B8" fill-opacity="0.26" />
+    </pattern>
+    <filter id="fsCardShadow" x="-4%" y="-8%" width="108%" height="126%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3.2" flood-color="#0F172A" flood-opacity="0.06" />
+    </filter>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1.5L8.5 5L1 8.5z" fill="#2563EB" />
+    </marker>
+    <marker id="arrPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1.5L8.5 5L1 8.5z" fill="#7C3AED" />
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="577" rx="16" fill="url(#bg)" stroke="#E2E8F0" stroke-width="1" />
+  <rect x="1" y="1" width="998" height="576" rx="15.5" fill="url(#dots)" />
+  <rect x="30" y="1" width="150" height="2.6" rx="1.3" fill="url(#topAccent)" />
+
+  <!-- Header -->
+  <g transform="translate(30,22)">
+    <rect x="0" y="0" width="38" height="38" rx="10" fill="#2563EB" />
+    <rect x="7" y="9" width="9.5" height="7" rx="2" fill="#FFFFFF" fill-opacity="0.95" />
+    <rect x="21.5" y="9" width="9.5" height="7" rx="2" fill="#FFFFFF" fill-opacity="0.7" />
+    <rect x="14.2" y="21.5" width="9.5" height="7" rx="2" fill="#FFFFFF" />
+    <path d="M11.7 16v1.6a1.8 1.8 0 0 0 1.8 1.8h11a1.8 1.8 0 0 0 1.8-1.8V16M19 19.4v2.1" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none" />
+  </g>
+  <text x="82" y="38" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="18" font-weight="700" fill="#0F172A">FlowStudio 人机共治协同架构</text>
+  <text x="82" y="57" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.5" fill="#475569">人类实时协同与 AI Agent (MCP) 共享同一 Yjs CRDT 事务内核 · 支持本机、内网、自托管与云端反代部署</text>
+  <rect x="774" y="25" width="196" height="28" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+  <circle cx="792" cy="39" r="4" fill="#10B981" />
+  <text x="803" y="43" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600" fill="#0F172A">单一进程 · 全栈 TypeScript</text>
+
+  <!-- Left Lane: Human Collab -->
+  <rect x="30" y="78" width="458" height="240" rx="12" fill="url(#leftLane)" stroke="#BFDBFE" stroke-width="1.1" />
+  <circle cx="52" cy="100" r="4.5" fill="#2563EB" />
+  <text x="64" y="104" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">人类团队实时协同通道</text>
+  <text x="472" y="103" text-anchor="end" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.8" fill="#2563EB">React 19 + @xyflow/react 12 + Tailwind v4</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="46" y="118" width="426" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="46" y="128" width="3.5" height="26" rx="1.75" fill="#2563EB" />
+      <text x="61" y="139" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="650" fill="#0F172A">Web 客户端工作台</text>
+      <text x="61" y="155.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" fill="#475569">文件夹分类 · @dnd-kit/react 拖拽 · 13 套预设模板</text>
+    </g>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="46" y="172" width="426" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="46" y="182" width="3.5" height="26" rx="1.75" fill="#059669" />
+      <text x="61" y="193" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="650" fill="#0F172A">画布与多格式互通</text>
+      <text x="61" y="209.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" fill="#475569">21 类图元 · 5 范式 · Mermaid / Draw.io / BPMN 2.0</text>
+    </g>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="46" y="226" width="426" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="46" y="236" width="3.5" height="26" rx="1.75" fill="#2563EB" />
+      <text x="61" y="247" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="650" fill="#0F172A">YjsDocBridge + Awareness</text>
+      <text x="61" y="263.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" fill="#475569">多人光标 · 选区高亮 · 批注评审 · 隔离撤销重做</text>
+    </g>
+  <rect x="46" y="280" width="426" height="27" rx="6.5" fill="#F8FAFC" stroke="#BFDBFE" stroke-dasharray="4 3" />
+  <text x="60" y="297.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" font-weight="600" fill="#2563EB">双层签名与管理员鉴权</text>
+  <text x="458" y="297.5" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#475569">每图 editSign 链接 · 隐秘管理员 SHA-256 会话</text>
+
+  <!-- Right Lane: AI MCP -->
+  <rect x="512" y="78" width="458" height="240" rx="12" fill="url(#rightLane)" stroke="#DDD6FE" stroke-width="1.1" />
+  <circle cx="534" cy="100" r="4.5" fill="#7C3AED" />
+  <text x="546" y="104" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">AI Agent 共治通道（MCP）</text>
+  <text x="954" y="103" text-anchor="end" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.8" fill="#7C3AED">JSON-RPC 2.0 · Streamable HTTP / Stdio</text>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="528" y="118" width="426" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="528" y="128" width="3.5" height="26" rx="1.75" fill="#7C3AED" />
+      <text x="543" y="139" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="650" fill="#0F172A">外部 AI 客户端</text>
+      <text x="543" y="155.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" fill="#475569">Antigravity · Cursor · Claude Desktop · 自定义 Agent</text>
+    </g>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="528" y="172" width="426" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="528" y="182" width="3.5" height="26" rx="1.75" fill="#D97706" />
+      <text x="543" y="193" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="650" fill="#0F172A">双接入模式</text>
+      <text x="543" y="209.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" fill="#475569">flowstudio-mcp.cjs 自动拉起  |  远程 /mcp HTTP 直连</text>
+    </g>
+  
+    <g filter="url(#fsCardShadow)">
+      <rect x="528" y="226" width="426" height="46" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="528" y="236" width="3.5" height="26" rx="1.75" fill="#059669" />
+      <text x="543" y="247" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="650" fill="#0F172A">9 大核心画布工具</text>
+      <text x="543" y="263.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.8" fill="#475569">模板选型 · scaffold · apply_ops · auto_layout · undo</text>
+    </g>
+  <rect x="528" y="280" width="426" height="27" rx="6.5" fill="#F8FAFC" stroke="#DDD6FE" stroke-dasharray="4 3" />
+  <text x="542" y="297.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" font-weight="600" fill="#7C3AED">默认收口防探测策略</text>
+  <text x="940" y="297.5" text-anchor="end" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#475569">默认隐藏 list_diagrams 与 resources/*（按需开启）</text>
+
+  <!-- Converging Connectors -->
+  <line x1="259" y1="318" x2="259" y2="345" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrBlue)" />
+  <rect x="270" y="322.5" width="84" height="17" rx="8.5" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="0.9" />
+  <text x="312" y="334.5" text-anchor="middle" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.5" font-weight="600" fill="#2563EB">REST + WSS</text>
+
+  <line x1="741" y1="318" x2="741" y2="345" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrPurple)" />
+  <rect x="646" y="322.5" width="84" height="17" rx="8.5" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="0.9" />
+  <text x="688" y="334.5" text-anchor="middle" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.5" font-weight="600" fill="#7C3AED">HTTP /mcp</text>
+
+  <!-- Server Core -->
+  <g filter="url(#fsCardShadow)">
+    <rect x="30" y="349" width="940" height="86" rx="12" fill="url(#coreBg)" stroke="#3B82F6" stroke-width="1.2" />
+  </g>
+  <text x="48" y="369" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="700" fill="#2563EB">服务端协同内核（packages/server · Fastify 5 + Hocuspocus v4）</text>
+  
+    <rect x="46" y="378" width="217" height="47" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="56" y="378" width="34" height="2.5" rx="1.25" fill="#2563EB" />
+    <text x="58" y="400" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.5" font-weight="650" fill="#0F172A">REST API + /health</text>
+    <text x="58" y="416" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#475569">图表 / 文件夹 / 快照 / 权限</text>
+  
+    <rect x="276" y="378" width="217" height="47" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="286" y="378" width="34" height="2.5" rx="1.25" fill="#059669" />
+    <text x="288" y="400" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.5" font-weight="650" fill="#0F172A">Hocuspocus WebSocket</text>
+    <text x="288" y="416" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#475569">/collaboration · 实时增量合流</text>
+  
+    <rect x="506" y="378" width="224" height="47" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="516" y="378" width="34" height="2.5" rx="1.25" fill="#7C3AED" />
+    <text x="518" y="400" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.5" font-weight="650" fill="#0F172A">DocumentWriter + AiBatchManager</text>
+    <text x="518" y="416" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#475569">在线优先写入 · 字段级防冲突撤回</text>
+  
+    <rect x="743" y="378" width="211" height="47" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+    <rect x="753" y="378" width="34" height="2.5" rx="1.25" fill="#D97706" />
+    <text x="755" y="400" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.5" font-weight="650" fill="#0F172A">无损差量快照引擎</text>
+    <text x="755" y="416" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.2" fill="#475569">单事务平滑恢复 · 不断连</text>
+
+  <!-- Shared Layer -->
+  <rect x="30" y="447" width="940" height="62" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+  <text x="500" y="466" text-anchor="middle" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700" fill="#0F172A">共享契约与确定性引擎（packages/shared）</text>
+  <g>
+      <rect x="129" y="476" width="116" height="24" rx="12" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="0.9" />
+      <circle cx="141" cy="488" r="3" fill="#2563EB" />
+      <text x="150" y="492" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.3" font-weight="550" fill="#334155">Zod 4 数据契约</text>
+    </g><g>
+      <rect x="257" y="476" width="114" height="24" rx="12" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="0.9" />
+      <circle cx="269" cy="488" r="3" fill="#059669" />
+      <text x="278" y="492" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.3" font-weight="550" fill="#334155">21 类图元 SSOT</text>
+    </g><g>
+      <rect x="383" y="476" width="108" height="24" rx="12" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="0.9" />
+      <circle cx="395" cy="488" r="3" fill="#7C3AED" />
+      <text x="404" y="492" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.3" font-weight="550" fill="#334155">5 范式渲染器</text>
+    </g><g>
+      <rect x="503" y="476" width="122" height="24" rx="12" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="0.9" />
+      <circle cx="515" cy="488" r="3" fill="#D97706" />
+      <text x="524" y="492" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.3" font-weight="550" fill="#334155">端口分摊与避障</text>
+    </g><g>
+      <rect x="637" y="476" width="134" height="24" rx="12" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="0.9" />
+      <circle cx="649" cy="488" r="3" fill="#2563EB" />
+      <text x="658" y="492" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.3" font-weight="550" fill="#334155">正交 / 直线 / 弧线</text>
+    </g><g>
+      <rect x="783" y="476" width="88" height="24" rx="12" fill="#E2E8F0" stroke="#E2E8F0" stroke-width="0.9" />
+      <circle cx="795" cy="488" r="3" fill="#E11D48" />
+      <text x="804" y="492" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.3" font-weight="550" fill="#334155">互通桥接</text>
+    </g>
+
+  <!-- Footer Strip -->
+  <rect x="30" y="521" width="940" height="39" rx="10" fill="url(#footBg)" stroke="#1E293B" stroke-width="1" />
+  <text x="48" y="544.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="11.2" font-weight="700" fill="#60A5FA">持久化与多场景部署</text>
+  <line x1="168" y1="532" x2="168" y2="549" stroke="#334155" stroke-width="1" />
+  <text x="186" y="544.5" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="10.2" fill="#E2E8F0">SQLite (better-sqlite3 · WAL · Schema v3)</text>
+  <text x="484" y="544.5" font-family="'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="10.4" fill="#94A3B8">•  本机 / 局域网 / 自托管 / 云端反代 (HTTPS)</text>
+  <text x="944" y="544.5" text-anchor="end" font-family="'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="9.6" fill="#34D399">FLOWSTUDIO_ADMIN_PASSWORD · TRUST_PROXY</text>
+</svg>
