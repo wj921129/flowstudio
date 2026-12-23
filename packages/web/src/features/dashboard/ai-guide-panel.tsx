@@ -15,6 +15,10 @@ import {
 } from 'lucide-react';
 
 export const GITHUB_REPO_URL = 'https://github.com/wj921129/flowstudio';
+export const GITHUB_QUICK_START_URL = `${GITHUB_REPO_URL}/blob/dev/README.md#quick-start`;
+export const GITHUB_QUICK_START_ZH_URL = `${GITHUB_REPO_URL}/blob/dev/README.zh-CN.md#快速开始`;
+export const ONLINE_TRIAL_URL = 'https://flowd.fastutil.cc.cd';
+export const ONLINE_TRIAL_MCP_URL = `${ONLINE_TRIAL_URL}/mcp`;
 
 export interface McpGuideTool {
   name: string;
@@ -41,7 +45,13 @@ export interface BuiltMcpConfigs {
   stdioJson: string;
   httpJson: string;
   antigravityHttpJson: string;
+  claudeHttpJson: string;
+  codexStdioToml: string;
+  codexHttpToml: string;
+  claudeCliCmd: string;
+  codexCliCmd: string;
   pingCurl: string;
+  pingPowerShell: string;
 }
 
 export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
@@ -86,13 +96,66 @@ export function buildMcpConfigs(rawOrigin: string): BuiltMcpConfigs {
     2,
   );
 
-  const pingCurl = `curl -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
+  const claudeHttpJson = JSON.stringify(
+    {
+      mcpServers: {
+        flowstudio: {
+          type: 'http',
+          url: mcpUrl,
+        },
+      },
+    },
+    null,
+    2,
+  );
 
-  return { origin, mcpUrl, healthUrl, stdioJson, httpJson, antigravityHttpJson, pingCurl };
+  const codexStdioToml = `[mcp_servers.flowstudio]\ncommand = "node"\nargs = ["<project-root>/mcp/flowstudio-mcp.cjs", "--url", "${mcpUrl}"]`;
+  const codexHttpToml = `[mcp_servers.flowstudio]\nurl = "${mcpUrl}"`;
+  const claudeCliCmd = `claude mcp add --transport http flowstudio ${mcpUrl}`;
+  const codexCliCmd = `codex mcp add flowstudio --url ${mcpUrl}`;
+
+  const pingCurl = `curl -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
+  const pingPowerShell = `curl.exe -sS -X POST "${mcpUrl}" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`;
+
+  return {
+    origin,
+    mcpUrl,
+    healthUrl,
+    stdioJson,
+    httpJson,
+    antigravityHttpJson,
+    claudeHttpJson,
+    codexStdioToml,
+    codexHttpToml,
+    claudeCliCmd,
+    codexCliCmd,
+    pingCurl,
+    pingPowerShell,
+  };
 }
 
 export type ConnectMode = 'stdio' | 'http';
-type ClientKind = 'antigravity' | 'cursor' | 'claude' | 'generic';
+export type ClientKind = 'claude' | 'codex' | 'antigravity' | 'cursor' | 'generic';
+
+export function getClientConfigSnippet(
+  client: ClientKind,
+  mode: ConnectMode,
+  configs: BuiltMcpConfigs,
+): { format: 'JSON' | 'TOML'; content: string } {
+  if (client === 'codex') {
+    return { format: 'TOML', content: mode === 'stdio' ? configs.codexStdioToml : configs.codexHttpToml };
+  }
+  if (mode === 'stdio') {
+    return { format: 'JSON', content: configs.stdioJson };
+  }
+  if (client === 'claude') {
+    return { format: 'JSON', content: configs.claudeHttpJson };
+  }
+  if (client === 'antigravity') {
+    return { format: 'JSON', content: configs.antigravityHttpJson };
+  }
+  return { format: 'JSON', content: configs.httpJson };
+}
 
 export function isLocalOrigin(rawOrigin: string): boolean {
   try {
@@ -107,7 +170,19 @@ export function getDefaultConnectMode(rawOrigin: string): ConnectMode {
   return isLocalOrigin(rawOrigin) ? 'stdio' : 'http';
 }
 
+const CLIENT_ORDER: readonly ClientKind[] = ['claude', 'codex', 'antigravity', 'cursor', 'generic'];
+
 const CLIENT_CONFIG_PATHS: Record<ClientKind, { label: string; path: string; note: string }> = {
+  claude: {
+    label: 'Claude',
+    path: '.mcp.json / ~/.claude.json（Desktop：claude_desktop_config.json）',
+    note: 'Claude Code 支持下方 JSON 或 CLI 一键添加；Claude Desktop 本地 JSON 不直接支持 url，请在 Settings → Connectors 添加端点，或使用 npx -y mcp-remote 桥接。',
+  },
+  codex: {
+    label: 'Codex',
+    path: '~/.codex/config.toml（或项目 .codex/config.toml）',
+    note: 'Codex 使用 TOML 配置；HTTP 模式亦可直接运行下方 CLI 命令添加，会话内输入 /mcp 或执行 codex mcp list 校验。',
+  },
   antigravity: {
     label: 'Antigravity',
     path: '~/.gemini/config/mcp_config.json',
@@ -118,15 +193,10 @@ const CLIENT_CONFIG_PATHS: Record<ClientKind, { label: string; path: string; not
     path: '~/.cursor/mcp.json（或项目 .cursor/mcp.json）',
     note: '保存后在 Cursor Settings → MCP 中点击刷新即可加载 9 个工具。',
   },
-  claude: {
-    label: 'Claude Desktop',
-    path: '%APPDATA%\\Claude\\claude_desktop_config.json',
-    note: 'macOS 位于 ~/Library/Application Support/Claude/claude_desktop_config.json。',
-  },
   generic: {
-    label: '其他 MCP 客户端',
+    label: '其他客户端',
     path: '各客户端 mcpServers 配置文件',
-    note: '遵循标准 MCP stdio 或 Streamable HTTP（JSON-RPC 2.0）协议。',
+    note: '遵循标准 MCP stdio 或 Streamable HTTP（JSON-RPC 2.0）协议，仅响应 POST /mcp（浏览器 GET 打开返回 404 属正常）。',
   },
 };
 
@@ -191,16 +261,22 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
 export const AiGuidePanel: React.FC = () => {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000';
   const [mode, setMode] = useState<ConnectMode>(() => getDefaultConnectMode(origin));
-  const [client, setClient] = useState<ClientKind>('antigravity');
+  const [client, setClient] = useState<ClientKind>('claude');
 
   const configs = useMemo(() => buildMcpConfigs(origin), [origin]);
-
-  const activeConfigJson =
-    mode === 'stdio'
-      ? configs.stdioJson
-      : client === 'antigravity'
-        ? configs.antigravityHttpJson
-        : configs.httpJson;
+  const onlineConfigs = useMemo(() => buildMcpConfigs(ONLINE_TRIAL_URL), []);
+  const activeSnippet = getClientConfigSnippet(client, mode, configs);
+  const onlineSnippet = getClientConfigSnippet(client, 'http', onlineConfigs);
+  const activeCliCmd =
+    mode === 'http'
+      ? client === 'claude'
+        ? configs.claudeCliCmd
+        : client === 'codex'
+          ? configs.codexCliCmd
+          : null
+      : null;
+  const onlineCliCmd =
+    client === 'claude' ? onlineConfigs.claudeCliCmd : client === 'codex' ? onlineConfigs.codexCliCmd : null;
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -297,6 +373,48 @@ export const AiGuidePanel: React.FC = () => {
       </section>
 
       <section
+        className="rounded-2xl border p-5 space-y-3"
+        style={{ backgroundColor: 'var(--fs-surface)', borderColor: 'var(--fs-border)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">接入前准备（Prerequisites）</h3>
+          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+            <a
+              href={GITHUB_QUICK_START_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-fs-primary hover:underline font-medium"
+            >
+              <span>GitHub Quick Start</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href={GITHUB_QUICK_START_ZH_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-[var(--fs-text-muted)] hover:text-fs-primary hover:underline"
+            >
+              <span>中文快速开始</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed text-[var(--fs-text-muted)]">
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5">
+            <span className="font-semibold text-emerald-700 dark:text-emerald-300">在线试用（HTTP 直连）：</span>
+            <span>无需拉取代码，无需 Node.js / pnpm；准备支持 HTTP MCP 的客户端（Claude / Codex / Antigravity / Cursor 等）即可直接试用。</span>
+          </div>
+          <div
+            className="rounded-xl border px-3.5 py-2.5"
+            style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+          >
+            <span className="font-semibold text-[var(--fs-text)]">本地部署 / stdio 桥接：</span>
+            <span>需安装 Node.js &gt;= 20 与 pnpm &gt;= 9，克隆仓库并执行 pnpm install &amp;&amp; pnpm build；详见上方 GitHub Quick Start。</span>
+          </div>
+        </div>
+      </section>
+
+      <section
         className="rounded-2xl border p-6 space-y-4"
         style={{ backgroundColor: 'var(--fs-surface)', borderColor: 'var(--fs-border)' }}
       >
@@ -339,7 +457,7 @@ export const AiGuidePanel: React.FC = () => {
         </p>
 
         <div className="flex flex-wrap gap-1.5">
-          {(Object.keys(CLIENT_CONFIG_PATHS) as ClientKind[]).map((key) => (
+          {CLIENT_ORDER.map((key) => (
             <button
               key={key}
               type="button"
@@ -366,12 +484,30 @@ export const AiGuidePanel: React.FC = () => {
             <span className="font-mono text-[var(--fs-text-muted)] truncate">
               配置文件：{CLIENT_CONFIG_PATHS[client].path}
             </span>
-            <CopyButton text={activeConfigJson} label="复制 JSON" />
+            <CopyButton text={activeSnippet.content} label={`复制 ${activeSnippet.format}`} />
           </div>
           <pre className="p-4 text-xs font-mono leading-relaxed overflow-x-auto text-[var(--fs-text)]">
-            <code>{activeConfigJson}</code>
+            <code>{activeSnippet.content}</code>
           </pre>
         </div>
+
+        {activeCliCmd && (
+          <div
+            className="rounded-xl border overflow-hidden"
+            style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+          >
+            <div
+              className="flex items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
+              style={{ borderColor: 'var(--fs-border)' }}
+            >
+              <span className="text-[var(--fs-text-muted)]">{CLIENT_CONFIG_PATHS[client].label} CLI 一键添加</span>
+              <CopyButton text={activeCliCmd} label="复制命令" />
+            </div>
+            <pre className="p-3.5 text-xs font-mono overflow-x-auto text-[var(--fs-text)]">
+              <code>{activeCliCmd}</code>
+            </pre>
+          </div>
+        )}
 
         <p className="text-[11px] text-[var(--fs-text-muted)]">{CLIENT_CONFIG_PATHS[client].note}</p>
 
@@ -384,12 +520,24 @@ export const AiGuidePanel: React.FC = () => {
               className="flex items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
               style={{ borderColor: 'var(--fs-border)' }}
             >
-              <span className="text-[var(--fs-text-muted)]">命令行快速连通性校验（预期返回 9 个工具）</span>
-              <CopyButton text={configs.pingCurl} label="复制命令" />
+              <span className="text-[var(--fs-text-muted)]">连通性校验（预期返回 9 个工具；浏览器 GET 打开 /mcp 返回 404 属正常）</span>
             </div>
-            <pre className="p-3.5 text-xs font-mono overflow-x-auto text-[var(--fs-text)]">
-              <code>{configs.pingCurl}</code>
-            </pre>
+            <div className="divide-y" style={{ borderColor: 'var(--fs-border)' }}>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[10px] font-medium text-[var(--fs-text-muted)]">Linux / macOS / Git Bash</div>
+                  <pre className="font-mono overflow-x-auto text-[var(--fs-text)]"><code>{configs.pingCurl}</code></pre>
+                </div>
+                <CopyButton text={configs.pingCurl} label="复制" />
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[10px] font-medium text-[var(--fs-text-muted)]">Windows PowerShell（使用 curl.exe）</div>
+                  <pre className="font-mono overflow-x-auto text-[var(--fs-text)]"><code>{configs.pingPowerShell}</code></pre>
+                </div>
+                <CopyButton text={configs.pingPowerShell} label="复制" />
+              </div>
+            </div>
           </div>
         )}
       </section>
@@ -422,11 +570,11 @@ export const AiGuidePanel: React.FC = () => {
               title: '写入 MCP 配置',
               desc:
                 mode === 'http'
-                  ? '复制上方「HTTP 直连」JSON 配置粘贴至对应 AI 客户端配置文件，无需修改本地路径。'
-                  : '复制上方 JSON 配置粘贴至对应 AI 客户端配置文件，将 <project-root> 替换为实际仓库路径。',
+                  ? `复制上方「${CLIENT_CONFIG_PATHS[client].label}」${activeSnippet.format} 配置粘贴至对应配置文件，无需修改本地路径。`
+                  : '复制上方配置粘贴至对应 AI 客户端配置文件，将 <project-root> 替换为实际仓库路径。',
             },
             { step: '04', title: '重启并校验工具', desc: '重启或刷新 AI 客户端 MCP 服务列表，确认服务状态为已连接且可见 9 个 FlowStudio 核心工具。' },
-            { step: '05', title: '对话共创画图', desc: '向 AI 描述业务流程，AI 会先调 get_drawing_template 选型，再调 create_diagram 与 scaffold_diagram 落图并返回直连链接。' },
+            { step: '05', title: '对话共创画图', desc: '向 AI 描述业务流程，AI 会先调 get_drawing_template 选型，再落图并返回结果；若链接显示 127.0.0.1，请用当前域名打开 #/diagram/<diagramId> 或从首页进入。' },
           ].map((item) => (
             <div
               key={item.step}
@@ -543,6 +691,81 @@ export const AiGuidePanel: React.FC = () => {
             </p>
           </div>
         </div>
+      </section>
+
+      <section
+        className="rounded-2xl border border-fs-primary/25 p-6 space-y-4"
+        style={{ backgroundColor: 'var(--fs-surface)' }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 max-w-2xl">
+            <h3 className="text-base font-semibold flex items-center gap-2">
+              <Globe className="w-4 h-4 text-fs-primary" />
+              <span>在线试用 MCP 配置（免拉取代码）</span>
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--fs-text-muted)]">
+              无需本地克隆仓库或自建服务，直接将下方在线端点配置到{' '}
+              <span className="font-semibold text-[var(--fs-text)]">{CLIENT_CONFIG_PATHS[client].label}</span>{' '}
+              即可试用（切换上方客户端标签可同步切换配置格式；默认隐藏 <code className="font-mono text-fs-primary">list_diagrams</code> 保护他人图表隐私）。
+            </p>
+          </div>
+          <a
+            href={ONLINE_TRIAL_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-fs-primary text-white hover:opacity-90 transition-opacity shrink-0"
+          >
+            <span>打开在线试用</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+          style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[var(--fs-text-muted)] shrink-0">在线试用 MCP 端点</span>
+            <code className="font-mono font-semibold text-fs-primary truncate">{ONLINE_TRIAL_MCP_URL}</code>
+          </div>
+          <CopyButton text={ONLINE_TRIAL_MCP_URL} label="复制地址" />
+        </div>
+
+        <div
+          className="rounded-xl border overflow-hidden"
+          style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+        >
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
+            style={{ borderColor: 'var(--fs-border)' }}
+          >
+            <span className="font-mono text-[var(--fs-text-muted)] truncate">
+              {CLIENT_CONFIG_PATHS[client].label} · 在线试用 {onlineSnippet.format}（{CLIENT_CONFIG_PATHS[client].path}）
+            </span>
+            <CopyButton text={onlineSnippet.content} label={`复制 ${onlineSnippet.format}`} />
+          </div>
+          <pre className="p-4 text-xs font-mono leading-relaxed overflow-x-auto text-[var(--fs-text)]">
+            <code>{onlineSnippet.content}</code>
+          </pre>
+        </div>
+
+        {onlineCliCmd && (
+          <div
+            className="rounded-xl border overflow-hidden"
+            style={{ backgroundColor: 'var(--fs-bg)', borderColor: 'var(--fs-border)' }}
+          >
+            <div
+              className="flex items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
+              style={{ borderColor: 'var(--fs-border)' }}
+            >
+              <span className="text-[var(--fs-text-muted)]">{CLIENT_CONFIG_PATHS[client].label} 在线试用 CLI 命令</span>
+              <CopyButton text={onlineCliCmd} label="复制命令" />
+            </div>
+            <pre className="p-3.5 text-xs font-mono overflow-x-auto text-[var(--fs-text)]">
+              <code>{onlineCliCmd}</code>
+            </pre>
+          </div>
+        )}
       </section>
     </div>
   );

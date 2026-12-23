@@ -4,10 +4,15 @@ import path from 'node:path';
 import { resolveDropFolderId, getFolderDropTargetId } from '../src/features/dashboard/folder-sidebar';
 import {
   buildMcpConfigs,
+  getClientConfigSnippet,
   getDefaultConnectMode,
   isLocalOrigin,
   MCP_GUIDE_TOOLS,
   GITHUB_REPO_URL,
+  GITHUB_QUICK_START_URL,
+  GITHUB_QUICK_START_ZH_URL,
+  ONLINE_TRIAL_URL,
+  ONLINE_TRIAL_MCP_URL,
 } from '../src/features/dashboard/ai-guide-panel';
 
 describe('Dashboard folders & AI MCP guide helpers', () => {
@@ -53,8 +58,51 @@ describe('Dashboard folders & AI MCP guide helpers', () => {
     expect(guideToolNames).not.toContain('list_diagrams');
   });
 
-  it('exposes the FlowStudio GitHub repository URL', () => {
+  it('exposes the FlowStudio GitHub repository, Quick Start, and online trial URLs', () => {
     expect(GITHUB_REPO_URL).toBe('https://github.com/wj921129/flowstudio');
+    expect(GITHUB_QUICK_START_URL).toBe('https://github.com/wj921129/flowstudio/blob/dev/README.md#quick-start');
+    expect(GITHUB_QUICK_START_ZH_URL).toBe('https://github.com/wj921129/flowstudio/blob/dev/README.zh-CN.md#快速开始');
+    expect(ONLINE_TRIAL_URL).toBe('https://flowd.fastutil.cc.cd');
+    expect(ONLINE_TRIAL_MCP_URL).toBe('https://flowd.fastutil.cc.cd/mcp');
+  });
+
+  it('generates accurate HTTP and stdio snippets for Claude, Codex, Antigravity, Cursor, and generic clients', () => {
+    const remote = buildMcpConfigs(ONLINE_TRIAL_URL);
+
+    const claudeHttp = getClientConfigSnippet('claude', 'http', remote);
+    expect(claudeHttp.format).toBe('JSON');
+    expect(JSON.parse(claudeHttp.content).mcpServers.flowstudio).toEqual({
+      type: 'http',
+      url: 'https://flowd.fastutil.cc.cd/mcp',
+    });
+    expect(remote.claudeCliCmd).toBe('claude mcp add --transport http flowstudio https://flowd.fastutil.cc.cd/mcp');
+
+    const codexHttp = getClientConfigSnippet('codex', 'http', remote);
+    expect(codexHttp.format).toBe('TOML');
+    expect(codexHttp.content).toBe('[mcp_servers.flowstudio]\nurl = "https://flowd.fastutil.cc.cd/mcp"');
+    expect(remote.codexCliCmd).toBe('codex mcp add flowstudio --url https://flowd.fastutil.cc.cd/mcp');
+
+    const codexStdio = getClientConfigSnippet('codex', 'stdio', remote);
+    expect(codexStdio.format).toBe('TOML');
+    expect(codexStdio.content).toContain('command = "node"');
+    expect(codexStdio.content).toContain('<project-root>/mcp/flowstudio-mcp.cjs');
+
+    const antigravityHttp = getClientConfigSnippet('antigravity', 'http', remote);
+    expect(JSON.parse(antigravityHttp.content).mcpServers.flowstudio.serverUrl).toBe(
+      'https://flowd.fastutil.cc.cd/mcp',
+    );
+
+    const cursorHttp = getClientConfigSnippet('cursor', 'http', remote);
+    expect(JSON.parse(cursorHttp.content).mcpServers.flowstudio.url).toBe(
+      'https://flowd.fastutil.cc.cd/mcp',
+    );
+
+    const genericHttp = getClientConfigSnippet('generic', 'http', remote);
+    expect(JSON.parse(genericHttp.content).mcpServers.flowstudio.url).toBe(
+      'https://flowd.fastutil.cc.cd/mcp',
+    );
+
+    expect(remote.pingPowerShell).toContain('curl.exe ');
   });
 
   it('defaults to direct HTTP mode on public/remote origins and stdio on localhost', () => {
