@@ -24,7 +24,7 @@ import type {
   XYPosition,
   MermaidBridgeOp,
 } from '@flowstudio/shared';
-import { DEFAULT_EDGE_TYPE, isBraceEdge, isStraightEdge, normalizeCodeLocationField, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
+import { DEFAULT_EDGE_TYPE, isBraceEdge, isStraightEdge, normalizeCodeLocationField, normalizeDetailItems, normalizeKeyRules, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
 import { createNodeFromType, generateEdgeId, generateUniqueId, type CreateNodeOptions } from '../lib/node-utils';
 import {
   resolveNodeSemanticRoleFromCounts,
@@ -291,6 +291,16 @@ function mergeNodeDataPatch(prev: FlowNodeData, patch: Partial<FlowNodeData>): F
   if (patch.content !== undefined && !patch.content) {
     delete next.content;
     delete next.description;
+  }
+  if (patch.keyRules !== undefined) {
+    const nextRules = normalizeKeyRules(patch.keyRules);
+    if (nextRules.length === 0) delete next.keyRules;
+    else next.keyRules = nextRules;
+  }
+  if (patch.detailItems !== undefined) {
+    const nextItems = normalizeDetailItems(patch.detailItems);
+    if (nextItems.length === 0) delete next.detailItems;
+    else next.detailItems = nextItems;
   }
   if (patch.techDetail !== undefined) {
     const nextTech = patch.techDetail.trim();

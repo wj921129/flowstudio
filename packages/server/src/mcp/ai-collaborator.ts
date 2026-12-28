@@ -7,7 +7,7 @@
 
 import * as Y from 'yjs';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { type DiagramSpec, type EdgeStrokeStyle, resolveNodeContent, resolveNodeImplLocation, resolveNodeSourceLocation, resolveNodeTechDetail, resolveNodeTitle } from '@flowstudio/shared';
+import { type DiagramSpec, type EdgeStrokeStyle, resolveNodeContent, resolveNodeDetailItems, resolveNodeImplLocation, resolveNodeKeyRules, resolveNodeSourceLocation, resolveNodeTechDetail, resolveNodeTitle } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
 import { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import { DocumentWriter } from '../collaboration/document-writer.js';
@@ -99,6 +99,8 @@ export class AiCollaborator {
       const parentId = nodeMap.get('parentId') as string | undefined;
       const resolvedTitle = resolveNodeTitle(data) || id;
       const resolvedContent = resolveNodeContent(data);
+      const resolvedKeyRules = resolveNodeKeyRules(data);
+      const resolvedDetailItems = resolveNodeDetailItems(data);
       const resolvedTechDetail = resolveNodeTechDetail(data);
       const resolvedSourceLocation = resolveNodeSourceLocation(data);
       const resolvedImplLocation = resolveNodeImplLocation(data);
@@ -116,6 +118,8 @@ export class AiCollaborator {
           title: resolvedTitle,
           label: resolvedTitle,
           ...(resolvedContent ? { content: resolvedContent } : {}),
+          ...(resolvedKeyRules.length > 0 ? { keyRules: resolvedKeyRules } : {}),
+          ...(resolvedDetailItems.length > 0 ? { detailItems: resolvedDetailItems } : {}),
           ...(resolvedTechDetail ? { techDetail: resolvedTechDetail } : {}),
           ...(resolvedSourceLocation ? { sourceLocation: resolvedSourceLocation } : {}),
           ...(resolvedImplLocation ? { implLocation: resolvedImplLocation } : {}),
@@ -370,6 +374,14 @@ export class AiCollaborator {
           !(n.techDetail ?? '').toLowerCase().includes(q) &&
           !(n.sourceLocation ?? '').toLowerCase().includes(q) &&
           !(n.implLocation ?? '').toLowerCase().includes(q) &&
+          !(n.keyRules ?? []).some((r) => r.label.toLowerCase().includes(q) || r.value.toLowerCase().includes(q)) &&
+          !(n.detailItems ?? []).some((d) =>
+            (d.title ?? '').toLowerCase().includes(q) ||
+            (d.condition ?? '').toLowerCase().includes(q) ||
+            d.summary.toLowerCase().includes(q) ||
+            (d.sourceLocation ?? '').toLowerCase().includes(q) ||
+            (d.implLocation ?? '').toLowerCase().includes(q),
+          ) &&
           !n.id.toLowerCase().includes(q)
         ) {
           return false;

@@ -142,6 +142,11 @@ describe('MCP get_drawing_template 一步到位选型与模板闭环', () => {
     expect(single.isError).toBe(false);
     const allTemplatesSize = JSON.stringify(DIAGRAM_PRESETS, null, 2).length;
     expect(single.text.length).toBeLessThan(allTemplatesSize * 0.25);
-    expect(single.data.rules.some((r: string) => r.includes('techDetail') && r.includes('sourceLocation'))).toBe(true);
+    expect(single.data.rules.some((r: string) =>
+      r.includes('keyRules') &&
+      r.includes('detailItems') &&
+      r.includes('techDetail') &&
+      r.includes('sourceLocation'),
+    )).toBe(true);
   });
 });

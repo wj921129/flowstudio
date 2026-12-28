@@ -391,6 +391,10 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
             id: 'kyc',
             title: '非二代回退备案',
             content: '命中法人非二代规则时，回退按主企业资质完成备案。',
+            keyRules: [{ label: '回退策略', value: 'KYC_TP=01' }],
+            detailItems: [
+              { title: '法人非二代', condition: '自动货贸对私', summary: '回退按主企业资质备案。', sourceLocation: 'src/B2bChnlKycHlpHandler.java:136-143' },
+            ],
             techDetail: 'goodsTradePrivate && !manualTrustee; 调用 mchntKyc',
             sourceLocation: 'src/B2bChnlKycHlpHandler.java:136-143',
             implLocation: 'mapper/KycMapper.xml:40-52',
@@ -404,9 +408,18 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     const view1 = (await callTool(server, 'get_diagram', { diagramId: id })).data;
     const kyc1 = view1.nodes.find((n: any) => n.id === 'kyc');
     expect(kyc1.content).toBe('命中法人非二代规则时，回退按主企业资质完成备案。');
+    expect(kyc1.keyRules).toEqual([{ label: '回退策略', value: 'KYC_TP=01' }]);
+    expect(kyc1.detailItems).toEqual([
+      { title: '法人非二代', condition: '自动货贸对私', summary: '回退按主企业资质备案。', sourceLocation: 'B2bChnlKycHlpHandler.java:136-143' },
+    ]);
     expect(kyc1.techDetail).toContain('goodsTradePrivate');
     expect(kyc1.sourceLocation).toBe('B2bChnlKycHlpHandler.java:136-143');
     expect(kyc1.implLocation).toBe('KycMapper.xml:40-52');
+
+    const byKeyRule = (await callTool(server, 'search_nodes', { diagramId: id, query: '回退策略' })).data;
+    expect(byKeyRule.totalMatched).toBe(1);
+    const byDetailItem = (await callTool(server, 'search_nodes', { diagramId: id, query: '自动货贸对私' })).data;
+    expect(byDetailItem.totalMatched).toBe(1);
 
     const byClass = (await callTool(server, 'search_nodes', { diagramId: id, query: 'B2bChnlKycHlpHandler' })).data;
     expect(byClass.totalMatched).toBe(1);
@@ -427,6 +440,8 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
         {
           op: 'update_node',
           id: 'kyc',
+          keyRules: [],
+          detailItems: [],
           sourceLocation: 'pkg/KycNew.java:88-99',
           implLocation: '',
         },
@@ -443,6 +458,8 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
             id: 'mid-step',
             title: '复核参数',
             content: '复核备案状态是否生效。',
+            keyRules: [{ label: '超时', value: '6 分钟' }],
+            detailItems: [{ title: '校验状态', summary: '确认渠道就绪。', sourceLocation: 'pkg/MidService.java:12' }],
             techDetail: 'checkStatus()',
             sourceLocation: 'pkg/MidService.java:12',
           },
@@ -453,9 +470,13 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
 
     const view2 = (await callTool(server, 'get_diagram', { diagramId: id })).data;
     const kyc2 = view2.nodes.find((n: any) => n.id === 'kyc');
+    expect(kyc2.keyRules).toBeUndefined();
+    expect(kyc2.detailItems).toBeUndefined();
     expect(kyc2.sourceLocation).toBe('KycNew.java:88-99');
     expect(kyc2.implLocation).toBeUndefined();
     const mid2 = view2.nodes.find((n: any) => n.id === 'mid-step');
+    expect(mid2.keyRules).toEqual([{ label: '超时', value: '6 分钟' }]);
+    expect(mid2.detailItems).toEqual([{ title: '校验状态', summary: '确认渠道就绪。', sourceLocation: 'MidService.java:12' }]);
     expect(mid2.techDetail).toBe('checkStatus()');
     expect(mid2.sourceLocation).toBe('MidService.java:12');
 
@@ -470,6 +491,8 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     expect(scaf2.isError, scaf2.text).toBe(false);
     const view3 = (await callTool(server, 'get_diagram', { diagramId: id })).data;
     const kyc3 = view3.nodes.find((n: any) => n.id === 'kyc');
+    expect(kyc3.keyRules).toBeUndefined();
+    expect(kyc3.detailItems).toBeUndefined();
     expect(kyc3.techDetail).toBeUndefined();
     expect(kyc3.sourceLocation).toBeUndefined();
     expect(kyc3.implLocation).toBeUndefined();

@@ -3,7 +3,7 @@
  * @description 遵循 MCP JSON-RPC 2.0 规范，定义 FlowStudio 7 大协同操作工具
  */
 
-import type { EdgeStrokeStyle, SpecEdgeRouting } from '@flowstudio/shared';
+import type { EdgeStrokeStyle, NodeDetailItem, NodeKeyRule, SpecEdgeRouting } from '@flowstudio/shared';
 
 export interface McpToolDefinition {
   name: string;
@@ -22,6 +22,8 @@ export interface McpInsertNodeSpec {
   label?: string;
   content?: string;
   description?: string;
+  keyRules?: NodeKeyRule[];
+  detailItems?: NodeDetailItem[];
   techDetail?: string;
   sourceLocation?: string;
   implLocation?: string;
@@ -30,8 +32,8 @@ export interface McpInsertNodeSpec {
 }
 
 export type McpOp =
-  | { op: 'add_node'; type?: string; title?: string; label?: string; content?: string; description?: string; techDetail?: string; sourceLocation?: string; implLocation?: string; id?: string; laneId?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
-  | { op: 'update_node'; id: string; title?: string; label?: string; content?: string; description?: string; techDetail?: string; sourceLocation?: string; implLocation?: string; earlyExit?: boolean; style?: Record<string, unknown> }
+  | { op: 'add_node'; type?: string; title?: string; label?: string; content?: string; description?: string; keyRules?: NodeKeyRule[]; detailItems?: NodeDetailItem[]; techDetail?: string; sourceLocation?: string; implLocation?: string; id?: string; laneId?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
+  | { op: 'update_node'; id: string; title?: string; label?: string; content?: string; description?: string; keyRules?: NodeKeyRule[]; detailItems?: NodeDetailItem[]; techDetail?: string; sourceLocation?: string; implLocation?: string; earlyExit?: boolean; style?: Record<string, unknown> }
   | { op: 'delete_node'; id: string }
   | { op: 'connect'; source: string; target: string; sourceHandle?: string; targetHandle?: string; label?: string; kind?: 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree'; strokeStyle?: EdgeStrokeStyle; routingType?: SpecEdgeRouting; style?: Record<string, unknown> }
   | { op: 'disconnect'; edgeId?: string; source?: string; target?: string }
@@ -66,6 +68,8 @@ export interface CompactDiagram {
     title?: string;
     label: string;
     content?: string;
+    keyRules?: NodeKeyRule[];
+    detailItems?: NodeDetailItem[];
     techDetail?: string;
     sourceLocation?: string;
     implLocation?: string;

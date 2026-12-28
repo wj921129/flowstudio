@@ -1,4 +1,5 @@
 import type { EdgeStrokeStyle, FlowNodeType } from '../types.js';
+import type { NodeDetailItem, NodeKeyRule } from '../node-detail.js';
 
 export type Paradigm = 'circuit-flow' | 'timeline-annotated' | 'swimlane' | 'tiered-dag' | 'tree';
 export type SwimlaneOrientation = 'horizontal' | 'vertical';
@@ -16,6 +17,8 @@ export interface SpecNode {
   attachTo?: string;
   content?: string;
   description?: string;
+  keyRules?: NodeKeyRule[];
+  detailItems?: NodeDetailItem[];
   techDetail?: string;
   sourceLocation?: string;
   implLocation?: string;

@@ -288,7 +288,22 @@ export const DIAGRAM_PRESETS: DiagramPreset[] = [
         { id: 'ret-invalid', title: 'throw 参数非法', type: 'start-end', earlyExit: true, content: '信息缺失或重复提交时直接退回申请，不会产生出金流水。', techDetail: '返回 400 BAD_REQUEST，不写入 t_payout_order。', sourceLocation: 'PayoutService.java:88-93' },
         { id: 'dec-risk', title: '触发人工风控？', type: 'decision', content: '大额出金或命中风险名单时转入人工复核，保障资金安全。', techDetail: 'amount >= 50000 或命中黑灰名单规则时置为 REVIEW。', sourceLocation: 'PayoutService.java:102-118' },
         { id: 'proc-risk', title: '同步风控复核', type: 'subprocess', content: '转交合规专员进行人工审核与二次授权确认。', techDetail: '调用 RiskReviewFacade.awaitSign(orderNo)。', sourceLocation: 'PayoutService.java:120-132' },
-        { id: 'dec-route', title: '渠道类型路由', type: 'decision', content: '根据出金金额与通道健康状况，自动选择快付或大额网银通道。', techDetail: '按金额阈值与通道权重分发 T+0 快付或大额网银批量。', sourceLocation: 'PayoutService.java:140-156' },
+        {
+          id: 'dec-route',
+          title: '渠道类型路由',
+          type: 'decision',
+          content: '根据出金金额与通道健康状况，自动选择快付或大额网银通道。',
+          keyRules: [
+            { label: '金额阈值', value: '< 5 万优先快付' },
+            { label: '默认路由', value: '健康通道加权' },
+          ],
+          detailItems: [
+            { title: '直连快付通道', condition: '小额且通道健康', summary: '优先走 T+0 实时快付，缩短到账耗时。', sourceLocation: 'FastPayoutRouter.java:42-68' },
+            { title: '银联备付金通道', condition: '大额或快付降级', summary: '切换大额网银通道并前置核验备付金头寸。', sourceLocation: 'BankPayoutRouter.java:51-82' },
+          ],
+          techDetail: '按金额阈值与通道权重分发 T+0 快付或大额网银批量。',
+          sourceLocation: 'PayoutService.java:140-156',
+        },
         { id: 'ch-fast', title: '直连快付通道' },
         { id: 'ch-bank', title: '银联备付金通道' },
         { id: 'dec-bank-ok', title: '备付金充足？', type: 'decision', content: '实时核对银行备付金账户余额是否足够支付本笔出金及手续费。', techDetail: 'availableBalance >= amount + fee。', sourceLocation: 'PayoutService.java:168-179' },

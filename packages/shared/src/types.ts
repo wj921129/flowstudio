@@ -6,6 +6,8 @@
 /**
  * 所有支持的节点类型列表（单一真实来源 SSOT 常量数组）
  */
+import type { NodeDetailItem, NodeKeyRule } from './node-detail.js';
+
 export const FLOW_NODE_TYPES = [
   'start-end',
   'process',
@@ -189,6 +191,8 @@ export interface FlowNodeData {
   title?: string;
   /** 节点详细说明（按需交互展示） */
   content?: string;
+  keyRules?: NodeKeyRule[];
+  detailItems?: NodeDetailItem[];
   techDetail?: string;
   sourceLocation?: string;
   implLocation?: string;

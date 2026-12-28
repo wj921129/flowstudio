@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeSpec, SpecError } from '../src/spec/normalize.js';
-import { formatCodeLocation, hasNodeDetail, resolveNodeDetail } from '../src/node-detail.js';
+import { formatCodeLocation, hasNodeDetail, normalizeDetailItems, normalizeKeyRules, resolveNodeDetail } from '../src/node-detail.js';
+import { toNodeTextFields } from '../src/node-registry.js';
 import type { DiagramSpec } from '../src/spec/types.js';
 import { diagramSpecSchema } from '../src/spec/spec-schema.js';
 import { buildYeepaySpec } from './helpers/render-asserts.js';
@@ -243,7 +244,13 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(formatCodeLocation('实现参考: src/OrderMapper.xml:40-52')).toBe('OrderMapper.xml:40-52');
     expect(formatCodeLocation('未验证：远端实现不在当前仓库')).toBe('未验证：远端实现不在当前仓库');
     expect(resolveNodeDetail({ sourceLocation: '未验证：远端实现不在当前仓库，需联系下游确认' }).codeRefs).toEqual([
-      { kind: 'source', text: '未验证：远端实现不在当前仓库，需联系下游确认', copyText: '未验证：远端实现不在当前仓库，需联系下游确认' },
+      {
+        kind: 'source',
+        text: '未验证：远端实现不在当前仓库，需联系下游确认',
+        copyText: '未验证：远端实现不在当前仓库，需联系下游确认',
+        filePart: '未验证：远端实现不在当前仓库，需联系下游确认',
+        linePart: '',
+      },
     ]);
 
     const legacy = resolveNodeDetail({
@@ -254,7 +261,13 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(legacy.businessText).not.toContain('B2bChnlKycHlpHandler.java');
     expect(legacy.businessText.endsWith('备案。')).toBe(true);
     expect(legacy.codeRefs).toEqual([
-      { kind: 'source', text: 'B2bChnlKycHlpHandler.java:136-143', copyText: 'B2bChnlKycHlpHandler.java:136-143' },
+      {
+        kind: 'source',
+        text: 'B2bChnlKycHlpHandler.java:136-143',
+        copyText: 'B2bChnlKycHlpHandler.java:136-143',
+        filePart: 'B2bChnlKycHlpHandler.java',
+        linePart: ':136-143',
+      },
     ]);
 
     const legacyWithLines = resolveNodeDetail({
@@ -262,8 +275,21 @@ describe('DiagramSpec 语义校验与推断', () => {
     });
     expect(legacyWithLines.businessText).toBe('按订单号查询订单状态。');
     expect(legacyWithLines.codeRefs).toEqual([
-      { kind: 'source', text: 'OrderService.java:11', copyText: 'OrderService.java:11' },
-      { kind: 'impl', label: '实现', text: 'OrderMapper.xml:20-35', copyText: 'OrderMapper.xml:20-35' },
+      {
+        kind: 'source',
+        text: 'OrderService.java:11',
+        copyText: 'OrderService.java:11',
+        filePart: 'OrderService.java',
+        linePart: ':11',
+      },
+      {
+        kind: 'impl',
+        label: '实现',
+        text: 'OrderMapper.xml:20-35',
+        copyText: 'OrderMapper.xml:20-35',
+        filePart: 'OrderMapper.xml',
+        linePart: ':20-35',
+      },
     ]);
 
     const structured = resolveNodeDetail({
@@ -275,9 +301,29 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(structured.businessText).toContain('foo.java:1');
     expect(structured.techDetail).toBe('KYC_TP=\'01\'');
     expect(structured.codeRefs).toEqual([
-      { kind: 'source', text: 'B2bChnlKycHlpHandler.java:136-143', copyText: 'B2bChnlKycHlpHandler.java:136-143' },
-      { kind: 'impl', label: '实现', text: 'OrderMapper.xml:20-35', copyText: 'OrderMapper.xml:20-35' },
-      { kind: 'impl', label: '实现', text: 'LogMapper.xml:10', copyText: 'LogMapper.xml:10' },
+      {
+        kind: 'source',
+        text: 'B2bChnlKycHlpHandler.java:136-143',
+        copyText: 'B2bChnlKycHlpHandler.java:136-143',
+        filePart: 'B2bChnlKycHlpHandler.java',
+        linePart: ':136-143',
+      },
+      {
+        kind: 'impl',
+        label: '实现',
+        text: 'OrderMapper.xml:20-35',
+        copyText: 'OrderMapper.xml:20-35',
+        filePart: 'OrderMapper.xml',
+        linePart: ':20-35',
+      },
+      {
+        kind: 'impl',
+        label: '实现',
+        text: 'LogMapper.xml:10',
+        copyText: 'LogMapper.xml:10',
+        filePart: 'LogMapper.xml',
+        linePart: ':10',
+      },
     ]);
 
     expect(hasNodeDetail({ sourceLocation: 'OrderService.java:12' })).toBe(true);
@@ -301,5 +347,102 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(parsed.nodes[0].techDetail).toBe('mchntKyc(KYC_TP=01)');
     expect(parsed.nodes[0].sourceLocation).toBe('B2bChnlKycHlpHandler.java:136-143');
     expect(parsed.nodes[0].implLocation).toBe('KycMapper.xml:10-20');
+  });
+
+  it('节点多业务拆分、关键状态直出、业务标签代码定位与老图自动格式化', () => {
+    expect(formatCodeLocation('合利宝|src/B2BChnlPayoutHlpHandler.java:61 - 158')).toBe('合利宝|B2BChnlPayoutHlpHandler.java:61-158');
+    expect(formatCodeLocation('[智付] pkg/B2BChnlPayoutDinPayHandler.java:59-98')).toBe('智付|B2BChnlPayoutDinPayHandler.java:59-98');
+    expect(formatCodeLocation('[合利宝]pkg/Hlp.java:61-158')).toBe('合利宝|Hlp.java:61-158');
+    expect(formatCodeLocation('【易宝】Yee.java:56-102')).toBe('易宝|Yee.java:56-102');
+    expect(formatCodeLocation('代码位置: src/OrderService.java:10')).toBe('OrderService.java:10');
+    expect(formatCodeLocation('C:\\repo\\OrderMapper.xml:20-35')).toBe('OrderMapper.xml:20-35');
+
+    const rules = normalizeKeyRules([
+      { label: '  处理状态 ', value: ' 01/06 ' },
+      { label: '处理状态', value: '01/06' },
+      { label: '', value: 'ignored' },
+      { label: '防重窗口', value: '6 分钟' },
+    ]);
+    expect(rules).toEqual([
+      { label: '处理状态', value: '01/06' },
+      { label: '防重窗口', value: '6 分钟' },
+    ]);
+
+    const items = normalizeDetailItems([
+      { title: ' 合利宝 ', condition: ' 8 路聚合 ', summary: ' 按订单号保序去重 ', sourceLocation: 'src/Hlp.java:61-158' },
+      { summary: '   ' },
+    ]);
+    expect(items).toEqual([
+      { title: '合利宝', condition: '8 路聚合', summary: '按订单号保序去重', sourceLocation: 'Hlp.java:61-158' },
+    ]);
+
+    const textFields = toNodeTextFields({
+      title: '扫描放行',
+      keyRules: rules,
+      detailItems: items,
+    });
+    expect(textFields.keyRules).toEqual(rules);
+    expect(textFields.detailItems).toEqual(items);
+
+    const legacySemicolon = resolveNodeDetail({
+      content:
+        '各渠道定时批量扫描待下发订单并核验对应 KYC 就绪状态：合利宝按 8 路主体/贸易规则聚合（大陆二代对公非货贸、大陆二代货贸对私、大陆非二代、港企供应商、港企关联公司、港企个人供应商二次校验董事、港企股东、职工薪酬）并按订单号保序去重；智付按大陆/港企供应商/港企对私 3 路扫描；易宝反向排除存在未成功记录的大陆 01/04 订单并加 6 分钟防重；中行联查通道就绪状态；商盟按批次号下发。',
+    });
+    expect(legacySemicolon.businessText).toBe('各渠道定时批量扫描待下发订单并核验对应 KYC 就绪状态');
+    expect(legacySemicolon.detailItems).toHaveLength(5);
+    expect(legacySemicolon.detailItems[0].summary).toContain('合利宝按 8 路');
+    expect(legacySemicolon.detailItems[4].summary).toBe('商盟按批次号下发。');
+
+    const legacyList = resolveNodeDetail({
+      content:
+        '渠道扫描总览\n1. 合利宝：8 路聚合去重（HlpHandler.java:61-158）\n2. 智付：3 路扫描（DinPayHandler.java:59-98）',
+    });
+    expect(legacyList.businessText).toBe('渠道扫描总览');
+    expect(legacyList.detailItems).toHaveLength(2);
+    expect(legacyList.detailItems[0].title).toBe('合利宝');
+    expect(legacyList.detailItems[0].codeRefs).toEqual([
+      {
+        kind: 'source',
+        text: 'HlpHandler.java:61-158',
+        copyText: 'HlpHandler.java:61-158',
+        filePart: 'HlpHandler.java',
+        linePart: ':61-158',
+      },
+    ]);
+
+    const deduped = resolveNodeDetail({
+      content: '总览',
+      sourceLocation: 'HlpHandler.java:61-158, 智付|DinPayHandler.java:59-98',
+      detailItems: [
+        { title: '合利宝', summary: '8 路聚合', sourceLocation: 'HlpHandler.java:61-158' },
+      ],
+    });
+    expect(deduped.codeRefs).toEqual([
+      {
+        kind: 'source',
+        bizLabel: '智付',
+        text: 'DinPayHandler.java:59-98',
+        copyText: 'DinPayHandler.java:59-98',
+        filePart: 'DinPayHandler.java',
+        linePart: ':59-98',
+      },
+    ]);
+
+    const specParsed = normalizeSpec({
+      paradigm: 'circuit-flow',
+      nodes: [
+        {
+          id: 'n-rich',
+          title: '多渠道扫描',
+          keyRules: [{ label: '订单状态', value: 'P' }],
+          detailItems: [{ title: '合利宝', summary: '聚合扫描', sourceLocation: 'pkg/Hlp.java:10-20' }],
+        },
+      ],
+      edges: [],
+    });
+    expect(specParsed.nodes[0].keyRules).toEqual([{ label: '订单状态', value: 'P' }]);
+    expect(specParsed.nodes[0].detailItems).toEqual([
+      { title: '合利宝', summary: '聚合扫描', sourceLocation: 'Hlp.java:10-20' },
+    ]);
   });
 });

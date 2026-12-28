@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EDGE_STROKE_STYLES } from '../constants.js';
+import { nodeDetailItemSchema, nodeKeyRuleSchema } from '../schemas/diagram-schema.js';
 import { FLOW_NODE_TYPES, type FlowNodeType } from '../types.js';
 
 export const borderHandleSchema = z
@@ -24,11 +25,13 @@ export const specNodeSchema = z.object({
   role: z.enum(['main', 'branch', 'annotation']).optional().describe('语义角色：main 主干 / branch 分支 / annotation 附注（circuit-flow 可省略）'),
   laneId: z.string().min(1).optional().describe('swimlane 所属泳道 ID'),
   attachTo: z.string().min(1).optional().describe('附注宿主业务节点 ID'),
-  content: z.string().max(10000).optional().describe('面向产品、运营与开发的纯业务说明（讲清业务场景、规则与结果，不夹代码变量名和文件路径/行号）'),
+  content: z.string().max(10000).optional().describe('面向产品、运营与开发的纯业务说明（讲清业务总述与结果，不夹代码变量和文件路径/行号）'),
   description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
+  keyRules: z.array(nodeKeyRuleSchema).max(12).optional().describe('可选关键状态/判断/阈值摘要（默认直接展示，不需展开开发细节）'),
+  detailItems: z.array(nodeDetailItemSchema).max(20).optional().describe('可选多业务/多步骤拆分列表（每条可含 title、condition、summary 及专属 sourceLocation/implLocation）'),
   techDetail: z.string().max(10000).optional().describe('可选开发实现细节（方法名、字段条件、SQL、错误码等，画布浮窗默认折叠）'),
-  sourceLocation: z.string().max(300).optional().describe('可选主源码位置，仅保留纯文件名与行号（如 OrderService.java:120-145），画布右下角一键复制'),
-  implLocation: z.string().max(300).optional().describe('可选底层实现/XML/被调位置，纯文件名与行号（支持逗号分隔多条），画布右下角一键复制'),
+  sourceLocation: z.string().max(1000).optional().describe('可选主源码位置，仅保留纯文件名与行号（支持“业务标签|文件名:行号”逗号分隔），画布右下角一键复制'),
+  implLocation: z.string().max(1000).optional().describe('可选底层实现/XML/被调位置，纯文件名与行号（支持“业务标签|文件名:行号”逗号分隔），画布右下角一键复制'),
   earlyExit: z.boolean().optional().describe('是否中途 throw/return 提前结束（不汇入主流程）'),
 }).refine((n) => Boolean(n.title?.trim() || n.label?.trim()), {
   message: '节点必须提供非空 title 或 label',

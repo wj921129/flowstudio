@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import {
   X,
   Layers,
@@ -17,20 +17,29 @@ import {
   Lock,
   Pin,
   Unlock,
+  Plus,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import {
   EDGE_ROUTING_TYPES,
   EDGE_ROUTING_LABELS,
   getNodeRegistryEntry,
   getDefaultNodeSize,
+  normalizeDetailItems,
+  normalizeKeyRules,
   resolveEdgeRoutingType,
   resolveNodeContent,
+  resolveNodeDetailItems,
   resolveNodeImplLocation,
+  resolveNodeKeyRules,
   resolveNodeSourceLocation,
   resolveNodeTechDetail,
   resolveNodeTitle,
   type FlowNode,
   type FlowEdge,
+  type NodeDetailItem,
+  type NodeKeyRule,
   type NodeLockMode,
   type SpecEdgeRouting,
 } from '@flowstudio/shared';
@@ -280,6 +289,248 @@ const PropertyTextInput: React.FC<PropertyTextInputProps> = ({
   );
 };
 
+const KeyRulesEditor: React.FC<{
+  nodeId: string;
+  rules: NodeKeyRule[];
+  disabled: boolean;
+  onCommit: (next: NodeKeyRule[]) => void;
+}> = ({ nodeId, rules, disabled, onCommit }) => {
+  const serialized = JSON.stringify(rules);
+  const lastNodeIdRef = useRef(nodeId);
+  const lastCommittedRef = useRef(serialized);
+  const [draft, setDraft] = useState<NodeKeyRule[]>(rules);
+
+  useEffect(() => {
+    if (lastNodeIdRef.current !== nodeId || serialized !== lastCommittedRef.current) {
+      lastNodeIdRef.current = nodeId;
+      lastCommittedRef.current = serialized;
+      setDraft(rules);
+    }
+  }, [nodeId, serialized]);
+
+  const inputClass =
+    'w-full px-1.5 py-1 text-[11px] rounded border border-[var(--fs-border)] bg-[var(--fs-bg)] text-[var(--fs-text)] focus:outline-none focus:ring-1 focus:ring-[var(--fs-primary)] disabled:opacity-50 disabled:cursor-not-allowed';
+
+  const commit = (list: NodeKeyRule[]) => {
+    const normalized = normalizeKeyRules(list);
+    const nextSerialized = JSON.stringify(normalized);
+    if (nextSerialized !== lastCommittedRef.current) {
+      lastCommittedRef.current = nextSerialized;
+      onCommit(normalized);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5 pt-2 border-t border-[var(--fs-border)]/70">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-[var(--fs-text)]">
+          关键状态 / 规则（可选）
+          {draft.length > 0 && <span className="ml-1 text-[10px] font-normal text-[var(--fs-text-muted)]">{draft.length}</span>}
+        </span>
+        <button
+          type="button"
+          disabled={disabled || draft.length >= 12}
+          onClick={() => setDraft([...draft, { label: '', value: '' }])}
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded border border-[var(--fs-border)] text-[var(--fs-text-muted)] hover:text-[var(--fs-primary)] hover:border-[var(--fs-primary)]/40 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        >
+          <Plus className="w-3 h-3" />
+          <span>添加</span>
+        </button>
+      </div>
+      {draft.map((rule, idx) => (
+        <div key={idx} className="flex items-center gap-1">
+          <input
+            type="text"
+            value={rule.label}
+            placeholder="项名"
+            disabled={disabled}
+            onChange={(e) => {
+              const next = draft.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r));
+              setDraft(next);
+            }}
+            onBlur={() => commit(draft)}
+            className={`${inputClass} w-20 shrink-0`}
+          />
+          <input
+            type="text"
+            value={rule.value}
+            placeholder="关键值"
+            disabled={disabled}
+            onChange={(e) => {
+              const next = draft.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r));
+              setDraft(next);
+            }}
+            onBlur={() => commit(draft)}
+            className={`${inputClass} flex-1 min-w-0`}
+          />
+          <button
+            type="button"
+            disabled={disabled}
+            title="删除规则"
+            aria-label="删除规则"
+            onClick={() => {
+              const next = draft.filter((_, i) => i !== idx);
+              setDraft(next);
+              commit(next);
+            }}
+            className="p-1 rounded text-[var(--fs-text-muted)] hover:text-red-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
+          >
+            <Trash2 className="w-3 h-3" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const DetailItemsEditor: React.FC<{
+  nodeId: string;
+  items: NodeDetailItem[];
+  disabled: boolean;
+  onCommit: (next: NodeDetailItem[]) => void;
+}> = ({ nodeId, items, disabled, onCommit }) => {
+  const serialized = JSON.stringify(items);
+  const lastNodeIdRef = useRef(nodeId);
+  const lastCommittedRef = useRef(serialized);
+  const [draft, setDraft] = useState<NodeDetailItem[]>(items);
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (lastNodeIdRef.current !== nodeId) {
+      lastNodeIdRef.current = nodeId;
+      lastCommittedRef.current = serialized;
+      setDraft(items);
+      setExpandedIdx(null);
+    } else if (serialized !== lastCommittedRef.current) {
+      lastCommittedRef.current = serialized;
+      setDraft(items);
+    }
+  }, [nodeId, serialized]);
+
+  const inputClass =
+    'w-full px-1.5 py-1 text-[11px] rounded border border-[var(--fs-border)] bg-[var(--fs-bg)] text-[var(--fs-text)] focus:outline-none focus:ring-1 focus:ring-[var(--fs-primary)] disabled:opacity-50 disabled:cursor-not-allowed';
+
+  const commit = (list: NodeDetailItem[]) => {
+    const normalized = normalizeDetailItems(list);
+    const nextSerialized = JSON.stringify(normalized);
+    if (nextSerialized !== lastCommittedRef.current) {
+      lastCommittedRef.current = nextSerialized;
+      onCommit(normalized);
+    }
+  };
+
+  const updateField = (idx: number, key: keyof NodeDetailItem, value: string) => {
+    setDraft((prev) => prev.map((it, i) => (i === idx ? { ...it, [key]: value } : it)));
+  };
+
+  return (
+    <div className="space-y-1.5 pt-2 border-t border-[var(--fs-border)]/70">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-[var(--fs-text)]">
+          业务步骤 / 分支（可选）
+          {draft.length > 0 && <span className="ml-1 text-[10px] font-normal text-[var(--fs-text-muted)]">{draft.length}</span>}
+        </span>
+        <button
+          type="button"
+          disabled={disabled || draft.length >= 20}
+          onClick={() => {
+            const next = [...draft, { title: '', condition: '', summary: '', sourceLocation: '', implLocation: '' }];
+            setDraft(next);
+            setExpandedIdx(next.length - 1);
+          }}
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded border border-[var(--fs-border)] text-[var(--fs-text-muted)] hover:text-[var(--fs-primary)] hover:border-[var(--fs-primary)]/40 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+        >
+          <Plus className="w-3 h-3" />
+          <span>添加</span>
+        </button>
+      </div>
+      {draft.map((item, idx) => {
+        const isOpen = expandedIdx === idx;
+        return (
+          <div key={idx} className="rounded-md border border-[var(--fs-border)]/80 bg-[var(--fs-bg)]/40">
+            <div className="flex items-center justify-between gap-1 px-2 py-1">
+              <button
+                type="button"
+                onClick={() => setExpandedIdx(isOpen ? null : idx)}
+                className="flex items-center gap-1 min-w-0 flex-1 text-left text-[11px] text-[var(--fs-text)] cursor-pointer"
+              >
+                {isOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
+                <span className="truncate font-medium">
+                  {idx + 1}. {item.title?.trim() || item.summary.trim() || '未命名步骤'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                title="删除步骤"
+                aria-label="删除步骤"
+                onClick={() => {
+                  const next = draft.filter((_, i) => i !== idx);
+                  setDraft(next);
+                  commit(next);
+                  setExpandedIdx((prev) => (prev === idx ? null : prev !== null && prev > idx ? prev - 1 : prev));
+                }}
+                className="p-0.5 rounded text-[var(--fs-text-muted)] hover:text-red-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+            {isOpen && (
+              <div className="space-y-1.5 px-2 pb-2 pt-1 border-t border-[var(--fs-border)]/60">
+                <input
+                  type="text"
+                  value={item.title ?? ''}
+                  placeholder="业务/步骤名"
+                  disabled={disabled}
+                  onChange={(e) => updateField(idx, 'title', e.target.value)}
+                  onBlur={() => commit(draft)}
+                  className={inputClass}
+                />
+                <input
+                  type="text"
+                  value={item.condition ?? ''}
+                  placeholder="判断条件/状态（可选）"
+                  disabled={disabled}
+                  onChange={(e) => updateField(idx, 'condition', e.target.value)}
+                  onBlur={() => commit(draft)}
+                  className={inputClass}
+                />
+                <textarea
+                  rows={2}
+                  value={item.summary}
+                  placeholder="业务说明"
+                  disabled={disabled}
+                  onChange={(e) => updateField(idx, 'summary', e.target.value)}
+                  onBlur={() => commit(draft)}
+                  className={`${inputClass} resize-y`}
+                />
+                <input
+                  type="text"
+                  value={item.sourceLocation ?? ''}
+                  placeholder="代码位置，如 OrderService.java:42"
+                  disabled={disabled}
+                  onChange={(e) => updateField(idx, 'sourceLocation', e.target.value)}
+                  onBlur={() => commit(draft)}
+                  className={inputClass}
+                />
+                <input
+                  type="text"
+                  value={item.implLocation ?? ''}
+                  placeholder="实现位置（可选），如 OrderMapper.xml:20"
+                  disabled={disabled}
+                  onChange={(e) => updateField(idx, 'implLocation', e.target.value)}
+                  onBlur={() => commit(draft)}
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 const LOCK_MODE_OPTIONS: ReadonlyArray<{
   value: NodeLockMode;
   label: string;
@@ -466,6 +717,20 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 rows={3}
                 disabled={nodeDisabled}
                 onChangeCommit={(val) => updateNodeData(selectedNode.id, { content: val })}
+              />
+
+              <KeyRulesEditor
+                nodeId={selectedNode.id}
+                rules={resolveNodeKeyRules(selectedNode.data)}
+                disabled={nodeDisabled}
+                onCommit={(keyRules) => updateNodeData(selectedNode.id, { keyRules })}
+              />
+
+              <DetailItemsEditor
+                nodeId={selectedNode.id}
+                items={resolveNodeDetailItems(selectedNode.data)}
+                disabled={nodeDisabled}
+                onCommit={(detailItems) => updateNodeData(selectedNode.id, { detailItems })}
               />
 
               <div className="space-y-2 pt-2 border-t border-[var(--fs-border)]/70">

@@ -15,13 +15,28 @@ export const dimensionsSchema = z.object({
 
 export const nodeLockModeSchema = z.enum(['none', 'position', 'full']);
 
+export const nodeKeyRuleSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  value: z.string().trim().min(1).max(160),
+});
+
+export const nodeDetailItemSchema = z.object({
+  title: z.string().trim().max(60).optional(),
+  condition: z.string().trim().max(120).optional(),
+  summary: z.string().trim().min(1).max(2000),
+  sourceLocation: z.string().max(1000).optional(),
+  implLocation: z.string().max(1000).optional(),
+});
+
 export const flowNodeDataSchema = z.object({
   label: z.string(),
   title: z.string().optional(),
   content: z.string().max(10000).optional(),
+  keyRules: z.array(nodeKeyRuleSchema).max(12).optional(),
+  detailItems: z.array(nodeDetailItemSchema).max(20).optional(),
   techDetail: z.string().max(10000).optional(),
-  sourceLocation: z.string().max(300).optional(),
-  implLocation: z.string().max(300).optional(),
+  sourceLocation: z.string().max(1000).optional(),
+  implLocation: z.string().max(1000).optional(),
   type: flowNodeTypeSchema,
   lockMode: nodeLockModeSchema.optional(),
   parentId: z.string().optional(),

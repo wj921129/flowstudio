@@ -110,6 +110,19 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(node.data.techDetail).toBeUndefined();
     expect(node.data.sourceLocation).toBeUndefined();
     expect(node.data.implLocation).toBeUndefined();
+
+    useFlowStore.getState().updateNodeData('n1', {
+      keyRules: [{ label: ' 状态 ', value: ' 01/06 ' }, { label: '', value: 'x' }],
+      detailItems: [{ title: ' 合利宝 ', summary: ' 8 路聚合 ', sourceLocation: 'src/Hlp.java:61 - 158' }],
+    });
+    node = useFlowStore.getState().nodes.find((n) => n.id === 'n1')!;
+    expect(node.data.keyRules).toEqual([{ label: '状态', value: '01/06' }]);
+    expect(node.data.detailItems).toEqual([{ title: '合利宝', summary: '8 路聚合', sourceLocation: 'Hlp.java:61-158' }]);
+
+    useFlowStore.getState().updateNodeData('n1', { keyRules: [], detailItems: [] });
+    node = useFlowStore.getState().nodes.find((n) => n.id === 'n1')!;
+    expect(node.data.keyRules).toBeUndefined();
+    expect(node.data.detailItems).toBeUndefined();
   });
 
   it('ProcessNode/BaseNodeWrapper 有 content 时显示 [i] 徽标，全锁时左避让锁角标，无 content 不渲染徽标', () => {
@@ -235,6 +248,46 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     const htmlOnlyLoc = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
     expect(htmlOnlyLoc).toContain('data-testid="node-content-popover"');
     expect(htmlOnlyLoc).toContain('data-copy-text="OrderService.java:99"');
+
+    const multiBizNode = makeNode('m1', {
+      title: '待下发多路扫描放行',
+      content: '各渠道定时批量扫描待下发订单并核验对应 KYC 就绪状态',
+      keyRules: [
+        { label: '处理状态', value: '01/06' },
+        { label: '订单状态', value: 'P(待下发)' },
+      ],
+      detailItems: [
+        { title: '合利宝', condition: '8 路聚合', summary: '按订单号保序去重。', sourceLocation: 'B2BChnlPayoutHlpHandler.java:61-158' },
+        { title: '易宝', condition: '6 分钟防重', summary: '反向排除未成功记录。', sourceLocation: 'B2bChnlPayoutYeePayHandler.java:56-102' },
+      ],
+      sourceLocation: '智付|B2BChnlPayoutDinPayHandler.java:59-98',
+    });
+    useFlowStore.setState({ nodes: [multiBizNode] });
+    useFlowStore.getState().openContentPopover('m1');
+    const htmlMulti = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
+    expect(htmlMulti).toContain('data-testid="node-key-rules"');
+    expect(htmlMulti).toContain('max-height:');
+    expect(htmlMulti).toContain('处理状态');
+    expect(htmlMulti).toContain('01/06');
+    expect(htmlMulti).toContain('data-testid="node-detail-items"');
+    expect(htmlMulti).toContain('data-testid="node-detail-item-refs"');
+    expect(htmlMulti).toContain('B2BChnlPayoutHlpHandler.java');
+    expect(htmlMulti).toContain(':61-158');
+    expect(htmlMulti).toContain('data-copy-text="B2BChnlPayoutHlpHandler.java:61-158"');
+    expect(htmlMulti).toContain('智付');
+    expect(htmlMulti).toContain('data-copy-text="B2BChnlPayoutDinPayHandler.java:59-98"');
+
+    const legacyMultiNode = makeNode('lm1', {
+      title: '老图长段落',
+      content:
+        '各渠道定时扫描待下发订单：合利宝按 8 路聚合（A、B、C）并去重；智付按 3 路扫描；易宝加 6 分钟防重。',
+    });
+    useFlowStore.setState({ nodes: [legacyMultiNode] });
+    useFlowStore.getState().openContentPopover('lm1');
+    const htmlLegacyMulti = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
+    expect(htmlLegacyMulti).toContain('各渠道定时扫描待下发订单');
+    expect(htmlLegacyMulti).toContain('data-testid="node-detail-items"');
+    expect(htmlLegacyMulti).toContain('易宝加 6 分钟防重。');
   });
 
   it('PropertyPanel 支持单选/多选锁定删除及连线方式切换，全锁禁用编辑但可解锁', () => {
@@ -245,6 +298,8 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     const normalHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
     expect(normalHtml).toContain('标题');
     expect(normalHtml).toContain('业务说明');
+    expect(normalHtml).toContain('关键状态 / 规则（可选）');
+    expect(normalHtml).toContain('业务步骤 / 分支（可选）');
     expect(normalHtml).toContain('开发信息（可选）');
     expect(normalHtml).toContain('代码位置');
     expect(normalHtml).toContain('实现位置');
@@ -294,6 +349,8 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     const lockedHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
     expect(lockedHtml).toContain('删除节点');
     expect(lockedHtml).toContain('disabled=""');
+    expect(lockedHtml).toMatch(/关键状态 \/ 规则（可选）[\s\S]*?<button[^>]*disabled=""[^>]*>[\s\S]*?添加/);
+    expect(lockedHtml).toMatch(/业务步骤 \/ 分支（可选）[\s\S]*?<button[^>]*disabled=""[^>]*>[\s\S]*?添加/);
     expect(lockedHtml).toMatch(/aria-label="未锁定"[^>]*>/);
     expect(lockedHtml).not.toMatch(/aria-label="未锁定"[^>]*disabled/);
 

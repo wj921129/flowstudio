@@ -1,5 +1,5 @@
 import { analyzeGraphTopology } from '../render/topology.js';
-import { normalizeCodeLocationField } from '../node-detail.js';
+import { normalizeCodeLocationField, normalizeDetailItems, normalizeKeyRules } from '../node-detail.js';
 import { diagramSpecSchema } from './spec-schema.js';
 import type {
   DiagramSpec,
@@ -67,6 +67,8 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       const role: SpecRole = annIds.has(n.id) ? 'annotation' : n.role ?? 'main';
       const title = n.title?.trim() || n.label!.trim();
       const content = n.content !== undefined ? n.content : n.description;
+      const keyRules = normalizeKeyRules(n.keyRules);
+      const detailItems = normalizeDetailItems(n.detailItems);
       const techDetail = typeof n.techDetail === 'string' ? n.techDetail.trim() : '';
       const sourceLocation = normalizeCodeLocationField(n.sourceLocation);
       const implLocation = normalizeCodeLocationField(n.implLocation);
@@ -76,6 +78,8 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
         title,
         label: title,
         ...(content !== undefined ? { content } : {}),
+        ...(keyRules.length > 0 ? { keyRules } : {}),
+        ...(detailItems.length > 0 ? { detailItems } : {}),
         ...(techDetail ? { techDetail } : {}),
         ...(sourceLocation ? { sourceLocation } : {}),
         ...(implLocation ? { implLocation } : {}),
@@ -125,6 +129,8 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
     if (n.role && n.role !== role) throw new SpecError(`节点 ${n.id} 显式 role 与推断冲突`);
     const title = n.title?.trim() || n.label!.trim();
     const content = n.content !== undefined ? n.content : n.description;
+    const keyRules = normalizeKeyRules(n.keyRules);
+    const detailItems = normalizeDetailItems(n.detailItems);
     const techDetail = typeof n.techDetail === 'string' ? n.techDetail.trim() : '';
     const sourceLocation = normalizeCodeLocationField(n.sourceLocation);
     const implLocation = normalizeCodeLocationField(n.implLocation);
@@ -134,6 +140,8 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       title,
       label: title,
       ...(content !== undefined ? { content } : {}),
+      ...(keyRules.length > 0 ? { keyRules } : {}),
+      ...(detailItems.length > 0 ? { detailItems } : {}),
       ...(techDetail ? { techDetail } : {}),
       ...(sourceLocation ? { sourceLocation } : {}),
       ...(implLocation ? { implLocation } : {}),

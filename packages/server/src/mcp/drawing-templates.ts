@@ -47,7 +47,7 @@ const TYPE_TO_PARADIGM: Record<DrawingTemplateType, Paradigm> = {
 };
 
 const COMMON_RULES = [
-  '节点业务与代码分离：title 写 4~14 字业务短标题、content 写产品与运营也能看懂的纯业务说明（不夹代码变量与文件行号）；技术字段/方法/SQL 写 techDetail（默认折叠），源码位置写 sourceLocation / implLocation（仅保留纯文件名:行号，浮窗右下角一键复制）。',
+  '节点详情分层：title 写 4~14 字短标题，content 写纯业务总述；关键状态/判断/阈值放 keyRules（默认可见）；多业务/多判断拆分放 detailItems 并逐项绑 sourceLocation/implLocation（右下角一键复制，公共位置支持“业务标签|文件名:行号”）；方法/SQL 放 techDetail（默认折叠）。',
   '整图初始化必须一次调用 scaffold_diagram，禁止用 apply_ops 逐点拼装整图；局部微调再用 apply_ops。',
 ];
 
@@ -126,7 +126,20 @@ function buildTemplate(
           { id: 'entry', title: '接收业务请求', type: 'start-end', content: '接收发起请求并完成身份与状态准入。', techDetail: '验签并初始化上下文对象', sourceLocation: 'OrderController.java:42' },
           { id: 'guard', title: '参数与幂等？', type: 'decision', content: '检查必填信息是否完整并防重复提交。' },
           { id: 'err-exit', title: '返回参数异常', type: 'start-end', earlyExit: true, content: '校验不通过时直接退回请求。', techDetail: '返回 400 BAD_REQUEST' },
-          { id: 'route', title: '业务策略分流', type: 'decision', content: '按业务规则分流至快速或标准通道。' },
+          {
+            id: 'route',
+            title: '业务策略分流',
+            type: 'decision',
+            content: '按业务规则分流至快速或标准通道。',
+            keyRules: [
+              { label: '通道上限', value: '快速 ≤ 5 万' },
+              { label: '兜底策略', value: '默认标准通道' },
+            ],
+            detailItems: [
+              { title: '快速通道', condition: '低风险小额', summary: '直连处理缩短耗时。', sourceLocation: 'FastRoute.java:24' },
+              { title: '标准通道', condition: '高额或复核', summary: '补全风控核验后放行。', sourceLocation: 'StdRoute.java:36' },
+            ],
+          },
           { id: 'path-a', title: '快速通道处理' },
           { id: 'path-b', title: '标准校验处理' },
           { id: 'merge', title: '落库记账汇总', type: 'database', content: '保存业务单据并更新当前状态。', sourceLocation: 'OrderService.java:108', implLocation: 'OrderMapper.xml:30' },

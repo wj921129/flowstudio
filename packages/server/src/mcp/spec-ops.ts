@@ -65,6 +65,8 @@ export function diffRendered(
       delete data.content;
       delete data.description;
     }
+    if (!('keyRules' in rnData)) delete data.keyRules;
+    if (!('detailItems' in rnData)) delete data.detailItems;
     if (!('techDetail' in rnData)) delete data.techDetail;
     if (!('sourceLocation' in rnData)) delete data.sourceLocation;
     if (!('implLocation' in rnData)) delete data.implLocation;

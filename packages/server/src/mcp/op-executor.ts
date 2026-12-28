@@ -7,6 +7,10 @@ import {
   type FlowNode,
   hasExplicitBorderOffset,
   normalizeCodeLocationField,
+  normalizeDetailItems,
+  normalizeKeyRules,
+  type NodeDetailItem,
+  type NodeKeyRule,
   pickEdgePortsForConnect,
   resolveNodeWorldBoxes,
   toNodeTextFields,
@@ -172,6 +176,8 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
           label?: string;
           content?: string;
           description?: string;
+          keyRules?: NodeKeyRule[];
+          detailItems?: NodeDetailItem[];
           techDetail?: string;
           sourceLocation?: string;
           implLocation?: string;
@@ -515,6 +521,8 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 label: op.label,
                 content: op.content,
                 description: op.description,
+                keyRules: op.keyRules,
+                detailItems: op.detailItems,
                 techDetail: op.techDetail,
                 sourceLocation: op.sourceLocation,
                 implLocation: op.implLocation,
@@ -561,6 +569,16 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                   nextData.content = nextContent;
                   if (op.description !== undefined) nextData.description = op.description;
                 }
+              }
+              if (op.keyRules !== undefined) {
+                const nextRules = normalizeKeyRules(op.keyRules);
+                if (nextRules.length === 0) delete nextData.keyRules;
+                else nextData.keyRules = nextRules;
+              }
+              if (op.detailItems !== undefined) {
+                const nextItems = normalizeDetailItems(op.detailItems);
+                if (nextItems.length === 0) delete nextData.detailItems;
+                else nextData.detailItems = nextItems;
               }
               if (op.techDetail !== undefined) {
                 const nextTech = op.techDetail.trim();
@@ -985,6 +1003,8 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 label: op.node.label,
                 content: op.node.content,
                 description: op.node.description,
+                keyRules: op.node.keyRules,
+                detailItems: op.node.detailItems,
                 techDetail: op.node.techDetail,
                 sourceLocation: op.node.sourceLocation,
                 implLocation: op.node.implLocation,
