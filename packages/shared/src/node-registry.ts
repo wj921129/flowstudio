@@ -11,6 +11,7 @@ import {
   NodeCategory,
   FLOW_NODE_TYPES,
 } from './types.js';
+import { normalizeCodeLocationField } from './node-detail.js';
 
 /**
  * 辅助函数：生成标准 4 方向连接桩 (上、右、下、左)
@@ -309,18 +310,30 @@ export function toNodeTextFields(src: {
   label?: string;
   content?: string;
   description?: string;
+  techDetail?: string;
+  sourceLocation?: string;
+  implLocation?: string;
 }): {
   label: string;
   title: string;
   content?: string;
   description?: string;
+  techDetail?: string;
+  sourceLocation?: string;
+  implLocation?: string;
 } {
   const title = src.title?.trim() || src.label?.trim() || '';
   const content = src.content !== undefined ? src.content : src.description;
+  const techDetail = typeof src.techDetail === 'string' ? src.techDetail.trim() : '';
+  const sourceLocation = normalizeCodeLocationField(src.sourceLocation);
+  const implLocation = normalizeCodeLocationField(src.implLocation);
   return {
     label: title,
     title,
     ...(content ? { content } : {}),
     ...(src.description ? { description: src.description } : {}),
+    ...(techDetail ? { techDetail } : {}),
+    ...(sourceLocation ? { sourceLocation } : {}),
+    ...(implLocation ? { implLocation } : {}),
   };
 }

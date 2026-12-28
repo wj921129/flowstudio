@@ -18,14 +18,17 @@ const specNodeTypeSchema = z.enum(
 
 export const specNodeSchema = z.object({
   id: z.string().min(1),
-  title: z.string().min(1).optional().describe('节点精准简洁业务标题（建议 4~14 字，防图元文本溢出）'),
+  title: z.string().min(1).optional().describe('节点简洁业务标题（4~14 字，面向产品/运营/开发直观可读，避免英文方法名与晦涩缩写）'),
   label: z.string().min(1).optional().describe('兼容显示文本字段（推荐优先使用 title）'),
   type: specNodeTypeSchema.optional(),
   role: z.enum(['main', 'branch', 'annotation']).optional().describe('语义角色：main 主干 / branch 分支 / annotation 附注（circuit-flow 可省略）'),
   laneId: z.string().min(1).optional().describe('swimlane 所属泳道 ID'),
   attachTo: z.string().min(1).optional().describe('附注宿主业务节点 ID'),
-  content: z.string().max(10000).optional().describe('节点详细业务逻辑、条件或代码路径说明（交互点击时按需展示）'),
+  content: z.string().max(10000).optional().describe('面向产品、运营与开发的纯业务说明（讲清业务场景、规则与结果，不夹代码变量名和文件路径/行号）'),
   description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
+  techDetail: z.string().max(10000).optional().describe('可选开发实现细节（方法名、字段条件、SQL、错误码等，画布浮窗默认折叠）'),
+  sourceLocation: z.string().max(300).optional().describe('可选主源码位置，仅保留纯文件名与行号（如 OrderService.java:120-145），画布右下角一键复制'),
+  implLocation: z.string().max(300).optional().describe('可选底层实现/XML/被调位置，纯文件名与行号（支持逗号分隔多条），画布右下角一键复制'),
   earlyExit: z.boolean().optional().describe('是否中途 throw/return 提前结束（不汇入主流程）'),
 }).refine((n) => Boolean(n.title?.trim() || n.label?.trim()), {
   message: '节点必须提供非空 title 或 label',

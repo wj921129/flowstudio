@@ -7,7 +7,7 @@
 
 import * as Y from 'yjs';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { type DiagramSpec, type EdgeStrokeStyle, resolveNodeContent, resolveNodeTitle } from '@flowstudio/shared';
+import { type DiagramSpec, type EdgeStrokeStyle, resolveNodeContent, resolveNodeImplLocation, resolveNodeSourceLocation, resolveNodeTechDetail, resolveNodeTitle } from '@flowstudio/shared';
 import type { DiagramRepository } from '../db/diagram-repository.js';
 import { AiBatchManager } from '../collaboration/ai-batch-manager.js';
 import { DocumentWriter } from '../collaboration/document-writer.js';
@@ -99,6 +99,9 @@ export class AiCollaborator {
       const parentId = nodeMap.get('parentId') as string | undefined;
       const resolvedTitle = resolveNodeTitle(data) || id;
       const resolvedContent = resolveNodeContent(data);
+      const resolvedTechDetail = resolveNodeTechDetail(data);
+      const resolvedSourceLocation = resolveNodeSourceLocation(data);
+      const resolvedImplLocation = resolveNodeImplLocation(data);
 
       if (type === 'pool') {
         if (!orientation) {
@@ -113,6 +116,9 @@ export class AiCollaborator {
           title: resolvedTitle,
           label: resolvedTitle,
           ...(resolvedContent ? { content: resolvedContent } : {}),
+          ...(resolvedTechDetail ? { techDetail: resolvedTechDetail } : {}),
+          ...(resolvedSourceLocation ? { sourceLocation: resolvedSourceLocation } : {}),
+          ...(resolvedImplLocation ? { implLocation: resolvedImplLocation } : {}),
           laneId: parentId,
           role: data.role as CompactDiagram['nodes'][number]['role'],
           attachTo: data.attachTo as string | undefined,
@@ -361,6 +367,9 @@ export class AiCollaborator {
           !n.label.toLowerCase().includes(q) &&
           !(n.title ?? '').toLowerCase().includes(q) &&
           !(n.content ?? '').toLowerCase().includes(q) &&
+          !(n.techDetail ?? '').toLowerCase().includes(q) &&
+          !(n.sourceLocation ?? '').toLowerCase().includes(q) &&
+          !(n.implLocation ?? '').toLowerCase().includes(q) &&
           !n.id.toLowerCase().includes(q)
         ) {
           return false;

@@ -6,6 +6,7 @@ import {
   type FlowEdge,
   type FlowNode,
   hasExplicitBorderOffset,
+  normalizeCodeLocationField,
   pickEdgePortsForConnect,
   resolveNodeWorldBoxes,
   toNodeTextFields,
@@ -171,6 +172,9 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
           label?: string;
           content?: string;
           description?: string;
+          techDetail?: string;
+          sourceLocation?: string;
+          implLocation?: string;
           position: { x: number; y: number };
           laneId?: string;
           role?: 'main' | 'branch' | 'annotation';
@@ -511,6 +515,9 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 label: op.label,
                 content: op.content,
                 description: op.description,
+                techDetail: op.techDetail,
+                sourceLocation: op.sourceLocation,
+                implLocation: op.implLocation,
                 position: findAddNodePosition(resolvedLaneId),
                 laneId: resolvedLaneId,
                 role: op.role,
@@ -554,6 +561,21 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                   nextData.content = nextContent;
                   if (op.description !== undefined) nextData.description = op.description;
                 }
+              }
+              if (op.techDetail !== undefined) {
+                const nextTech = op.techDetail.trim();
+                if (!nextTech) delete nextData.techDetail;
+                else nextData.techDetail = nextTech;
+              }
+              if (op.sourceLocation !== undefined) {
+                const nextSource = normalizeCodeLocationField(op.sourceLocation);
+                if (!nextSource) delete nextData.sourceLocation;
+                else nextData.sourceLocation = nextSource;
+              }
+              if (op.implLocation !== undefined) {
+                const nextImpl = normalizeCodeLocationField(op.implLocation);
+                if (!nextImpl) delete nextData.implLocation;
+                else nextData.implLocation = nextImpl;
               }
               if (op.earlyExit !== undefined) nextData.earlyExit = op.earlyExit;
               if (op.style) {
@@ -963,6 +985,9 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 label: op.node.label,
                 content: op.node.content,
                 description: op.node.description,
+                techDetail: op.node.techDetail,
+                sourceLocation: op.node.sourceLocation,
+                implLocation: op.node.implLocation,
                 position: newNodePos,
                 laneId,
                 style: op.node.style,

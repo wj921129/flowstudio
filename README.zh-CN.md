@@ -50,7 +50,7 @@
 | :--- | :--- |
 | **多人实时协同** | 基于 Yjs CRDT + Hocuspocus v4 WebSocket，支持多人同时编辑、实时光标、彩色头像气泡、选区描边高亮、视角带看跟随（Spotlight）、客户端隔离撤销重做，以及锚定批注讨论串与评审模式（Review Mode）。 |
 | **AI 人机共治** | Fastify 原生内置 `/mcp` 端点（JSON-RPC 2.0 / Streamable HTTP）并配套跨平台自动拉起 stdio 桥接脚本。AI 写入走真实 CRDT 在线事务，`AiBatchManager` 记录批次变更并提供 Visual Diff 审阅与**字段级防冲突撤回**（人类二次修改优先保留）。 |
-| **21 类图元与画布体验** | 统一注册中心覆盖 **5 大分类**：流程（`start-end`、`process`、`decision`、`io`、`document`、`subprocess`、`database`）、泳道（`pool`、`lane`）、云原生架构（`arch-microservice`、`arch-gateway`、`arch-db-shard`、`arch-cache`、`arch-k8s-pod`、`arch-docker`）、UML 时序（`uml-lifeline`、`uml-activation`、`uml-message`）与形状（`comment`、`group`、`rich-card`）。支持 `title + content` 双层悬停详情、IME 安全内联文本编辑、像素磁吸与对齐线、断线智能串接推挤，以及右侧属性栏单/多选三档锁定（未锁 / 坐标锁 / 完全锁）与删除。 |
+| **21 类图元与画布体验** | 统一注册中心覆盖 **5 大分类**：流程（`start-end`、`process`、`decision`、`io`、`document`、`subprocess`、`database`）、泳道（`pool`、`lane`）、云原生架构（`arch-microservice`、`arch-gateway`、`arch-db-shard`、`arch-cache`、`arch-k8s-pod`、`arch-docker`）、UML 时序（`uml-lifeline`、`uml-activation`、`uml-message`）与形状（`comment`、`group`、`rich-card`）。支持业务与代码分离悬停详情（`title` + 纯业务 `content` + 默认折叠 `techDetail` + 右下角一键复制 `sourceLocation`/`implLocation`，并自动剥离兼容旧图行号）、IME 安全内联文本编辑、像素磁吸与对齐线、断线智能串接推挤，以及右侧属性栏单/多选三档锁定（未锁 / 坐标锁 / 完全锁）与删除。 |
 | **确定性排版与路由** | 内置 5 大确定性渲染范式与 `elkjs` 泳道感知自动排版（先全局因果拓扑，再局部泳道投影，杜绝跨泳道倒流）。支持**正交折线 / 纯直线 / 弧线（`brace` 汇流与分流）** 3 种路由、实/虚/点 3 种线型、任意边框锚点吸附（`side@0.04~0.96`）、空间网格 A* 避障、跨线拱桥与共线重叠阶梯加粗。 |
 | **工作台组织与引导** | 支持单层共享文件夹分类（SQLite v3 持久化，删文件夹自动归入「未分类」不丢图）、基于 `@dnd-kit/react` 的卡片右上角拖动手柄与 GPU `DragOverlay` 浮层跟随（菜单同步提供「移动到文件夹」兜底）、语义矢量缩略图、13 套内置模板，以及首页内置**「AI 接入说明」**面板（动态服务地址、一键复制配置、9 工具清单与排障指引）。 |
 | **快照、导出与互通** | 无损差量快照引擎（单协同事务平滑恢复、全员不断连、支持另存为新图），变更感知自动快照与进度倒计时；支持 **Mermaid** 双向同频抽屉、**Draw.io** 与 **BPMN 2.0** 导入导出，离线独立 **HTML**、Retina 2x **PNG**、矢量 **SVG** 与 **JSON** 导出，以及全屏故事板演示与动态水印。 |
@@ -274,10 +274,10 @@ FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），
 | :--- | :--- | :--- |
 | `get_drawing_template` | **画图前优先单次调用** | 一次性明确图类型（`flowchart` / `swimlane` / `tree` / `topology` / `timeline`）、连线风格（`orthogonal` 折线 / `straight` 直线 / `brace` 弧线）与可选方向（默认 `vertical`），直接返回唯一匹配的精简标杆模板与规范。 |
 | `create_diagram` | 确定新建图表时 | 创建空白图表并返回 `diagramId` 与浏览器直连 URL，紧接调用 `scaffold_diagram` 写入内容。 |
-| `get_diagram` | 已知 ID 且需改全图 | 读取指定图表的全部节点（含 `title` / `content`）、连线与泳道结构（局部查找优先用 `search_nodes`）。 |
-| `search_nodes` | 局部检索 | 按关键词（同步匹配 `title` / `label` / `content`）、`laneId` 或 `type` 局部检索节点及直接关联连线，节省上下文。 |
+| `get_diagram` | 已知 ID 且需改全图 | 读取指定图表的全部节点（含 `title` / `content` / `techDetail` / `sourceLocation` / `implLocation`）、连线与泳道结构（局部查找优先用 `search_nodes`）。 |
+| `search_nodes` | 局部检索 | 按关键词（同步匹配 `title` / `label` / `content` / `techDetail` / `sourceLocation` / `implLocation`）、`laneId` 或 `type` 局部检索节点及直接关联连线，节省上下文。 |
 | `get_selection` | 仅用户提及选区时 | 经 Awareness 实时获取某位或全体在线同事当前选中的节点，禁止作为前置探测。 |
-| `scaffold_diagram` | 整图生成 / 重渲染 | 依据 `DiagramSpec` 语义规范生成整图（支持 5 大范式、`title + content` 双层结构、`earlyExit` 纯直线外延、多支线自动拉长间距并优先用 `brace` 弧线分流/汇合，附带几何/语义软体检 `warnings`）。 |
+| `scaffold_diagram` | 整图生成 / 重渲染 | 依据 `DiagramSpec` 语义规范生成整图（支持 5 大范式、业务与代码分离详情结构、`earlyExit` 纯直线外延、多支线自动拉长间距并优先用 `brace` 弧线分流/汇合，附带几何/语义软体检 `warnings`）。 |
 | `apply_ops` | 局部增量编辑 | 原子事务执行批量增量操作（`add_node` / `update_node` / `delete_node` / `connect` / `disconnect` / `move_node` / `move_to_lane` / `update_edge` / `add_lane` / `insert_between`），含自动端口避让与软体检告警。 |
 | `auto_layout` | 结构大改后收拢 | 触发服务端 `circuit` / `layered` / `tree` 自动排版（省略 `edgeRouting` 时保留原图折线/直线/弧线不误洗），并刷新未人工手调的端口分布。 |
 | `undo_ai_batch` | 防冲突撤回 | 撤回指定或最近一条活跃 AI 批次，**字段级跳过**并保留人类同事的二次修改。 |

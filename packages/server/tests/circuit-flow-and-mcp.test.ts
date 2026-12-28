@@ -380,6 +380,101 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     expect(Math.round(err.position.y + (err.height ?? 0) / 2)).toBe(Math.round(dec.position.y + (dec.height ?? 0) / 2));
   });
 
+  it('业务与代码分离字段贯穿 scaffold/get_diagram/search_nodes/apply_ops 与二渲清理', async () => {
+    const id = await newDiagram('业务与代码分离链路验证');
+    const scaf1 = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        nodes: [
+          {
+            id: 'kyc',
+            title: '非二代回退备案',
+            content: '命中法人非二代规则时，回退按主企业资质完成备案。',
+            techDetail: 'goodsTradePrivate && !manualTrustee; 调用 mchntKyc',
+            sourceLocation: 'src/B2bChnlKycHlpHandler.java:136-143',
+            implLocation: 'mapper/KycMapper.xml:40-52',
+          },
+        ],
+        edges: [],
+      },
+    });
+    expect(scaf1.isError, scaf1.text).toBe(false);
+
+    const view1 = (await callTool(server, 'get_diagram', { diagramId: id })).data;
+    const kyc1 = view1.nodes.find((n: any) => n.id === 'kyc');
+    expect(kyc1.content).toBe('命中法人非二代规则时，回退按主企业资质完成备案。');
+    expect(kyc1.techDetail).toContain('goodsTradePrivate');
+    expect(kyc1.sourceLocation).toBe('B2bChnlKycHlpHandler.java:136-143');
+    expect(kyc1.implLocation).toBe('KycMapper.xml:40-52');
+
+    const byClass = (await callTool(server, 'search_nodes', { diagramId: id, query: 'B2bChnlKycHlpHandler' })).data;
+    expect(byClass.totalMatched).toBe(1);
+    const byTech = (await callTool(server, 'search_nodes', { diagramId: id, query: 'manualTrustee' })).data;
+    expect(byTech.totalMatched).toBe(1);
+
+    const opsRes = await callTool(server, 'apply_ops', {
+      diagramId: id,
+      ops: [
+        {
+          op: 'add_node',
+          id: 'next-step',
+          title: '渠道开户',
+          content: '发起渠道开户并上传材料。',
+          techDetail: 'uploadMaterials()',
+          sourceLocation: 'pkg/OpenService.java:20',
+        },
+        {
+          op: 'update_node',
+          id: 'kyc',
+          sourceLocation: 'pkg/KycNew.java:88-99',
+          implLocation: '',
+        },
+        {
+          op: 'connect',
+          source: 'kyc',
+          target: 'next-step',
+        },
+        {
+          op: 'insert_between',
+          source: 'kyc',
+          target: 'next-step',
+          node: {
+            id: 'mid-step',
+            title: '复核参数',
+            content: '复核备案状态是否生效。',
+            techDetail: 'checkStatus()',
+            sourceLocation: 'pkg/MidService.java:12',
+          },
+        },
+      ],
+    });
+    expect(opsRes.isError, opsRes.text).toBe(false);
+
+    const view2 = (await callTool(server, 'get_diagram', { diagramId: id })).data;
+    const kyc2 = view2.nodes.find((n: any) => n.id === 'kyc');
+    expect(kyc2.sourceLocation).toBe('KycNew.java:88-99');
+    expect(kyc2.implLocation).toBeUndefined();
+    const mid2 = view2.nodes.find((n: any) => n.id === 'mid-step');
+    expect(mid2.techDetail).toBe('checkStatus()');
+    expect(mid2.sourceLocation).toBe('MidService.java:12');
+
+    const scaf2 = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        nodes: [{ id: 'kyc', title: '非二代回退备案', content: '仅保留业务说明。' }],
+        edges: [],
+      },
+    });
+    expect(scaf2.isError, scaf2.text).toBe(false);
+    const view3 = (await callTool(server, 'get_diagram', { diagramId: id })).data;
+    const kyc3 = view3.nodes.find((n: any) => n.id === 'kyc');
+    expect(kyc3.techDetail).toBeUndefined();
+    expect(kyc3.sourceLocation).toBeUndefined();
+    expect(kyc3.implLocation).toBeUndefined();
+  });
+
   it('swimlane 默认纵向建图并支持二次重渲零偏移，门禁早退左右直连且附注中心对齐', async () => {
     const id = await newDiagram('纵向泳道门禁与二次重渲验证');
     const spec = {

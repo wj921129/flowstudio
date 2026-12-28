@@ -47,7 +47,7 @@ const TYPE_TO_PARADIGM: Record<DrawingTemplateType, Paradigm> = {
 };
 
 const COMMON_RULES = [
-  '节点双层文案：title 写 4~14 字精准业务摘要防溢出，详细规则/条件/代码路径写 content（画布点击按需展开）。',
+  '节点业务与代码分离：title 写 4~14 字业务短标题、content 写产品与运营也能看懂的纯业务说明（不夹代码变量与文件行号）；技术字段/方法/SQL 写 techDetail（默认折叠），源码位置写 sourceLocation / implLocation（仅保留纯文件名:行号，浮窗右下角一键复制）。',
   '整图初始化必须一次调用 scaffold_diagram，禁止用 apply_ops 逐点拼装整图；局部微调再用 apply_ops。',
 ];
 
@@ -123,13 +123,13 @@ function buildTemplate(
         orientation,
         edgeRouting: routing,
         nodes: [
-          { id: 'entry', title: '接收业务请求', type: 'start-end', content: '入口校验请求上下文与签名。' },
-          { id: 'guard', title: '参数与幂等？', type: 'decision', content: '校验核心参数合法性与幂等键。' },
-          { id: 'err-exit', title: '返回参数异常', type: 'start-end', earlyExit: true, content: '守卫失败直接终止返回 400。' },
-          { id: 'route', title: '业务策略分流', type: 'decision', content: '按阈值分发快速通道或标准校验通道。' },
+          { id: 'entry', title: '接收业务请求', type: 'start-end', content: '接收发起请求并完成身份与状态准入。', techDetail: '验签并初始化上下文对象', sourceLocation: 'OrderController.java:42' },
+          { id: 'guard', title: '参数与幂等？', type: 'decision', content: '检查必填信息是否完整并防重复提交。' },
+          { id: 'err-exit', title: '返回参数异常', type: 'start-end', earlyExit: true, content: '校验不通过时直接退回请求。', techDetail: '返回 400 BAD_REQUEST' },
+          { id: 'route', title: '业务策略分流', type: 'decision', content: '按业务规则分流至快速或标准通道。' },
           { id: 'path-a', title: '快速通道处理' },
           { id: 'path-b', title: '标准校验处理' },
-          { id: 'merge', title: '落库记账汇总', type: 'database', content: '事务落库并更新业务单状态。' },
+          { id: 'merge', title: '落库记账汇总', type: 'database', content: '保存业务单据并更新当前状态。', sourceLocation: 'OrderService.java:108', implLocation: 'OrderMapper.xml:30' },
           { id: 'sync-ok', title: '回调通知成功？', type: 'decision' },
           { id: 'retry', title: '退避重试补偿', type: 'io', content: '指数退避最多重试 3 次。' },
           { id: 'done', title: '处理完成返回', type: 'start-end' },
@@ -162,10 +162,10 @@ function buildTemplate(
         ],
         nodes: [
           { id: 'c-submit', title: '提交业务请求', type: 'start-end', laneId: 'lane-client' },
-          { id: 's-check', title: '风控校验通过？', type: 'decision', laneId: 'lane-server', content: '校验权限、频控与风险分值。' },
-          { id: 's-reject', title: '拦截并拒绝', type: 'start-end', laneId: 'lane-server', earlyExit: true, content: '高危命中直接拒绝并记录审计。' },
-          { id: 'a-review', title: '人工合规复核', laneId: 'lane-admin', content: '中风险工单由运营人工确认。' },
-          { id: 's-exec', title: '落单记账发通知', type: 'database', laneId: 'lane-server' },
+          { id: 's-check', title: '风控校验通过？', type: 'decision', laneId: 'lane-server', content: '核查权限与风险等级决定是否放行。', techDetail: '校验权限、频控与风险分值。', sourceLocation: 'RiskService.java:64' },
+          { id: 's-reject', title: '拦截并拒绝', type: 'start-end', laneId: 'lane-server', earlyExit: true, content: '高风险请求直接拒绝并留痕审计。' },
+          { id: 'a-review', title: '人工合规复核', laneId: 'lane-admin', content: '中风险工单由运营人员人工确认。' },
+          { id: 's-exec', title: '落单记账发通知', type: 'database', laneId: 'lane-server', implLocation: 'OrderMapper.xml:42' },
           { id: 'c-result', title: '展示处理结果', type: 'start-end', laneId: 'lane-client' },
           { id: 's-note', title: '高危直拒，中风险转复核后回流', type: 'comment', attachTo: 's-check' },
         ],
@@ -185,13 +185,13 @@ function buildTemplate(
         orientation,
         edgeRouting: routing,
         nodes: [
-          { id: 'api', title: '订单创建入口', type: 'arch-gateway', content: 'POST /api/order/create' },
+          { id: 'api', title: '订单创建入口', type: 'arch-gateway', content: '统一受理订单创建请求。', techDetail: 'POST /api/order/create', sourceLocation: 'OrderController.java:28' },
           { id: 'auth', title: '鉴权与缓存校验', type: 'arch-cache' },
-          { id: 'svc', title: '订单核心服务', type: 'arch-microservice', content: '编排扣库存、写流水与状态机。' },
+          { id: 'svc', title: '订单核心服务', type: 'arch-microservice', content: '协调扣库存、写流水与状态推进。', sourceLocation: 'OrderService.java:56' },
           { id: 'mq', title: '异步消息通知', type: 'io' },
           { id: 'stock', title: '扣减商品库存' },
           { id: 'save', title: '写入订单流水' },
-          { id: 'db', title: '订单主表 t_order', type: 'database', content: '多下游共享汇聚存储。' },
+          { id: 'db', title: '订单主表', type: 'database', content: '多个下游共同写入订单主记录。', techDetail: '表名：t_order', implLocation: 'OrderMapper.xml:20' },
         ],
         edges: [
           { from: 'api', to: 'auth' },

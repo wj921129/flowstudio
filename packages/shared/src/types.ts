@@ -189,6 +189,9 @@ export interface FlowNodeData {
   title?: string;
   /** 节点详细说明（按需交互展示） */
   content?: string;
+  techDetail?: string;
+  sourceLocation?: string;
+  implLocation?: string;
   /** 节点类型 */
   type: FlowNodeType;
   /** 节点锚定锁模式（默认 'none'） */

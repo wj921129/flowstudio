@@ -25,6 +25,9 @@ import {
   getDefaultNodeSize,
   resolveEdgeRoutingType,
   resolveNodeContent,
+  resolveNodeImplLocation,
+  resolveNodeSourceLocation,
+  resolveNodeTechDetail,
   resolveNodeTitle,
   type FlowNode,
   type FlowEdge,
@@ -456,14 +459,44 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
               />
 
               <PropertyTextInput
-                label="详细说明"
+                label="业务说明"
                 value={resolveNodeContent(selectedNode.data)}
-                placeholder="输入详细说明 (Ctrl+Enter 提交)..."
+                placeholder="面向产品/运营的业务规则说明 (Ctrl+Enter 提交)..."
                 multiline
                 rows={3}
                 disabled={nodeDisabled}
                 onChangeCommit={(val) => updateNodeData(selectedNode.id, { content: val })}
               />
+
+              <div className="space-y-2 pt-2 border-t border-[var(--fs-border)]/70">
+                <div className="text-[11px] font-semibold text-[var(--fs-text)]">开发信息（可选）</div>
+
+                <PropertyTextInput
+                  label="代码位置"
+                  value={resolveNodeSourceLocation(selectedNode.data)}
+                  placeholder="如 OrderService.java:120-145"
+                  disabled={nodeDisabled}
+                  onChangeCommit={(val) => updateNodeData(selectedNode.id, { sourceLocation: val })}
+                />
+
+                <PropertyTextInput
+                  label="实现位置"
+                  value={resolveNodeImplLocation(selectedNode.data)}
+                  placeholder="可选，如 OrderMapper.xml:30-45"
+                  disabled={nodeDisabled}
+                  onChangeCommit={(val) => updateNodeData(selectedNode.id, { implLocation: val })}
+                />
+
+                <PropertyTextInput
+                  label="开发细节"
+                  value={resolveNodeTechDetail(selectedNode.data)}
+                  placeholder="方法名、关键字段、SQL 等，浮窗默认折叠..."
+                  multiline
+                  rows={2}
+                  disabled={nodeDisabled}
+                  onChangeCommit={(val) => updateNodeData(selectedNode.id, { techDetail: val })}
+                />
+              </div>
             </div>
 
             <div className="space-y-2.5 pt-3 border-t border-[var(--fs-border)]">

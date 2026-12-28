@@ -16,6 +16,9 @@ export interface SpecNode {
   attachTo?: string;
   content?: string;
   description?: string;
+  techDetail?: string;
+  sourceLocation?: string;
+  implLocation?: string;
   earlyExit?: boolean;
 }
 

@@ -15,7 +15,7 @@ import {
   projectPointToNodeBorder,
   getShapeBorderNormalizedPoint,
   resolveNodeTitle,
-  resolveNodeContent,
+  hasNodeDetail,
 } from '@flowstudio/shared';
 import {
   useFlowStore,
@@ -135,7 +135,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
   customHandles,
 }) => {
   const titleText = resolveNodeTitle(data);
-  const hasDetailContent = Boolean(resolveNodeContent(data).trim());
+  const hasDetailContent = hasNodeDetail(data);
   const [isEditing, setIsEditing] = useState(false);
   const [labelValue, setLabelValue] = useState(titleText);
   const remoteSelector = useRemoteNodeSelector(id);

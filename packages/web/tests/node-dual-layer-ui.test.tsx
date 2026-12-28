@@ -90,6 +90,26 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     node = useFlowStore.getState().nodes.find((n) => n.id === 'n1')!;
     expect(node.data.content).toBeUndefined();
     expect(node.data.description).toBeUndefined();
+
+    useFlowStore.getState().updateNodeData('n1', {
+      techDetail: '  KYC_TP=01  ',
+      sourceLocation: 'src/OrderService.java:10 - 20',
+      implLocation: 'mapper/OrderMapper.xml:30-45',
+    });
+    node = useFlowStore.getState().nodes.find((n) => n.id === 'n1')!;
+    expect(node.data.techDetail).toBe('KYC_TP=01');
+    expect(node.data.sourceLocation).toBe('OrderService.java:10-20');
+    expect(node.data.implLocation).toBe('OrderMapper.xml:30-45');
+
+    useFlowStore.getState().updateNodeData('n1', {
+      techDetail: '   ',
+      sourceLocation: '',
+      implLocation: '',
+    });
+    node = useFlowStore.getState().nodes.find((n) => n.id === 'n1')!;
+    expect(node.data.techDetail).toBeUndefined();
+    expect(node.data.sourceLocation).toBeUndefined();
+    expect(node.data.implLocation).toBeUndefined();
   });
 
   it('ProcessNode/BaseNodeWrapper 有 content 时显示 [i] 徽标，全锁时左避让锁角标，无 content 不渲染徽标', () => {
@@ -127,6 +147,14 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     };
     const htmlEmpty = renderToStaticMarkup(React.createElement(ProcessNode, propsEmpty));
     expect(htmlEmpty).not.toContain('data-testid="node-content-badge-n2"');
+
+    const propsOnlyLoc = {
+      ...propsWithContent,
+      id: 'n3',
+      data: makeNode('n3', { title: '仅源码节点', content: undefined, sourceLocation: 'OrderService.java:12' }).data,
+    };
+    const htmlOnlyLoc = renderToStaticMarkup(React.createElement(ProcessNode, propsOnlyLoc));
+    expect(htmlOnlyLoc).toContain('data-testid="node-content-badge-n3"');
   });
 
   it('NodeContentPopover 不再因点击选中自动弹出，悬停触发后支持普通/平移/只读纯查看且在空格/演示态屏蔽', () => {
@@ -165,6 +193,50 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }))).toBe('');
   });
 
+  it('NodeContentPopover 分离业务正文、默认折叠开发细节与右下角一键复制，且兼容剥离旧图行号', () => {
+    const containerRef = { current: null };
+    const structuredNode = makeNode('s1', {
+      title: '非二代回退主企业01',
+      content: '命中法人非二代规则时，自动回退按主企业资质发起渠道备案。',
+      techDetail: 'goodsTradePrivate && !manualTrustee; mchntKyc(KYC_TP=01)',
+      sourceLocation: 'src/B2bChnlKycHlpHandler.java:136-143',
+      implLocation: 'mapper/B2bKycMapper.xml:20-35',
+    });
+    useFlowStore.setState({ nodes: [structuredNode] });
+    useFlowStore.getState().openContentPopover('s1');
+    const htmlStructured = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
+    expect(htmlStructured).toContain('命中法人非二代规则时，自动回退按主企业资质发起渠道备案。');
+    expect(htmlStructured).toContain('data-testid="node-tech-detail-toggle"');
+    expect(htmlStructured).toContain('aria-expanded="false"');
+    expect(htmlStructured).not.toContain('data-testid="node-tech-detail-body"');
+    expect(htmlStructured).not.toContain('goodsTradePrivate');
+    expect(htmlStructured).toContain('data-testid="node-code-refs"');
+    expect(htmlStructured).toContain('data-copy-text="B2bChnlKycHlpHandler.java:136-143"');
+    expect(htmlStructured).toContain('data-copy-text="B2bKycMapper.xml:20-35"');
+    expect(htmlStructured).toContain('实现:');
+
+    const legacyNode = makeNode('l1', {
+      title: '旧图节点',
+      content: '自动货贸对私单（goodsTradePrivate && !manualTrustee）命中法人非二代：按主企业备案 （B2bChnlKycHlpHandler.java:136-143）。',
+    });
+    useFlowStore.setState({ nodes: [legacyNode] });
+    useFlowStore.getState().openContentPopover('l1');
+    const htmlLegacy = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
+    expect(htmlLegacy).toContain('自动货贸对私单（goodsTradePrivate &amp;&amp; !manualTrustee）命中法人非二代：按主企业备案。');
+    expect(htmlLegacy).toContain('data-copy-text="B2bChnlKycHlpHandler.java:136-143"');
+    expect(htmlLegacy).not.toContain('（B2bChnlKycHlpHandler.java:136-143）');
+
+    const onlyLocNode = makeNode('o1', {
+      title: '仅代码位置',
+      sourceLocation: 'OrderService.java:99',
+    });
+    useFlowStore.setState({ nodes: [onlyLocNode] });
+    useFlowStore.getState().openContentPopover('o1');
+    const htmlOnlyLoc = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
+    expect(htmlOnlyLoc).toContain('data-testid="node-content-popover"');
+    expect(htmlOnlyLoc).toContain('data-copy-text="OrderService.java:99"');
+  });
+
   it('PropertyPanel 支持单选/多选锁定删除及连线方式切换，全锁禁用编辑但可解锁', () => {
     const n1 = makeNode('n1', { title: '扣减库存', content: '使用乐观锁版本号防超卖' });
     const n2 = makeNode('n2', { title: '并发节点' });
@@ -172,7 +244,11 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
 
     const normalHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
     expect(normalHtml).toContain('标题');
-    expect(normalHtml).toContain('详细说明');
+    expect(normalHtml).toContain('业务说明');
+    expect(normalHtml).toContain('开发信息（可选）');
+    expect(normalHtml).toContain('代码位置');
+    expect(normalHtml).toContain('实现位置');
+    expect(normalHtml).toContain('开发细节');
     expect(normalHtml).toContain('填充色');
     expect(normalHtml).toContain('边框色');
     expect(normalHtml).toContain('文字色');

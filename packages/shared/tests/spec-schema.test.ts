@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeSpec, SpecError } from '../src/spec/normalize.js';
+import { formatCodeLocation, hasNodeDetail, resolveNodeDetail } from '../src/node-detail.js';
 import type { DiagramSpec } from '../src/spec/types.js';
 import { diagramSpecSchema } from '../src/spec/spec-schema.js';
 import { buildYeepaySpec } from './helpers/render-asserts.js';
@@ -234,5 +235,71 @@ describe('DiagramSpec 语义校验与推断', () => {
       ],
       edges: [{ from: 'a', to: 'n', kind: 'jump' }],
     })).toThrow(SpecError);
+  });
+
+  it('节点业务与代码分离：路径规整、旧图行号剥离、多条去重与 Spec 透传', () => {
+    expect(formatCodeLocation('src/main/java/com/fuiou/B2bChnlKycHlpHandler.java:136 - 143')).toBe('B2bChnlKycHlpHandler.java:136-143');
+    expect(formatCodeLocation('C:\\repo\\OrderMapper.xml:20–35')).toBe('OrderMapper.xml:20-35');
+    expect(formatCodeLocation('实现参考: src/OrderMapper.xml:40-52')).toBe('OrderMapper.xml:40-52');
+    expect(formatCodeLocation('未验证：远端实现不在当前仓库')).toBe('未验证：远端实现不在当前仓库');
+    expect(resolveNodeDetail({ sourceLocation: '未验证：远端实现不在当前仓库，需联系下游确认' }).codeRefs).toEqual([
+      { kind: 'source', text: '未验证：远端实现不在当前仓库，需联系下游确认', copyText: '未验证：远端实现不在当前仓库，需联系下游确认' },
+    ]);
+
+    const legacy = resolveNodeDetail({
+      content: '自动货贸对私单（goodsTradePrivate && !manualTrustee）命中法人非二代：回退按主企业 KYC_TP=\'01\' 备案 （B2bChnlKycHlpHandler.java:136-143）。',
+    });
+    expect(legacy.hasDetail).toBe(true);
+    expect(legacy.businessText).toContain('goodsTradePrivate && !manualTrustee');
+    expect(legacy.businessText).not.toContain('B2bChnlKycHlpHandler.java');
+    expect(legacy.businessText.endsWith('备案。')).toBe(true);
+    expect(legacy.codeRefs).toEqual([
+      { kind: 'source', text: 'B2bChnlKycHlpHandler.java:136-143', copyText: 'B2bChnlKycHlpHandler.java:136-143' },
+    ]);
+
+    const legacyWithLines = resolveNodeDetail({
+      content: '按订单号查询订单状态。\n代码位置: src/OrderService.java:11\n实现参考: mapper/OrderMapper.xml:20-35, mapper/OrderMapper.xml:20-35',
+    });
+    expect(legacyWithLines.businessText).toBe('按订单号查询订单状态。');
+    expect(legacyWithLines.codeRefs).toEqual([
+      { kind: 'source', text: 'OrderService.java:11', copyText: 'OrderService.java:11' },
+      { kind: 'impl', label: '实现', text: 'OrderMapper.xml:20-35', copyText: 'OrderMapper.xml:20-35' },
+    ]);
+
+    const structured = resolveNodeDetail({
+      content: '回退按主企业资质备案（保留原文提示 foo.java:1 不再二次解析）。',
+      techDetail: 'KYC_TP=\'01\'',
+      sourceLocation: 'pkg/B2bChnlKycHlpHandler.java:136-143',
+      implLocation: 'xml/OrderMapper.xml:20-35, xml/OrderMapper.xml:20-35; xml/LogMapper.xml:10',
+    });
+    expect(structured.businessText).toContain('foo.java:1');
+    expect(structured.techDetail).toBe('KYC_TP=\'01\'');
+    expect(structured.codeRefs).toEqual([
+      { kind: 'source', text: 'B2bChnlKycHlpHandler.java:136-143', copyText: 'B2bChnlKycHlpHandler.java:136-143' },
+      { kind: 'impl', label: '实现', text: 'OrderMapper.xml:20-35', copyText: 'OrderMapper.xml:20-35' },
+      { kind: 'impl', label: '实现', text: 'LogMapper.xml:10', copyText: 'LogMapper.xml:10' },
+    ]);
+
+    expect(hasNodeDetail({ sourceLocation: 'OrderService.java:12' })).toBe(true);
+    expect(hasNodeDetail({ techDetail: 'SELECT 1' })).toBe(true);
+    expect(hasNodeDetail({ content: '   ' })).toBe(false);
+
+    const parsed = normalizeSpec({
+      paradigm: 'circuit-flow',
+      nodes: [
+        {
+          id: 'n1',
+          title: '主企业备案',
+          content: '命中非二代规则时自动回退按主企业资质备案。',
+          techDetail: '  mchntKyc(KYC_TP=01)  ',
+          sourceLocation: 'src/B2bChnlKycHlpHandler.java:136 - 143',
+          implLocation: 'xml/KycMapper.xml:10-20',
+        },
+      ],
+      edges: [],
+    });
+    expect(parsed.nodes[0].techDetail).toBe('mchntKyc(KYC_TP=01)');
+    expect(parsed.nodes[0].sourceLocation).toBe('B2bChnlKycHlpHandler.java:136-143');
+    expect(parsed.nodes[0].implLocation).toBe('KycMapper.xml:10-20');
   });
 });

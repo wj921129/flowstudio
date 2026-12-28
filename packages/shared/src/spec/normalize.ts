@@ -1,4 +1,5 @@
 import { analyzeGraphTopology } from '../render/topology.js';
+import { normalizeCodeLocationField } from '../node-detail.js';
 import { diagramSpecSchema } from './spec-schema.js';
 import type {
   DiagramSpec,
@@ -66,7 +67,19 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       const role: SpecRole = annIds.has(n.id) ? 'annotation' : n.role ?? 'main';
       const title = n.title?.trim() || n.label!.trim();
       const content = n.content !== undefined ? n.content : n.description;
-      return { ...n, role, title, label: title, ...(content !== undefined ? { content } : {}) };
+      const techDetail = typeof n.techDetail === 'string' ? n.techDetail.trim() : '';
+      const sourceLocation = normalizeCodeLocationField(n.sourceLocation);
+      const implLocation = normalizeCodeLocationField(n.implLocation);
+      return {
+        ...n,
+        role,
+        title,
+        label: title,
+        ...(content !== undefined ? { content } : {}),
+        ...(techDetail ? { techDetail } : {}),
+        ...(sourceLocation ? { sourceLocation } : {}),
+        ...(implLocation ? { implLocation } : {}),
+      };
     });
     const byId = new Map(nodes.map((n) => [n.id, n]));
     for (const e of edges.filter((x) => x.kind === 'annotate')) {
@@ -112,7 +125,19 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
     if (n.role && n.role !== role) throw new SpecError(`节点 ${n.id} 显式 role 与推断冲突`);
     const title = n.title?.trim() || n.label!.trim();
     const content = n.content !== undefined ? n.content : n.description;
-    return { ...n, role, title, label: title, ...(content !== undefined ? { content } : {}) };
+    const techDetail = typeof n.techDetail === 'string' ? n.techDetail.trim() : '';
+    const sourceLocation = normalizeCodeLocationField(n.sourceLocation);
+    const implLocation = normalizeCodeLocationField(n.implLocation);
+    return {
+      ...n,
+      role,
+      title,
+      label: title,
+      ...(content !== undefined ? { content } : {}),
+      ...(techDetail ? { techDetail } : {}),
+      ...(sourceLocation ? { sourceLocation } : {}),
+      ...(implLocation ? { implLocation } : {}),
+    };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const explicit = new Map(s.nodes.map((n) => [n.id, n.role]));

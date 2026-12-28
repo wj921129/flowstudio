@@ -5,6 +5,7 @@ export * from './border-anchor.js';
 export * from './edge-routing.js';
 export * from './edge-port-allocator.js';
 export * from './node-registry.js';
+export * from './node-detail.js';
 export * from './constants.js';
 export * from './schemas/index.js';
 export * from './mermaid-bridge.js';

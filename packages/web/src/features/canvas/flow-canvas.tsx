@@ -23,7 +23,7 @@ import {
   diffMermaidToOps,
   parseDrawioXml,
   parseBpmnXml,
-  resolveNodeContent,
+  hasNodeDetail,
 } from '@flowstudio/shared';
 import { generateUniqueId, createNodeFromType } from '../../lib/node-utils';
 import { useFlowStore } from '../../stores/flow-store';
@@ -192,7 +192,7 @@ export const FlowCanvas: React.FC = () => {
       if (
         !target ||
         CONTAINER_NODE_TYPE_SET.has(target.type ?? '') ||
-        !resolveNodeContent(target.data).trim()
+        !hasNodeDetail(target.data)
       ) {
         if (store.contentPopoverNodeId) store.openContentPopover(null);
         return;

@@ -36,7 +36,7 @@ export interface McpGuideTool {
 export const MCP_GUIDE_TOOLS: readonly McpGuideTool[] = [
   { name: 'get_drawing_template', stage: '画图首调', description: '单次确定图类型（flowchart / swimlane / tree / topology / timeline）与连线方式（折线 / 直线 / 弧线），直接返回精简模板与规范' },
   { name: 'create_diagram', stage: '新建图', description: '仅在确定新建图表时调用一次，返回 diagramId 与浏览器直连访问 URL' },
-  { name: 'get_diagram', stage: '全图读取', description: '已知 diagramId 且需修改或排查全图结构时读取全部节点（含 title/content）、连线与泳道' },
+  { name: 'get_diagram', stage: '全图读取', description: '已知 diagramId 且需修改或排查全图结构时读取全部节点（含 title/content/techDetail/sourceLocation/implLocation）、连线与泳道' },
   { name: 'search_nodes', stage: '局部检索', description: '按关键词、泳道或节点类型局部检索节点及其直接关联连线，避免大图全量读取' },
   { name: 'get_selection', stage: '选区感知', description: '仅在用户提及当前选中节点或同事选区时读取 Awareness 实时选区' },
   { name: 'scaffold_diagram', stage: '整图生成', description: '依据 DiagramSpec 规范生成或重渲染整图（支持电路控制流、横/竖泳道、纯直线树、拓扑、时间线五范式）' },
