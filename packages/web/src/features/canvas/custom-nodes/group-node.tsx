@@ -1,20 +1,40 @@
-/**
- * @fileoverview 双模组合节点组件 (GroupNode)
- * @description 支持逻辑组合框 (Logical Group) 与显式容器框 (Container Frame) 双模态呈现
- */
-
 import React, { useState, useEffect } from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
+import { ChevronUp, Maximize2, PictureInPicture2 } from 'lucide-react';
 import type { FlowNodeData } from '@flowstudio/shared';
 import { resolveNodeTitle } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 import { InlineTextEditor } from './inline-text-editor';
 import { useFlowStore } from '../../../stores/flow-store';
 import { usePresentationStore } from '../../presentation';
+import { useGroupViewContext } from '../context/group-view-context';
 
 export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
   const isFrame = Boolean(props.data.isFrame);
   const titleText = resolveNodeTitle(props.data);
+  const {
+    groupStatsMap,
+    collapsedGroupIds,
+    activePipGroupId,
+    proxyHandlesByGroupId,
+    onToggleCollapse,
+    onOpenPip,
+  } = useGroupViewContext();
+  const stats = groupStatsMap.get(props.id);
+  const isCollapsed = collapsedGroupIds.has(props.id);
+  const isPipActive = activePipGroupId === props.id;
+  const extraHandleIds = proxyHandlesByGroupId.get(props.id);
+  const childCount = stats?.childCount ?? 0;
+  const decisionCount = stats?.decisionCount ?? 0;
+  const summaryText =
+    (typeof props.data.content === 'string' && props.data.content.trim()) ||
+    (typeof props.data.description === 'string' && props.data.description.trim()) ||
+    `含 ${childCount} 个步骤 · ${decisionCount} 个判断`;
+  const headerColor =
+    typeof props.data.headerColor === 'string' && props.data.headerColor.trim()
+      ? props.data.headerColor.trim()
+      : '';
+
   const [isEditing, setIsEditing] = useState(false);
   const [labelValue, setLabelValue] = useState(titleText);
 
@@ -41,31 +61,158 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
     }
   };
 
+  if (isCollapsed) {
+    return (
+      <BaseNodeWrapper
+        {...props}
+        customContent
+        customHandles={['top', 'right', 'bottom', 'left']}
+        extraHandleIds={extraHandleIds}
+        className={`rounded-xl border border-[var(--fs-border)] bg-[var(--fs-surface)] shadow-sm flex flex-col overflow-hidden transition-shadow ${
+          isPipActive
+            ? 'ring-2 ring-[var(--fs-primary)] shadow-lg'
+            : props.selected
+            ? 'ring-2 ring-[var(--fs-selection-ring)]'
+            : 'hover:shadow-md'
+        }`}
+      >
+        <div
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            onOpenPip(props.id);
+          }}
+          className="w-full h-full flex flex-col px-3 py-2 gap-1.5 cursor-pointer"
+        >
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {headerColor && (
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: headerColor }}
+                />
+              )}
+              <span className="text-xs font-semibold text-[var(--fs-text)] truncate">
+                {titleText || '分组'}
+              </span>
+            </div>
+            <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--fs-bg)] text-[var(--fs-text-muted)] tabular-nums">
+              {childCount} 节点
+            </span>
+          </div>
+          <div className="flex-1 text-[11px] leading-snug text-[var(--fs-text-muted)] line-clamp-2 overflow-hidden">
+            {summaryText}
+          </div>
+          <div className="flex items-center justify-end gap-1.5 pt-0.5">
+            <button
+              type="button"
+              data-testid={`group-pip-btn-${props.id}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenPip(props.id);
+              }}
+              className="nodrag nopan inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--fs-primary)] text-white hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <PictureInPicture2 className="w-3 h-3" />
+              <span>画中画查看</span>
+            </button>
+            <button
+              type="button"
+              data-testid={`group-expand-btn-${props.id}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCollapse(props.id, true);
+              }}
+              className="nodrag nopan inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border border-[var(--fs-border)] bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors cursor-pointer"
+            >
+              <Maximize2 className="w-2.5 h-2.5" />
+              <span>展开</span>
+            </button>
+          </div>
+        </div>
+      </BaseNodeWrapper>
+    );
+  }
+
   if (isFrame) {
     return (
       <BaseNodeWrapper
         {...props}
         customContent
-        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/25 flex flex-col justify-start items-stretch backdrop-blur-xs ${props.selected ? 'ring-2 ring-[var(--fs-selection-ring)]' : ''}`}
+        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/25 flex flex-col justify-start items-stretch backdrop-blur-xs ${
+          isPipActive
+            ? 'ring-2 ring-[var(--fs-primary)]'
+            : props.selected
+            ? 'ring-2 ring-[var(--fs-selection-ring)]'
+            : ''
+        }`}
       >
         <div
           onDoubleClick={handleHeaderDoubleClick}
-          className="h-8 px-3 flex items-center justify-between border-b border-[var(--fs-border)] bg-[var(--fs-surface)]/80 rounded-t-xl text-xs font-semibold text-[var(--fs-text-muted)]"
+          className="h-9 px-3 flex items-center justify-between gap-2 border-b border-[var(--fs-border)] bg-[var(--fs-surface)]/85 rounded-t-xl text-xs font-semibold text-[var(--fs-text-muted)]"
         >
-          {isEditing ? (
-            <InlineTextEditor
-              value={labelValue}
-              onChange={setLabelValue}
-              onCommit={handleSave}
-              onCancel={() => {
-                setIsEditing(false);
-                setLabelValue(titleText);
-              }}
-              wrapperClassName="min-w-16 rounded ring-1 ring-[var(--fs-selection-ring)]/60"
-              className="text-xs font-semibold text-[var(--fs-text)]"
-            />
-          ) : (
-            <span className="truncate">{titleText || '容器框'}</span>
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {headerColor && (
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: headerColor }}
+              />
+            )}
+            {isEditing ? (
+              <InlineTextEditor
+                value={labelValue}
+                onChange={setLabelValue}
+                onCommit={handleSave}
+                onCancel={() => {
+                  setIsEditing(false);
+                  setLabelValue(titleText);
+                }}
+                wrapperClassName="min-w-16 rounded ring-1 ring-[var(--fs-selection-ring)]/60"
+                className="text-xs font-semibold text-[var(--fs-text)]"
+              />
+            ) : (
+              <span className="truncate text-[var(--fs-text)]">{titleText || '容器框'}</span>
+            )}
+          </div>
+          {childCount > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--fs-bg)] text-[var(--fs-text-muted)] tabular-nums">
+                {childCount} 节点
+              </span>
+              <button
+                type="button"
+                title="画中画查看"
+                aria-label="画中画查看"
+                data-testid={`group-pip-btn-${props.id}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPip(props.id);
+                }}
+                className="nodrag nopan p-1 rounded hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-primary)] transition-colors cursor-pointer"
+              >
+                <PictureInPicture2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                title="折叠分组"
+                aria-label="折叠分组"
+                data-testid={`group-collapse-btn-${props.id}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleCollapse(props.id, false);
+                }}
+                className="nodrag nopan p-1 rounded hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors cursor-pointer"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
         </div>
         <div className="flex-1 w-full pointer-events-none" />
@@ -77,11 +224,41 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
     <BaseNodeWrapper
       {...props}
       customContent
-      className={`rounded-lg border-2 border-dashed ${props.selected ? 'border-[var(--fs-selection-ring)] !bg-[var(--fs-selection-ring)]/5' : 'border-[var(--fs-border)]/50 !bg-transparent'} transition-colors`}
+      className={`rounded-lg border-2 border-dashed ${
+        isPipActive
+          ? 'border-[var(--fs-primary)] !bg-[var(--fs-primary)]/5'
+          : props.selected
+          ? 'border-[var(--fs-selection-ring)] !bg-[var(--fs-selection-ring)]/5'
+          : 'border-[var(--fs-border)]/50 !bg-transparent'
+      } transition-colors`}
     >
       {props.selected && (
-        <div className="absolute -top-5 left-0 text-[10px] text-[var(--fs-selection-ring)] font-medium select-none pointer-events-none">
-          {titleText || '组合'}
+        <div className="absolute -top-5 left-0 flex items-center gap-1.5 text-[10px] text-[var(--fs-selection-ring)] font-medium select-none">
+          <span className="pointer-events-none">{titleText || '组合'}</span>
+          {childCount > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPip(props.id);
+                }}
+                className="nodrag nopan px-1 py-0.5 rounded bg-[var(--fs-surface)] border border-[var(--fs-border)] hover:text-[var(--fs-primary)] cursor-pointer"
+              >
+                画中画
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleCollapse(props.id, false);
+                }}
+                className="nodrag nopan px-1 py-0.5 rounded bg-[var(--fs-surface)] border border-[var(--fs-border)] cursor-pointer"
+              >
+                折叠
+              </button>
+            </>
+          )}
         </div>
       )}
     </BaseNodeWrapper>

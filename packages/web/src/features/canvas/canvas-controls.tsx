@@ -5,10 +5,11 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Panel, useReactFlow, useStore, MiniMap, type MiniMapNodeProps } from '@xyflow/react';
-import { ZoomIn, ZoomOut, Maximize2, Map as MapIcon, MessagesSquare, X, SlidersHorizontal, RotateCcw } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Map as MapIcon, MessagesSquare, X, SlidersHorizontal, RotateCcw, FoldVertical, UnfoldVertical } from 'lucide-react';
 import { useCommentsStore } from '../comments';
 import { usePresentationStore } from '../presentation';
 import { useFlowStore } from '../../stores/flow-store';
+import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-view-store';
 import { Tooltip } from '../../components/tooltip';
 import {
   NODE_SPACING_MAX_SCALE,
@@ -114,7 +115,20 @@ export const CanvasControls: React.FC = () => {
   const isReviewDrawerOpen = useCommentsStore((s) => s.isReviewDrawerOpen);
   const setReviewDrawerOpen = useCommentsStore((s) => s.setReviewDrawerOpen);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
-  const hasNodes = useFlowStore((s) => s.nodes.length > 0);
+  const nodes = useFlowStore((s) => s.nodes);
+  const hasNodes = nodes.length > 0;
+  const collapsedOverrides = useGroupViewStore((s) => s.collapsedOverrides);
+  const collapseAllGroups = useGroupViewStore((s) => s.collapseAllGroups);
+  const expandAllGroups = useGroupViewStore((s) => s.expandAllGroups);
+  const groupIds = React.useMemo(
+    () => nodes.filter((n) => n.type === 'group').map((n) => n.id),
+    [nodes],
+  );
+  const allGroupsCollapsed = React.useMemo(() => {
+    if (groupIds.length === 0) return false;
+    const collapsed = resolveCollapsedGroupIds(nodes, collapsedOverrides);
+    return groupIds.every((id) => collapsed.has(id));
+  }, [groupIds, nodes, collapsedOverrides]);
   const spacingScale = useFlowStore((s) => s.spacingScale);
   const previewDiagramSpacing = useFlowStore((s) => s.previewDiagramSpacing);
   const commitDiagramSpacing = useFlowStore((s) => s.commitDiagramSpacing);
@@ -324,6 +338,26 @@ export const CanvasControls: React.FC = () => {
               <Maximize2 className="w-4 h-4" />
             </button>
           </Tooltip>
+          {groupIds.length > 0 && (
+            <Tooltip label={allGroupsCollapsed ? '全部展开分组' : '全部折叠分组'} placement="top">
+              <button
+                type="button"
+                aria-label={allGroupsCollapsed ? '全部展开分组' : '全部折叠分组'}
+                onClick={() => {
+                  if (allGroupsCollapsed) expandAllGroups(groupIds);
+                  else collapseAllGroups(groupIds);
+                  requestAnimationFrame(() => fitView({ padding: 0.18, duration: 220 }));
+                }}
+                className="p-1.5 rounded-lg hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors cursor-pointer"
+              >
+                {allGroupsCollapsed ? (
+                  <UnfoldVertical className="w-4 h-4" />
+                ) : (
+                  <FoldVertical className="w-4 h-4" />
+                )}
+              </button>
+            </Tooltip>
+          )}
           <div className="w-px h-4 bg-[var(--fs-border)] mx-0.5" />
           <Tooltip label={showMiniMap ? '收起小地图' : '展开小地图'} placement="top">
             <button

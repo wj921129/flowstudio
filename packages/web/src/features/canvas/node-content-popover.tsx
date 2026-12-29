@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReactFlow, useViewport } from '@xyflow/react';
-import { resolveNodeDetail, resolveNodeTitle, type NodeCodeRef } from '@flowstudio/shared';
+import { type FlowNode, resolveNodeDetail, resolveNodeTitle, type NodeCodeRef } from '@flowstudio/shared';
 import {
   Check,
   ChevronDown,
@@ -26,6 +26,10 @@ export interface NodeContentPopoverProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  nodesOverride?: FlowNode[];
+  activeNodeIdOverride?: string | null;
+  onDismissOverride?: (nodeId: string) => void;
+  suppress?: boolean;
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -109,12 +113,20 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
   containerRef,
   onMouseEnter,
   onMouseLeave,
+  nodesOverride,
+  activeNodeIdOverride,
+  onDismissOverride,
+  suppress = false,
 }) => {
-  const nodes = useFlowStore((s) => s.nodes);
-  const contentPopoverNodeId = useFlowStore((s) => s.contentPopoverNodeId);
+  const storeNodes = useFlowStore((s) => s.nodes);
+  const storeContentPopoverNodeId = useFlowStore((s) => s.contentPopoverNodeId);
   const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
-  const dismissContentPopover = useFlowStore((s) => s.dismissContentPopover);
+  const storeDismissContentPopover = useFlowStore((s) => s.dismissContentPopover);
   const isPresenting = usePresentationStore((s) => s.isPresenting);
+  const nodes = nodesOverride ?? storeNodes;
+  const contentPopoverNodeId =
+    activeNodeIdOverride !== undefined ? activeNodeIdOverride : storeContentPopoverNodeId;
+  const dismissContentPopover = onDismissOverride ?? storeDismissContentPopover;
 
   useViewport();
   const { flowToScreenPosition } = useReactFlow();
@@ -125,7 +137,7 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const candidate =
-    isSpacePanning || isPresenting || !contentPopoverNodeId
+    suppress || isSpacePanning || isPresenting || !contentPopoverNodeId
       ? undefined
       : nodes.find((n) => n.id === contentPopoverNodeId);
   const candidateDetail =
@@ -165,11 +177,12 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
     if (!targetId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
         dismissContentPopover(targetId);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [targetId, dismissContentPopover]);
 
   if (!targetNode || !detail) return null;

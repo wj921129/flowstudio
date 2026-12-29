@@ -173,22 +173,49 @@ export function inspectDiagramSemantics(
   }
 
   const laneOutOfBounds: string[] = [];
+  const groupOutOfBounds: string[] = [];
   nodesMap.forEach((nodeMap, id) => {
     const type = nodeMap.get('type') as string;
-    if (type === 'pool' || type === 'lane') return;
+    if (type === 'pool' || type === 'lane' || type === 'group') return;
     const parentId = nodeMap.get('parentId') as string | undefined;
     if (!parentId) return;
     const parentMap = nodesMap.get(parentId);
-    if (!parentMap || parentMap.get('type') !== 'lane') return;
+    if (!parentMap) return;
+    const parentType = parentMap.get('type') as string;
+    if (parentType !== 'lane' && parentType !== 'group') return;
     const pos = (nodeMap.get('position') as { x: number; y: number } | undefined) ?? { x: 0, y: 0 };
     const childDim = getMapDimensions(nodeMap);
-    const laneDim = getMapDimensions(parentMap);
-    if (pos.x < -2 || pos.y < -2 || pos.x + childDim.width > laneDim.width + 2 || pos.y + childDim.height > laneDim.height + 2) {
-      laneOutOfBounds.push(`${labelById.get(id) ?? id}(${id})`);
+    const parentDim = getMapDimensions(parentMap);
+    if (pos.x < -2 || pos.y < -2 || pos.x + childDim.width > parentDim.width + 2 || pos.y + childDim.height > parentDim.height + 2) {
+      const tag = `${labelById.get(id) ?? id}(${id})`;
+      if (parentType === 'lane') laneOutOfBounds.push(tag);
+      else groupOutOfBounds.push(tag);
     }
   });
   if (laneOutOfBounds.length > 0) {
     warnings.push(`检测到泳道子节点越界: ${laneOutOfBounds.slice(0, 5).join('、')} 超出所属泳道范围，建议执行 auto_layout 扩容对齐`);
+  }
+  if (groupOutOfBounds.length > 0) {
+    warnings.push(`检测到分组子节点越界: ${groupOutOfBounds.slice(0, 5).join('、')} 超出所属分组容器范围，建议调整坐标或重渲布局`);
+  }
+  const groupNodes = flowNodes
+    .filter((n) => n.type === 'group')
+    .map((n) => ({ id: n.id, label: labelById.get(n.id) ?? n.id, box: boxes.get(n.id)! }))
+    .filter((item) => Boolean(item.box));
+  const groupOverlapPairs: string[] = [];
+  for (let i = 0; i < groupNodes.length; i++) {
+    for (let j = i + 1; j < groupNodes.length; j++) {
+      const a = groupNodes[i].box;
+      const b = groupNodes[j].box;
+      const ix = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+      const iy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+      if (ix > 0 && iy > 0 && ix * iy > 4) {
+        groupOverlapPairs.push(`${groupNodes[i].label}(${groupNodes[i].id}) 与 ${groupNodes[j].label}(${groupNodes[j].id})`);
+      }
+    }
+  }
+  if (groupOverlapPairs.length > 0) {
+    warnings.push(`检测到分组容器物理重叠: ${groupOverlapPairs.slice(0, 3).join('、')}${groupOverlapPairs.length > 3 ? ` 等 ${groupOverlapPairs.length} 处` : ''}，建议重渲分组布局`);
   }
 
   const metaOri = metaMap?.get('orientation') as string | undefined;

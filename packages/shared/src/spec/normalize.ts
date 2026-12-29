@@ -14,12 +14,22 @@ import type {
 
 export class SpecError extends Error {}
 
+export interface NormalizedSpecGroup {
+  id: string;
+  title: string;
+  label: string;
+  summary?: string;
+  collapsed: boolean;
+  headerColor?: string;
+}
+
 export interface NormalizedSpec {
   paradigm: Paradigm;
   orientation: SwimlaneOrientation;
   edgeRouting: SpecEdgeRouting;
   title?: string;
   lanes: Array<{ id: string; label: string }>;
+  groups: NormalizedSpecGroup[];
   nodes: Array<SpecNode & { role: SpecRole; title: string; label: string }>;
   edges: Array<SpecEdge & { kind: SpecEdgeKind }>;
   mainOrder: string[];
@@ -54,10 +64,43 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
 
   const orientation: SwimlaneOrientation = s.orientation ?? 'vertical';
   const edgeRouting: SpecEdgeRouting = s.edgeRouting ?? 'orthogonal';
+  const rawGroups = s.groups ?? [];
+  const hasNodeGroupId = s.nodes.some((n) => Boolean(n.groupId));
+  if (s.paradigm !== 'circuit-flow' && (rawGroups.length > 0 || hasNodeGroupId)) {
+    throw new SpecError(
+      s.paradigm === 'swimlane'
+        ? 'swimlane 范式请使用 lanes 划分区域，不支持 groups'
+        : '当前仅 circuit-flow 范式支持 groups 分组',
+    );
+  }
 
   if (s.paradigm === 'circuit-flow') {
     for (const e of edges) {
       if (e.from === e.to) throw new SpecError(`circuit-flow 自环不被支持: ${e.from}`);
+    }
+    const groupIds = new Set<string>();
+    const normalizedGroups: NormalizedSpecGroup[] = [];
+    for (const g of rawGroups) {
+      if (groupIds.has(g.id)) throw new SpecError(`分组 id 重复: ${g.id}`);
+      if (seen.has(g.id)) throw new SpecError(`分组 id 与节点 id 冲突: ${g.id}`);
+      groupIds.add(g.id);
+      const title = g.title?.trim() || g.label!.trim();
+      const summary = typeof g.summary === 'string' ? g.summary.trim() : '';
+      const headerColor = typeof g.headerColor === 'string' ? g.headerColor.trim() : '';
+      normalizedGroups.push({
+        id: g.id,
+        title,
+        label: title,
+        ...(summary ? { summary } : {}),
+        collapsed: Boolean(g.collapsed),
+        ...(headerColor ? { headerColor } : {}),
+      });
+    }
+    if (normalizedGroups.length > 0 || hasNodeGroupId) {
+      for (const n of s.nodes) {
+        if (n.type === 'group') throw new SpecError(`使用 groups 时禁止在 nodes 中混用 type="group" 节点: ${n.id}`);
+        if (n.groupId && !groupIds.has(n.groupId)) throw new SpecError(`节点 ${n.id} 的 groupId 不存在: ${n.groupId}`);
+      }
     }
     const annIds = new Set<string>([
       ...s.nodes.filter((n) => n.attachTo).map((n) => n.id),
@@ -97,8 +140,23 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       const host = byId.get(n.attachTo);
       if (!host) throw new SpecError(`附注宿主不存在: ${n.attachTo}`);
       if (host.role === 'annotation') throw new SpecError(`附注宿主不能是附注节点: ${n.attachTo}`);
+      if (normalizedGroups.length > 0) {
+        if (!n.groupId && host.groupId) n.groupId = host.groupId;
+        else if (n.groupId !== host.groupId) throw new SpecError(`附注 ${n.id} 的 groupId 与宿主 ${host.id} 不一致`);
+      }
       if (!edges.some((e) => e.kind === 'annotate' && e.from === n.attachTo && e.to === n.id)) {
         edges.push({ from: n.attachTo, to: n.id, kind: 'annotate' });
+      }
+    }
+    const nonEmptyGroups: NormalizedSpecGroup[] = [];
+    if (normalizedGroups.length > 0) {
+      const occupiedGroupIds = new Set(nodes.map((n) => n.groupId).filter((id): id is string => Boolean(id)));
+      for (const g of normalizedGroups) {
+        if (!occupiedGroupIds.has(g.id)) {
+          warnings.push(`分组 ${g.id} 不包含任何节点，已跳过`);
+          continue;
+        }
+        nonEmptyGroups.push(g);
       }
     }
     const topo = analyzeGraphTopology(nodes, edges);
@@ -109,6 +167,7 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       edgeRouting,
       title: s.title,
       lanes: s.lanes ?? [],
+      groups: nonEmptyGroups,
       nodes,
       edges,
       mainOrder: topo.topoOrder,
@@ -257,6 +316,7 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
     edgeRouting,
     title: s.title,
     lanes: s.lanes ?? [],
+    groups: [],
     nodes,
     edges,
     mainOrder,

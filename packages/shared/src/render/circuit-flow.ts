@@ -2,9 +2,11 @@ import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
 import { layoutCircuitFlowGraph } from './circuit-flow-layout.js';
+import { renderGroupedCircuitFlow } from './circuit-flow-grouped.js';
 import type { RenderContext, RenderResult } from './types.js';
 
 export function renderCircuitFlow(n: NormalizedSpec, ctx: RenderContext): RenderResult {
+  if (n.groups.length > 0) return renderGroupedCircuitFlow(n, ctx);
   const eid = (id: string) => ctx.idPrefix + id;
   const direction = n.orientation === 'horizontal' ? 'RIGHT' : 'DOWN';
 

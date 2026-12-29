@@ -208,7 +208,9 @@ export async function executeScaffoldDiagram(ctx: ScaffolderContext, input: Scaf
           if (entries.length === 0) continue;
           const before = snapshotMap(m);
           for (const [k, v] of entries) {
-            if (k === 'data' && lockMode !== 'none' && v && typeof v === 'object') {
+            if ((k === 'parentId' || k === 'extent') && v === undefined) {
+              m.delete(k);
+            } else if (k === 'data' && lockMode !== 'none' && v && typeof v === 'object') {
               m.set('data', { ...(v as Record<string, unknown>), lockMode });
             } else {
               m.set(k, v);

@@ -116,10 +116,9 @@ export interface BaseNodeWrapperProps {
   className?: string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
-  /** 是否由子组件完全接管内部内容排版与文本展示 */
   customContent?: boolean;
-  /** 自定义锚点方位，覆盖默认注册表配置 */
   customHandles?: HandlePosition[];
+  extraHandleIds?: readonly string[];
 }
 
 export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
@@ -133,6 +132,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
   children,
   customContent = false,
   customHandles,
+  extraHandleIds,
 }) => {
   const titleText = resolveNodeTitle(data);
   const hasDetailContent = hasNodeDetail(data);
@@ -224,16 +224,27 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
     selectCustomAttachedHandleKeys(s.edges, id, baseHandleIdSet)
   );
 
+  const extraHandleKeys = extraHandleIds?.join(',') ?? '';
+
   const customAttachedHandles = React.useMemo(() => {
-    if (!customAttachedHandleKeys) return [];
-    return customAttachedHandleKeys
-      .split(',')
+    const merged = new Set<string>();
+    if (customAttachedHandleKeys) {
+      for (const hid of customAttachedHandleKeys.split(',')) {
+        if (hid) merged.add(hid);
+      }
+    }
+    if (extraHandleKeys) {
+      for (const hid of extraHandleKeys.split(',')) {
+        if (hid && !baseHandleIdSet.has(hid)) merged.add(hid);
+      }
+    }
+    return [...merged]
       .map((hid) => {
         const parsed = parseBorderAnchorHandle(hid);
         return parsed ? { id: hid, side: parsed.side, offset: parsed.offset } : null;
       })
       .filter((x): x is { id: string; side: BorderSide; offset: number } => x !== null);
-  }, [customAttachedHandleKeys]);
+  }, [customAttachedHandleKeys, extraHandleKeys, baseHandleIdSet]);
 
   const computeHoverAnchor = useCallback(
     (clientX: number, clientY: number, disableSnap: boolean) => {
@@ -310,6 +321,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
     resolvedWidth,
     resolvedHeight,
     customAttachedHandleKeys,
+    extraHandleKeys,
     hoverAnchor?.id,
     updateNodeInternals,
   ]);

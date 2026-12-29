@@ -5,6 +5,10 @@ import {
   type EdgeStrokeStyle,
   type FlowEdge,
   type FlowNode,
+  GROUP_HEADER_HEIGHT,
+  GROUP_PADDING_BOTTOM,
+  GROUP_PADDING_TOP,
+  GROUP_PADDING_X,
   hasExplicitBorderOffset,
   normalizeCodeLocationField,
   normalizeDetailItems,
@@ -54,6 +58,25 @@ export interface ApplyOpsInput {
   atomic?: boolean;
   ops: McpOp[];
 }
+
+const getNodeWorldPos = (nodesMap: Y.Map<Y.Map<unknown>>, nodeMap: Y.Map<unknown>): LayoutPoint => {
+  const rawPos = (nodeMap.get('position') as LayoutPoint | undefined) ?? { x: 0, y: 0 };
+  let wx = rawPos.x;
+  let wy = rawPos.y;
+  let cursor = nodeMap.get('parentId') as string | undefined;
+  const startId = nodeMap.get('id') as string | undefined;
+  const seen = new Set<string>(startId ? [startId] : []);
+  while (cursor && !seen.has(cursor)) {
+    seen.add(cursor);
+    const pm = nodesMap.get(cursor);
+    if (!pm) break;
+    const pp = (pm.get('position') as LayoutPoint | undefined) ?? { x: 0, y: 0 };
+    wx += pp.x;
+    wy += pp.y;
+    cursor = pm.get('parentId') as string | undefined;
+  }
+  return { x: wx, y: wy };
+};
 
 export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInput) {
   if (!ctx.repo.getDiagramById(input.diagramId)) {
@@ -183,6 +206,10 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
           implLocation?: string;
           position: { x: number; y: number };
           laneId?: string;
+          groupId?: string;
+          isFrame?: boolean;
+          isCollapsed?: boolean;
+          headerColor?: string;
           role?: 'main' | 'branch' | 'annotation';
           attachTo?: string;
           earlyExit?: boolean;
@@ -194,8 +221,9 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
           nodeMap.set('position', spec.position);
           nodeMap.set('width', DEFAULT_NODE_WIDTH);
           nodeMap.set('height', DEFAULT_NODE_HEIGHT);
-          if (spec.laneId) {
-            nodeMap.set('parentId', spec.laneId);
+          const containerId = spec.groupId ?? spec.laneId;
+          if (containerId) {
+            nodeMap.set('parentId', containerId);
             nodeMap.set('extent', 'parent');
           }
           nodeMap.set('data', {
@@ -204,6 +232,9 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
             ...(spec.role ? { role: spec.role } : {}),
             ...(spec.attachTo ? { attachTo: spec.attachTo } : {}),
             ...(spec.earlyExit !== undefined ? { earlyExit: spec.earlyExit } : {}),
+            ...(spec.isFrame !== undefined ? { isFrame: spec.isFrame } : {}),
+            ...(spec.isCollapsed !== undefined ? { isCollapsed: spec.isCollapsed } : {}),
+            ...(spec.headerColor ? { headerColor: spec.headerColor } : {}),
             ...(spec.style ? { style: spec.style } : {}),
           });
           nodesMap.set(spec.id, nodeMap);
@@ -499,6 +530,9 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               if (op.type === 'pool' || op.type === 'lane') {
                 throw new Error(`add_node 不支持创建容器节点 "${op.type}"，请使用 scaffold_diagram 的 lanes 或 add_lane 创建`);
               }
+              if (op.laneId && op.groupId) {
+                throw new Error('add_node 不允许同时指定 laneId 与 groupId');
+              }
               const nodeId = op.id || ctx.newEntityId('node');
               if (nodesMap.has(nodeId)) {
                 if (isAtomic) throw new Error(`节点 "${nodeId}" 已存在，操作终止`);
@@ -514,6 +548,19 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 warnings.push(`目标泳道 ${resolvedLaneId} 不存在，将作为独立浮动节点创建`);
                 resolvedLaneId = undefined;
               }
+              let resolvedGroupId = op.groupId;
+              if (resolvedGroupId) {
+                const groupMap = nodesMap.get(resolvedGroupId);
+                if (!groupMap || groupMap.get('type') !== 'group') {
+                  throw new Error(`目标分组 "${resolvedGroupId}" 不存在或不是 group 容器`);
+                }
+              }
+              const pos = resolvedGroupId
+                ? (() => {
+                    const base = findAddNodePosition(resolvedGroupId);
+                    return { x: Math.max(GROUP_PADDING_X, base.x), y: Math.max(GROUP_HEADER_HEIGHT + GROUP_PADDING_TOP, base.y) };
+                  })()
+                : findAddNodePosition(resolvedLaneId);
               createNodeMap({
                 id: nodeId,
                 type: op.type || 'process',
@@ -526,14 +573,31 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 techDetail: op.techDetail,
                 sourceLocation: op.sourceLocation,
                 implLocation: op.implLocation,
-                position: findAddNodePosition(resolvedLaneId),
+                position: pos,
                 laneId: resolvedLaneId,
+                groupId: resolvedGroupId,
+                isFrame: op.isFrame,
+                isCollapsed: op.isCollapsed,
+                headerColor: op.headerColor,
                 role: op.role,
                 attachTo: op.attachTo,
                 earlyExit: op.earlyExit,
                 style: op.style,
               });
               if (resolvedLaneId) expandLanesAndPools(new Set([resolvedLaneId]));
+              if (resolvedGroupId) {
+                const groupMap = nodesMap.get(resolvedGroupId);
+                if (groupMap && !isBlocked(groupMap, 'modify')) {
+                  const beforeGroup = snapshotMap(groupMap);
+                  const groupSize = getMapDimensions(groupMap);
+                  const nextW = Math.max(groupSize.width, pos.x + DEFAULT_NODE_WIDTH + GROUP_PADDING_X);
+                  const nextH = Math.max(groupSize.height, pos.y + DEFAULT_NODE_HEIGHT + GROUP_PADDING_BOTTOM);
+                  if (nextW !== groupSize.width || nextH !== groupSize.height) {
+                    bumpSize(groupMap, nextW, nextH);
+                    recordUpdate('node', resolvedGroupId, beforeGroup, snapshotMap(groupMap));
+                  }
+                }
+              }
               appliedCount++;
               break;
             }
@@ -595,12 +659,88 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 if (!nextImpl) delete nextData.implLocation;
                 else nextData.implLocation = nextImpl;
               }
+              if (op.isFrame !== undefined) nextData.isFrame = op.isFrame;
+              if (op.isCollapsed !== undefined) nextData.isCollapsed = op.isCollapsed;
+              if (op.headerColor !== undefined) {
+                const nextColor = typeof op.headerColor === 'string' ? op.headerColor.trim() : '';
+                if (!nextColor) delete nextData.headerColor;
+                else nextData.headerColor = nextColor;
+              }
               if (op.earlyExit !== undefined) nextData.earlyExit = op.earlyExit;
               if (op.style) {
                 nextData.style = {
                   ...((nextData.style as Record<string, unknown>) || {}),
                   ...op.style,
                 };
+              }
+              if (op.groupId !== undefined) {
+                const nodeType = nodeMap.get('type') as string;
+                if (nodeType === 'pool' || nodeType === 'lane' || nodeType === 'group') {
+                  throw new Error(`容器节点 "${op.id}" 不支持修改 groupId`);
+                }
+                if (isBlocked(nodeMap, 'move')) {
+                  if (isAtomic) throw new Error(`节点 "${op.id}"(${nodeLabel(nodeMap)}) 已被锁定坐标，禁止跨组移动`);
+                  break;
+                }
+                const worldPos = getNodeWorldPos(nodesMap, nodeMap);
+                if (op.groupId === null) {
+                  nodeMap.delete('parentId');
+                  nodeMap.delete('extent');
+                  nodeMap.set('position', worldPos);
+                } else {
+                  const targetGroup = nodesMap.get(op.groupId);
+                  if (!targetGroup || targetGroup.get('type') !== 'group') {
+                    throw new Error(`目标分组 "${op.groupId}" 不存在或不是 group 容器`);
+                  }
+                  const groupWorld = getNodeWorldPos(nodesMap, targetGroup);
+                  const minLocalX = GROUP_PADDING_X;
+                  const minLocalY = GROUP_HEADER_HEIGHT + GROUP_PADDING_TOP;
+                  const rawLocalX = worldPos.x - groupWorld.x;
+                  const rawLocalY = worldPos.y - groupWorld.y;
+                  const shiftLeft = Math.max(0, minLocalX - rawLocalX);
+                  const shiftUp = Math.max(0, minLocalY - rawLocalY);
+                  const groupLocked = isBlocked(targetGroup, 'modify');
+                  const nextLocal = groupLocked
+                    ? { x: Math.max(minLocalX, rawLocalX), y: Math.max(minLocalY, rawLocalY) }
+                    : {
+                        x: Math.max(minLocalX, rawLocalX + shiftLeft),
+                        y: Math.max(minLocalY, rawLocalY + shiftUp),
+                      };
+                  if (!groupLocked && (shiftLeft > 0 || shiftUp > 0)) {
+                    const beforeGroup = snapshotMap(targetGroup);
+                    const nextGroupX = Math.max(0, groupWorld.x - shiftLeft);
+                    const nextGroupY = Math.max(0, groupWorld.y - shiftUp);
+                    const movedLeft = groupWorld.x - nextGroupX;
+                    const movedUp = groupWorld.y - nextGroupY;
+                    targetGroup.set('position', { x: nextGroupX, y: nextGroupY });
+                    nodesMap.forEach((sib, sibId) => {
+                      if (sibId === op.id || sib.get('parentId') !== op.groupId) return;
+                      const beforeSib = snapshotMap(sib);
+                      const sp = (sib.get('position') as LayoutPoint | undefined) ?? { x: 0, y: 0 };
+                      sib.set('position', { x: sp.x + movedLeft, y: sp.y + movedUp });
+                      recordUpdate('node', sibId, beforeSib, snapshotMap(sib));
+                    });
+                    const groupSize = getMapDimensions(targetGroup);
+                    const childSize = getMapDimensions(nodeMap);
+                    const nextW = Math.max(groupSize.width + movedLeft, nextLocal.x + childSize.width + GROUP_PADDING_X);
+                    const nextH = Math.max(groupSize.height + movedUp, nextLocal.y + childSize.height + GROUP_PADDING_BOTTOM);
+                    bumpSize(targetGroup, nextW, nextH);
+                    recordUpdate('node', op.groupId, beforeGroup, snapshotMap(targetGroup));
+                  } else if (!groupLocked) {
+                    const beforeGroup = snapshotMap(targetGroup);
+                    const groupSize = getMapDimensions(targetGroup);
+                    const childSize = getMapDimensions(nodeMap);
+                    const nextW = Math.max(groupSize.width, nextLocal.x + childSize.width + GROUP_PADDING_X);
+                    const nextH = Math.max(groupSize.height, nextLocal.y + childSize.height + GROUP_PADDING_BOTTOM);
+                    if (nextW !== groupSize.width || nextH !== groupSize.height) {
+                      bumpSize(targetGroup, nextW, nextH);
+                      recordUpdate('node', op.groupId, beforeGroup, snapshotMap(targetGroup));
+                    }
+                  }
+                  nodeMap.set('parentId', op.groupId);
+                  nodeMap.set('extent', 'parent');
+                  nodeMap.set('position', nextLocal);
+                }
               }
               nodeMap.set('data', nextData);
               recordUpdate('node', op.id, before, snapshotMap(nodeMap));

@@ -72,7 +72,7 @@ Both human interactions and AI MCP calls share the exact same layout and port-al
 
 | Paradigm | Best For | Key Layout Guarantees |
 | :--- | :--- | :--- |
-| **`circuit-flow`** | Business & code control flows (default) | Coaxial entry/exit, centered sibling branches, pure-straight lateral `earlyExit` wings, automatic fan-gap expansion & `brace` arcs when fan-out/fan-in ≥ 4, obstacle-free side-corridor `jump` routing, and clean `loop` return arcs. |
+| **`circuit-flow`** | Business & code control flows (default) | Coaxial entry/exit, centered sibling branches, pure-straight lateral `earlyExit` wings, automatic fan-gap expansion & `brace` arcs when fan-out/fan-in ≥ 4, obstacle-free side-corridor `jump` routing, clean `loop` return arcs, and **single-layer `groups`** with local compact collapse overview (aggregated `__proxy__` edges) and an isolated **Picture-in-Picture (PiP)** sub-canvas overlay supporting drag-to-reposition with auto-expanding parent bounds synced in real time via Yjs. |
 | **`swimlane`** | Cross-role / cross-system processes | Frosted `pool → lane → node` hierarchy (vertical or horizontal), centered main trunk, left/right bypass for guard exits, and host-aligned annotations. |
 | **`tree`** | API call chains & org charts | Straight-line hierarchical expansion by default, multi-parent shared convergence nodes, and optional per-edge orthogonal loop overrides. |
 | **`tiered-dag`** | System & deployment topologies | Centered layered DAG placing gateways, services, queues, caches, and databases into crisp horizontal or vertical tiers. |

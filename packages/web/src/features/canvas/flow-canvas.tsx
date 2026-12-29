@@ -53,6 +53,10 @@ import { getThemePreset } from '../sidebar/styles/theme-presets';
 import { WatermarkLayer, PresentationControls, usePresentationStore } from '../presentation';
 import { SnapshotDiffOverlay, SnapshotDiffSidebar } from '../snapshot';
 import { NodeContentPopover } from './node-content-popover';
+import { GroupPipOverlay } from './group-pip-overlay';
+import { GroupViewContext } from './context/group-view-context';
+import { deriveGroupViewProjection } from './utils/group-view-projection';
+import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-view-store';
 
 
 const CURSOR_BROADCAST_INTERVAL_MS = 40;
@@ -93,6 +97,12 @@ export const FlowCanvas: React.FC = () => {
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPresenting = usePresentationStore((s) => s.isPresenting);
   const isReconnectingEdge = useFlowStore((s) => s.isReconnectingEdge);
+  const collapsedOverrides = useGroupViewStore((s) => s.collapsedOverrides);
+  const activePipGroupId = useGroupViewStore((s) => s.activePipGroupId);
+  const toggleGroupCollapsed = useGroupViewStore((s) => s.toggleGroupCollapsed);
+  const openPip = useGroupViewStore((s) => s.openPip);
+  const closePip = useGroupViewStore((s) => s.closePip);
+  const syncGroupDiagram = useGroupViewStore((s) => s.syncDiagram);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [isConnectingEdge, setIsConnectingEdge] = useState(false);
   const effectivePanMode = isSpacePanning || isReadOnly || activeTool === 'pan';
@@ -103,8 +113,48 @@ export const FlowCanvas: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    EdgeRoutingManager.getInstance().updateNodes(nodes);
-  }, [nodes]);
+    syncGroupDiagram(collab?.diagramId ?? null);
+  }, [collab?.diagramId, syncGroupDiagram]);
+
+  const diagramOrientationMeta = useFlowStore((s) => s.diagramOrientation);
+  const diagramOrientation = useMemo<'vertical' | 'horizontal'>(() => {
+    if (diagramOrientationMeta === 'horizontal' || diagramOrientationMeta === 'vertical') {
+      return diagramOrientationMeta;
+    }
+    const hasHorizPool = nodes.some((n) => n.type === 'pool' && n.data?.orientation === 'horizontal');
+    return hasHorizPool ? 'horizontal' : 'vertical';
+  }, [diagramOrientationMeta, nodes]);
+
+  const collapsedGroupIds = useMemo(
+    () => resolveCollapsedGroupIds(nodes, collapsedOverrides),
+    [nodes, collapsedOverrides],
+  );
+
+  const groupProjection = useMemo(
+    () => deriveGroupViewProjection(nodes, edges, collapsedGroupIds, diagramOrientation),
+    [nodes, edges, collapsedGroupIds, diagramOrientation],
+  );
+
+  const groupViewContextValue = useMemo(
+    () => ({
+      groupStatsMap: groupProjection.groupStatsMap,
+      collapsedGroupIds,
+      activePipGroupId,
+      proxyHandlesByGroupId: groupProjection.proxyHandlesByGroupId,
+      isCompactOverview: groupProjection.isCompactOverview,
+      onToggleCollapse: toggleGroupCollapsed,
+      onOpenPip: openPip,
+    }),
+    [
+      groupProjection.groupStatsMap,
+      groupProjection.proxyHandlesByGroupId,
+      groupProjection.isCompactOverview,
+      collapsedGroupIds,
+      activePipGroupId,
+      toggleGroupCollapsed,
+      openPip,
+    ],
+  );
 
   // 拖拽悬停至连线附近的预览态状态（插入步骤或放置连线标签）
   const [hoveredEdgeForInsert, setHoveredEdgeForInsert] = useState<{
@@ -300,13 +350,15 @@ export const FlowCanvas: React.FC = () => {
 
   const spotlightResult = useMemo(() => {
     if (!spotlightActive) return null;
+    const spNodes = groupProjection.isCompactOverview ? groupProjection.nodes : nodes;
+    const spEdges = groupProjection.isCompactOverview ? groupProjection.edges : edges;
     if (effectiveSpotlightTargetId) {
-      return computePathSpotlight(nodes, edges, effectiveSpotlightTargetId, {
+      return computePathSpotlight(spNodes, spEdges, effectiveSpotlightTargetId, {
         decisionBranchFilter: spotlightBranchFilter,
       });
     }
-    return computeGlobalPathSpotlight(nodes, edges);
-  }, [spotlightActive, effectiveSpotlightTargetId, spotlightBranchFilter, nodes, edges]);
+    return computeGlobalPathSpotlight(spNodes, spEdges);
+  }, [spotlightActive, effectiveSpotlightTargetId, spotlightBranchFilter, groupProjection.isCompactOverview, groupProjection.nodes, groupProjection.edges, nodes, edges]);
 
   const decisionBranches = useMemo(() => {
     if (!effectiveSpotlightTargetId) return [];
@@ -318,18 +370,24 @@ export const FlowCanvas: React.FC = () => {
   const displayNodes = useMemo(() => {
     const hasSpotlightDim = Boolean(spotlightActive && spotlightResult);
     return deriveDisplayNodes(
-      nodes,
+      groupProjection.nodes,
       {
         hasSpotlightDim,
         spotlightResult,
         isReadOnly,
         hoverFocusNodeIds: hasSpotlightDim ? null : activeFocus?.nodeIds ?? null,
+        isCompactOverview: groupProjection.isCompactOverview,
       },
       displayNodeCacheRef.current
     );
-  }, [nodes, spotlightActive, spotlightResult, isReadOnly, activeFocus]);
+  }, [groupProjection.nodes, groupProjection.isCompactOverview, spotlightActive, spotlightResult, isReadOnly, activeFocus]);
+
+  useEffect(() => {
+    EdgeRoutingManager.getInstance().updateNodes(displayNodes);
+  }, [displayNodes]);
 
   const displayEdges = useMemo(() => {
+    const baseEdges = groupProjection.edges;
     const tintMarker = (marker: FlowEdge['markerEnd'], color: string, fallbackType?: MarkerType) => {
       if (marker && typeof marker === 'object') return { ...marker, color };
       if (!marker && fallbackType) return { type: fallbackType, color };
@@ -338,11 +396,11 @@ export const FlowCanvas: React.FC = () => {
 
     const selectionRing = 'var(--fs-selection-ring, #2563eb)';
     const focusStroke = 'var(--fs-edge-focus-stroke, #475569)';
-    const hasSelected = Boolean(selectedEdgeId) || edges.some((e) => e.selected);
-    if (!spotlightResult && !hoveredEdgeForInsert && !hasSelected && !activeFocus) return edges;
+    const hasSelected = Boolean(selectedEdgeId) || baseEdges.some((e) => e.selected);
+    if (!spotlightResult && !hoveredEdgeForInsert && !hasSelected && !activeFocus) return baseEdges;
     const edgeIds = spotlightResult?.edgeIds;
 
-    return edges.map((edge) => {
+    return baseEdges.map((edge) => {
       const isHovered = hoveredEdgeForInsert?.edgeId === edge.id;
       if (isHovered) {
         return {
@@ -444,7 +502,7 @@ export const FlowCanvas: React.FC = () => {
 
       return edge;
     });
-  }, [edges, spotlightResult, spotlightActive, hoveredEdgeForInsert, selectedEdgeId, activeFocus]);
+  }, [groupProjection.edges, spotlightResult, spotlightActive, hoveredEdgeForInsert, selectedEdgeId, activeFocus]);
 
   const lastCursorBroadcastRef = useRef(0);
 
@@ -743,8 +801,8 @@ export const FlowCanvas: React.FC = () => {
    * 选中后自动触发链路走查
    */
   const handleEdgeClick = useCallback(
-    (event: React.MouseEvent, edge: { id: string }) => {
-      if (isSpacePanning || isPresenting) return;
+    (event: React.MouseEvent, edge: { id: string; data?: Record<string, unknown> }) => {
+      if (isSpacePanning || isPresenting || edge.data?.isProxyEdge) return;
       setSelectedNodes([]);
       setSelectedEdge(edge.id);
       setConnectSourceNodeId(null);
@@ -1167,6 +1225,10 @@ export const FlowCanvas: React.FC = () => {
       // 取消连线模式、退出聚光灯或清空选中 (Escape)
       if (e.key === 'Escape') {
         e.preventDefault();
+        if (useGroupViewStore.getState().activePipGroupId) {
+          closePip();
+          return;
+        }
         useFlowStore.getState().setSelectedEdgeLabelId(null);
         if (spotlightActive) {
           toggleSpotlightMode(false);
@@ -1206,6 +1268,7 @@ export const FlowCanvas: React.FC = () => {
     spotlightActive,
     toggleSpotlightMode,
     setSpotlightTarget,
+    closePip,
     isReadOnly,
   ]);
 
@@ -1257,7 +1320,7 @@ export const FlowCanvas: React.FC = () => {
     return () => window.removeEventListener('paste', handlePaste);
   }, [isReadOnly]);
 
-  const translateExtent = useMemo(() => computeCanvasTranslateExtent(nodes), [nodes]);
+  const translateExtent = useMemo(() => computeCanvasTranslateExtent(displayNodes), [displayNodes]);
 
   // 根据当前激活的工具模式配置画布专属光标
   const cursorClass =
@@ -1353,6 +1416,7 @@ export const FlowCanvas: React.FC = () => {
         </div>
       )}
 
+      <GroupViewContext.Provider value={groupViewContextValue}>
       <FlowDotEdgeIdsContext.Provider value={spotlightActive ? null : activeFocus?.edgeIds ?? null}>
       <ReactFlow
         nodes={displayNodes}
@@ -1370,7 +1434,7 @@ export const FlowCanvas: React.FC = () => {
         edgesReconnectable={false}
         onEdgeClick={handleEdgeClick}
         onEdgeDoubleClick={(_e, edge) => {
-          if (isReadOnly || isSpacePanning || activeTool === 'pan') return;
+          if (isReadOnly || isSpacePanning || activeTool === 'pan' || edge.data?.isProxyEdge) return;
           setSelectedNodes([]);
           setSelectedEdge(edge.id);
           useFlowStore.getState().setEditingEdgeLabelId(edge.id);
@@ -1462,6 +1526,9 @@ export const FlowCanvas: React.FC = () => {
         {!isPresenting && <ReviewDrawer />}
       </ReactFlow>
       </FlowDotEdgeIdsContext.Provider>
+      </GroupViewContext.Provider>
+
+      <GroupPipOverlay orientation={diagramOrientation} />
 
       {/* 历史版本 Visual Diff 差异清单侧边栏 */}
       {!isPresenting && <SnapshotDiffSidebar />}
@@ -1471,6 +1538,7 @@ export const FlowCanvas: React.FC = () => {
         containerRef={canvasContainerRef}
         onMouseEnter={handlePopoverMouseEnter}
         onMouseLeave={handlePopoverMouseLeave}
+        suppress={Boolean(activePipGroupId)}
       />
 
       {/* 动态安全防泄密水印图层 */}

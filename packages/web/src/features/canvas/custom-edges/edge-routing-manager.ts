@@ -1,3 +1,4 @@
+import React from 'react';
 import type { FlowNode, XYPosition, Dimensions } from '@flowstudio/shared';
 import {
   findObstacleAvoidingPath,
@@ -106,7 +107,8 @@ export class EdgeRoutingManager {
 
       const w = node.width ?? 120;
       const h = node.height ?? 60;
-      const posKey = `${wx},${wy},${w},${h},${node.parentId ?? ''}`;
+      const isCollapsedGroup = node.type === 'group' && Boolean(node.data?.isCollapsed);
+      const posKey = `${wx},${wy},${w},${h},${node.parentId ?? ''},${isCollapsedGroup ? '1' : '0'}`;
 
       if (this.nodePositions.get(node.id) === posKey) continue;
 
@@ -140,7 +142,7 @@ export class EdgeRoutingManager {
         y: wy,
         width: w,
         height: h,
-        isLane: node.type === 'lane' || node.type === 'pool' || node.type === 'group',
+        isLane: node.type === 'lane' || node.type === 'pool' || (node.type === 'group' && !isCollapsedGroup),
       });
     }
 
@@ -417,4 +419,11 @@ export class EdgeRoutingManager {
   clear(): void {
     this.reset();
   }
+}
+
+export const EdgeRoutingManagerContext = React.createContext<EdgeRoutingManager | null>(null);
+
+export function useEdgeRoutingManager(): { manager: EdgeRoutingManager; isScoped: boolean } {
+  const ctx = React.useContext(EdgeRoutingManagerContext);
+  return { manager: ctx ?? EdgeRoutingManager.getInstance(), isScoped: ctx !== null };
 }

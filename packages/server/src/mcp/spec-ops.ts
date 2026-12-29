@@ -70,6 +70,10 @@ export function diffRendered(
     if (!('techDetail' in rnData)) delete data.techDetail;
     if (!('sourceLocation' in rnData)) delete data.sourceLocation;
     if (!('implLocation' in rnData)) delete data.implLocation;
+    if (rn.type === 'group') {
+      if (!('isCollapsed' in rnData)) delete data.isCollapsed;
+      if (!('headerColor' in rnData)) delete data.headerColor;
+    }
     if (same(ex.data) !== same(data)) patch.data = data as FlowNode['data'];
     patchById.set(rn.id, patch);
   }

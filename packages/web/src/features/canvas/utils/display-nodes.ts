@@ -4,11 +4,19 @@ import { isNodeLocked } from './node-lock-manager';
 
 export const POOL_Z_INDEX = -2000;
 export const LANE_Z_INDEX = -1500;
+export const GROUP_Z_INDEX = -1000;
 
 export function getSwimlaneBaseZIndex(type: FlowNode['type']): number | undefined {
   if (type === 'pool') return POOL_Z_INDEX;
   if (type === 'lane') return LANE_Z_INDEX;
   return undefined;
+}
+
+function getBaseContainerZIndex(node: FlowNode): number | undefined {
+  if (node.type === 'group') {
+    return node.data?.isCollapsed ? undefined : GROUP_Z_INDEX;
+  }
+  return getSwimlaneBaseZIndex(node.type);
 }
 
 export type NodeHoverFocusState = 'none' | 'focus' | 'dim';
@@ -28,6 +36,7 @@ export interface DeriveDisplayNodesOptions {
   spotlightResult: PathSpotlightResult | null;
   isReadOnly: boolean;
   hoverFocusNodeIds?: ReadonlySet<string> | null;
+  isCompactOverview?: boolean;
 }
 
 function appendNodeClassName(base: string | undefined, extra: string): string {
@@ -63,7 +72,7 @@ export function deriveDisplayNodes(
   options: DeriveDisplayNodesOptions,
   cache?: Map<string, DisplayNodeCacheEntry>
 ): FlowNode[] {
-  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds } = options;
+  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds, isCompactOverview } = options;
   const hasHoverFocus = Boolean(!hasSpotlightDim && hoverFocusNodeIds && hoverFocusNodeIds.size > 0);
 
   const nodeById = new Map<string, FlowNode>();
@@ -79,7 +88,7 @@ export function deriveDisplayNodes(
     if (n.parentId && !nodeById.has(n.parentId)) {
       unresolvedParentIds.push(n.parentId);
     }
-    const baseZ = getSwimlaneBaseZIndex(n.type);
+    const baseZ = getBaseContainerZIndex(n);
     if (baseZ !== undefined && (n.zIndex !== baseZ || n.style?.zIndex !== undefined)) {
       hasSwimlaneZAdjust = true;
     }
@@ -116,7 +125,7 @@ export function deriveDisplayNodes(
   }
 
   const hasAnyLocked = lockedNodeIds.size > 0 || lockedContainers.size > 0;
-  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !hasSwimlaneZAdjust && !needsTopologicalSort) {
+  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !isCompactOverview && !hasSwimlaneZAdjust && !needsTopologicalSort) {
     cache?.clear();
     return nodes;
   }
@@ -124,9 +133,13 @@ export function deriveDisplayNodes(
   const orderedNodes = needsTopologicalSort ? sortNodesByHierarchy(nodes, nodeById) : nodes;
   const nextCache = cache ? new Map<string, DisplayNodeCacheEntry>() : null;
   const result = orderedNodes.map((node) => {
-    const isLockedFromDrag = isReadOnly || lockedNodeIds.has(node.id) || lockedContainers.has(node.id);
+    const isLockedFromDrag =
+      isReadOnly ||
+      lockedNodeIds.has(node.id) ||
+      lockedContainers.has(node.id) ||
+      Boolean(isCompactOverview && !node.parentId);
     const draggable: false | undefined = isLockedFromDrag ? false : undefined;
-    const baseZ = getSwimlaneBaseZIndex(node.type);
+    const baseZ = getBaseContainerZIndex(node);
     const targetZ = baseZ ?? node.zIndex;
     const hasStyleZOverride = baseZ !== undefined && node.style?.zIndex !== undefined;
     const isHighlighted =

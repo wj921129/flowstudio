@@ -7,6 +7,15 @@ export type SpecEdgeRouting = 'orthogonal' | 'straight' | 'brace';
 export type SpecRole = 'main' | 'branch' | 'annotation';
 export type SpecEdgeKind = 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree';
 
+export interface SpecGroup {
+  id: string;
+  title?: string;
+  label?: string;
+  summary?: string;
+  collapsed?: boolean;
+  headerColor?: string;
+}
+
 export interface SpecNode {
   id: string;
   title?: string;
@@ -14,6 +23,7 @@ export interface SpecNode {
   type?: FlowNodeType;
   role?: SpecRole;
   laneId?: string;
+  groupId?: string;
   attachTo?: string;
   content?: string;
   description?: string;
@@ -42,6 +52,7 @@ export interface DiagramSpec {
   edgeRouting?: SpecEdgeRouting;
   title?: string;
   lanes?: Array<{ id: string; label: string }>;
+  groups?: SpecGroup[];
   nodes: SpecNode[];
   edges: SpecEdge[];
 }

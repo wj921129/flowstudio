@@ -72,7 +72,7 @@
 
 | 范式名称 | 适用场景 | 核心排版特性 |
 | :--- | :--- | :--- |
-| **`circuit-flow`** | 业务与代码控制流（首选） | 入口出口共轴、同级分支居中横展、单边守卫 `earlyExit` 左右纯直线外延、支线 ≥ 4 条自动拉长纵距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍侧廊绕行及 `loop` 回环弧线。 |
+| **`circuit-flow`** | 业务与代码控制流（首选） | 入口出口共轴、同级分支居中横展、单边守卫 `earlyExit` 左右纯直线外延、支线 ≥ 4 条自动拉长纵距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍侧廊绕行、`loop` 回环弧线，以及**单层平级 `groups` 分组容器**（支持纯本地折叠紧凑全景与 `__proxy__` 代理边、独立 **画中画 PiP** 子画板图层、上下游桥接跳转与编辑态拖拽自动扩容父框实时同步）。 |
 | **`swimlane`** | 跨角色 / 跨端泳道图 | 毛玻璃 `pool → lane → node` 层级（支持横/竖双方向），主干严格居中共轴、门禁早退与结束边左右旁路直连、附注自动居中并列。 |
 | **`tree`** | 接口调用链 / 组织架构 | 默认纯直线展开，支持多父共享汇聚节点以及单边正交回环覆盖。 |
 | **`tiered-dag`** | 分层系统与部署拓扑 | 纯 DAG 居中分层，规整呈现网关、服务集群、消息队列、缓存与数据库层级。 |
@@ -184,21 +184,22 @@ flowstudio/
 ├── packages/
 │   ├── shared/
 │   │   ├── src/schemas/          # 统一 Zod 4 契约（图表、文件夹、操作、快照）
-│   │   ├── src/render/           # 5 大确定性渲染器 + 正交转置 + tree/circuit 布局引擎
+│   │   ├── src/render/           # 5 大确定性渲染器 + 单层分组打包(circuit-flow-grouped) + 正交转置 + tree/circuit 布局引擎
 │   │   ├── src/spec/             # DiagramSpec 归一化与 13 套内置预设模板
 │   │   ├── src/interop/          # Draw.io / BPMN 2.0 XML 互通与安全熔断阈值
 │   │   └── tests/                # 共享层契约、路由、端口分摊与渲染单测
 │   ├── server/
 │   │   ├── src/auth/             # editSign 校验、SHA-256 管理员会话与防爆破限流
-│   │   ├── src/db/               # SQLite v3 仓储（图表、文件夹、快照、管理员会话）
+│   │   ├── src/db/               # SQLite v4 仓储（图表、文件夹、快照、签名、管理员会话）
 │   │   ├── src/collaboration/    # Hocuspocus v4、DocumentWriter、AiBatchManager、安全压缩
 │   │   ├── src/mcp/              # Fastify /mcp 插件、绘图模板与解耦执行器
-│   │   ├── src/routes/           # REST 路由（图表、文件夹、管理员）
+│   │   ├── src/routes/           # REST 路由（图表、文件夹、签名、管理员）
 │   │   └── tests/                # 单测、API、权限、MCP 与 5 端 CRDT E2E 测试
 │   └── web/
+│       ├── src/stores/           # flow-store 与纯本地 group-view-store（折叠全景/PiP 视图态）
 │       ├── src/features/
 │       │   ├── auth/             # 签名本地存储、URL 剥离、隐秘管理员触发器与弹窗
-│       │   ├── canvas/           # 21 类节点、毛玻璃泳道、A* 避障、折线/直线/弧线路由
+│       │   ├── canvas/           # 21 类节点、毛玻璃泳道、分组折叠与画中画(group-pip-overlay/group-portal-node/context/投影)、A* 避障、折线/直线/弧线路由
 │       │   ├── collaboration/    # YjsDocBridge、光标/头像、AI 批次横幅与 Visual Diff
 │       │   ├── comments/         # 批注图钉、讨论串、Reaction 与评审模式
 │       │   ├── dashboard/        # 文件夹侧栏、@dnd-kit/react 拖拽归类、模板库与 AI 接入说明

@@ -31,7 +31,7 @@ import {
 } from './edge-overlap-utils';
 import { useFlowStore } from '../../../stores/flow-store';
 import { usePresentationStore } from '../../presentation';
-import { EdgeRoutingManager, type ComputedEdgeRoute } from './edge-routing-manager';
+import { useEdgeRoutingManager, type ComputedEdgeRoute } from './edge-routing-manager';
 import { InlineTextEditor } from '../custom-nodes/inline-text-editor';
 
 export const FLOW_DOT_SPEED_PX_PER_SEC = 160;
@@ -791,8 +791,8 @@ const StraightEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
 
 const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
   const { id, source, target, data } = props;
-  const manager = EdgeRoutingManager.getInstance();
-  if (manager.getObstacles().length === 0) {
+  const { manager, isScoped } = useEdgeRoutingManager();
+  if (!isScoped && manager.getObstacles().length === 0) {
     const currentNodes = useFlowStore.getState().nodes;
     if (currentNodes.length > 0) manager.updateNodes(currentNodes);
   }

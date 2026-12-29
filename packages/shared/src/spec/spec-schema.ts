@@ -17,6 +17,17 @@ const specNodeTypeSchema = z.enum(
   FLOW_NODE_TYPES.filter((t) => t !== 'pool' && t !== 'lane') as unknown as [FlowNodeType, ...FlowNodeType[]],
 );
 
+export const specGroupSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).optional(),
+  label: z.string().min(1).optional(),
+  summary: z.string().max(500).optional(),
+  collapsed: z.boolean().optional(),
+  headerColor: z.string().max(32).optional(),
+}).refine((g) => Boolean(g.title?.trim() || g.label?.trim()), {
+  message: '分组必须提供非空 title 或 label',
+});
+
 export const specNodeSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1).optional().describe('节点简洁业务标题（4~14 字，面向产品/运营/开发直观可读，避免英文方法名与晦涩缩写）'),
@@ -24,6 +35,7 @@ export const specNodeSchema = z.object({
   type: specNodeTypeSchema.optional(),
   role: z.enum(['main', 'branch', 'annotation']).optional().describe('语义角色：main 主干 / branch 分支 / annotation 附注（circuit-flow 可省略）'),
   laneId: z.string().min(1).optional().describe('swimlane 所属泳道 ID'),
+  groupId: z.string().min(1).optional().describe('circuit-flow 所属单层分组 ID'),
   attachTo: z.string().min(1).optional().describe('附注宿主业务节点 ID'),
   content: z.string().max(10000).optional().describe('面向产品、运营与开发的纯业务说明（讲清业务总述与结果，不夹代码变量和文件路径/行号）'),
   description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
@@ -54,6 +66,7 @@ export const diagramSpecSchema = z.object({
   edgeRouting: z.enum(['orthogonal', 'straight', 'brace']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线 / brace 弧线'),
   title: z.string().optional(),
   lanes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional().describe('swimlane 泳道有序定义列表'),
+  groups: z.array(specGroupSchema).optional().describe('circuit-flow 单层平级分组容器定义列表'),
   nodes: z.array(specNodeSchema).describe('节点集合'),
   edges: z.array(specEdgeSchema).describe('连线集合'),
 }).refine((s) => s.paradigm !== 'swimlane' || Boolean(s.lanes && s.lanes.length > 0), {

@@ -32,8 +32,8 @@ export interface McpInsertNodeSpec {
 }
 
 export type McpOp =
-  | { op: 'add_node'; type?: string; title?: string; label?: string; content?: string; description?: string; keyRules?: NodeKeyRule[]; detailItems?: NodeDetailItem[]; techDetail?: string; sourceLocation?: string; implLocation?: string; id?: string; laneId?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
-  | { op: 'update_node'; id: string; title?: string; label?: string; content?: string; description?: string; keyRules?: NodeKeyRule[]; detailItems?: NodeDetailItem[]; techDetail?: string; sourceLocation?: string; implLocation?: string; earlyExit?: boolean; style?: Record<string, unknown> }
+  | { op: 'add_node'; type?: string; title?: string; label?: string; content?: string; description?: string; keyRules?: NodeKeyRule[]; detailItems?: NodeDetailItem[]; techDetail?: string; sourceLocation?: string; implLocation?: string; id?: string; laneId?: string; groupId?: string; isFrame?: boolean; isCollapsed?: boolean; headerColor?: string; role?: 'main' | 'branch' | 'annotation'; attachTo?: string; earlyExit?: boolean; style?: Record<string, unknown> }
+  | { op: 'update_node'; id: string; title?: string; label?: string; content?: string; description?: string; keyRules?: NodeKeyRule[]; detailItems?: NodeDetailItem[]; techDetail?: string; sourceLocation?: string; implLocation?: string; groupId?: string | null; isFrame?: boolean; isCollapsed?: boolean; headerColor?: string | null; earlyExit?: boolean; style?: Record<string, unknown> }
   | { op: 'delete_node'; id: string }
   | { op: 'connect'; source: string; target: string; sourceHandle?: string; targetHandle?: string; label?: string; kind?: 'next' | 'branch' | 'loop' | 'jump' | 'annotate' | 'tree'; strokeStyle?: EdgeStrokeStyle; routingType?: SpecEdgeRouting; style?: Record<string, unknown> }
   | { op: 'disconnect'; edgeId?: string; source?: string; target?: string }
