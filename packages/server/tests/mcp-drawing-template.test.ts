@@ -148,5 +148,11 @@ describe('MCP get_drawing_template 一步到位选型与模板闭环', () => {
       r.includes('techDetail') &&
       r.includes('sourceLocation'),
     )).toBe(true);
+    expect(single.data.rules.some((r: string) =>
+      r.includes('原子节点') &&
+      r.includes('decision') &&
+      r.includes('L1') &&
+      r.includes('L2'),
+    )).toBe(true);
   });
 });

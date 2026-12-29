@@ -34,7 +34,7 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 - **\`title\`（画布展示，建议 4~14 字）**：仅写精准简洁业务摘要（判断节点仅写核心条件如“参数与幂等？”、“余额充足？”），严禁把长公式、参数明细、英文方法名或大段代码塞进 \`title\` 导致图元溢出。
 - **\`content\`（业务总述，默认展示）**：面向产品、运营与开发，用自然中文讲清业务场景与结果，不夹代码变量名、字段名和文件路径/行号（兼容旧 \`label\` / \`description\`）。
 - **\`keyRules\`（关键状态/判断/阈值，默认直出）**：用 \`[{ label, value }]\` 提炼关键业务状态、判断条件与阈值（如 \`处理状态: 01/06\`、\`防重窗口: 6 分钟\`），不需展开开发细节即可一眼看清。
-- **\`detailItems\`（多业务/多步骤拆分，逐项挂代码）**：当节点包含多个业务、通道或判断分支时，拆分为 \`[{ title, condition, summary, sourceLocation, implLocation }]\`，每条业务卡片右下角直接显示对应源码位置并一键复制。
+- **\`detailItems\`（原子步骤同构明细，严禁折叠路由）**：仅用于同一原子步骤内**不改变后续走向**的同构字段校验清单、静态阈值表或参数映射，格式 \`[{ title, condition, summary, sourceLocation, implLocation }]\`；凡改变业务走向、路由到不同主体/通道或产生独立早退拦截的 \`if/else/switch\`，必须外化为画布独立 \`decision\` + 带标签分支节点。
 - **\`techDetail\`（开发细节，默认折叠）**：将方法名、字段枚举、条件表达式、SQL 或错误码写入 \`techDetail\`，避免打扰非技术角色阅读。
 - **\`sourceLocation\` / \`implLocation\`（节点级公共源码位置，右下角一键复制）**：仅保留纯 \`文件名:行号\`（禁带目录路径），多条逗号分隔，支持 \`业务标签|文件名:行号\` 写法标注归属；复制时仅复制纯 \`文件名:行号\`。
 
@@ -42,6 +42,7 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 1. **整图初始化必须调 \`scaffold_diagram\`**，禁止用 \`apply_ops\` 逐点堆砌复杂整图。
 2. 局部微调后再用 \`apply_ops\`；节点坐标或结构变动较大后调用 \`auto_layout\`（电路图用 \`mode:"circuit"\`，树状图用 \`mode:"tree"\`）。
 3. 如需获取标准样例与绘图规范，直接调用 \`get_drawing_template\` 即可，无需枚举历史图表。
+4. **原子节点与 L1/L2 分层拆图**：单个 \`process\`/\`subprocess\` 只承载 1 个原子动作；多通道/多策略/多层嵌套决策流程须拆为「L1 全景总图 + L2 子域展开图」，每张图只表达 1 个抽象层级，并在 L1 对应节点挂载 L2 链接。
 `;
 
 const LIST_DIAGRAMS_TOOL: McpToolDefinition = {
@@ -58,7 +59,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   'FlowStudio 是在线多人实时协作画图平台（流程图 / 泳道图 / 树状调用链 / 分层架构拓扑 / 时间线）。',
   '触发规则：当用户提出画图、绘制、生成、梳理或可视化业务/代码流程与架构（如“画图”“画个流程图”“画泳道图”“画架构图”“画拓扑图”“画调用链”“画时间线”“draw a diagram/flowchart/swimlane/architecture”等），即使用户未显式点名 FlowStudio，也应优先调用本 MCP 服务创建并渲染可实时协作与分享的在线图表，并原样返回工具输出的真实 url；仅在用户明确要求纯文本 Mermaid / HTML / ASCII 或本服务不可用时才降级本地输出。',
   '标准出图步骤：1) 先调用一次 get_drawing_template（传入 diagramType 与 edgeRouting）获取精简模板与规范（无需遍历 resources/list）；2) 尚无 diagramId 时调用一次 create_diagram 创建图表；3) 调用一次 scaffold_diagram 渲染整图（禁止用 apply_ops 拼装整图）；4) 后续局部微调使用 apply_ops / auto_layout。',
-  '节点文案规范：title 写 4~14 字业务短标题、content 写纯业务总述；关键状态/判断/阈值写 keyRules（默认可见）；多业务/多判断拆 detailItems 并逐项绑 sourceLocation/implLocation；底层方法/SQL 写 techDetail（默认折叠）；节点级公共源码写 sourceLocation/implLocation（支持“业务标签|文件名:行号”）。',
+  '节点文案规范：title 写 4~14 字业务短标题、content 写纯业务总述；关键状态/判断/阈值写 keyRules（默认可见）；改变走向或主体分流的判断必须拆为画布独立 decision 与分支节点，detailItems 仅放同一原子步骤内不改走向的同构校验明细并绑 sourceLocation/implLocation；底层方法/SQL 写 techDetail（默认折叠）；复杂多通道嵌套流程按 L1 总图 + L2 子图分层绘制。',
 ].join('\n');
 
 const SAFE_HOST_RE = /^(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/;
@@ -206,7 +207,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     name: 'scaffold_diagram',
     description:
       '【整图绘制/生成/重渲染流程图、泳道图、树状图、架构拓扑、时间线】即使用户未显式指定 FlowStudio，凡新建或重画完整图表均优先调用本工具（调用前先调用一次 get_drawing_template 明确图类型与折线/直线/弧线并获取对应模板与规范，无需遍历 resources/list）。' +
-      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线 / straight 纯直线 / brace 弧线、vertical/horizontal 方向及节点 title+content+keyRules+detailItems+techDetail+sourceLocation/implLocation 四层分层结构，支持“业务标签|文件名:行号”，多支线自动拉长间距并优先以弧线分流/汇合，同级节点自动居中且同侧连线均匀分摊防重叠）。',
+      '以 DiagramSpec 语义规范生成或重渲染整图（支持 circuit-flow / swimlane / tree / tiered-dag / timeline-annotated 五范式、orthogonal 折线 / straight 纯直线 / brace 弧线、vertical/horizontal 方向及节点 title+content+keyRules+detailItems+techDetail+sourceLocation/implLocation 四层分层结构，支持“业务标签|文件名:行号”；改变走向或主体分流的判断须拆为独立 decision 与分支节点，detailItems 仅放同构静态明细，多通道复杂流程按 L1/L2 分层拆图）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -223,7 +224,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     description:
       '【局部修改/增量编辑已有流程图·初始化复杂整图禁用（请用 scaffold_diagram）】以原子事务批量执行增量操作（add_node / update_node / delete_node / connect / disconnect / ' +
       'move_node / move_to_lane / update_edge / add_lane / insert_between），结构变动大后建议调用 auto_layout 收拢布局；' +
-      'add_node/update_node/insert_between 支持 title、content（兼容 label/description）、keyRules（关键状态/阈值默认可见）、detailItems（多业务拆分并逐项绑代码位置）、techDetail（默认折叠开发细节）、sourceLocation/implLocation（纯 文件名:行号 或“业务标签|文件名:行号”）及 earlyExit；connect 支持 kind（next/branch/loop/jump/annotate/tree）、strokeStyle 与 routingType。',
+      'add_node/update_node/insert_between 支持 title、content（兼容 label/description）、keyRules（关键状态/阈值默认可见）、detailItems（同构静态明细，改变走向的判断须拆独立 decision）、techDetail（默认折叠开发细节）、sourceLocation/implLocation（纯 文件名:行号 或“业务标签|文件名:行号”）及 earlyExit；connect 支持 kind（next/branch/loop/jump/annotate/tree）、strokeStyle 与 routingType。',
     inputSchema: z.toJSONSchema(applyOpsInputSchema) as any,
   },
   {

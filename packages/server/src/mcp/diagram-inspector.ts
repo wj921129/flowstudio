@@ -235,5 +235,28 @@ export function inspectDiagramSemantics(
     warnings.push(`检测到 ${nonTrivialComps.length} 组互不连通的业务链路（存在断链），请确认是否缺少主线连接`);
   }
 
+  const overloadedBranchNodes: string[] = [];
+  const coarseGranularityNodes: string[] = [];
+  for (const fn of flowNodes) {
+    if (containerOrNoteTypes.has(fn.type) || fn.type === 'decision' || fn.type === 'start-end') continue;
+    const items = Array.isArray(fn.data?.detailItems) ? fn.data.detailItems : [];
+    if (items.length === 0) continue;
+    const conditionedCount = items.filter(
+      (it) => it && typeof it === 'object' && typeof (it as { condition?: unknown }).condition === 'string' && ((it as { condition: string }).condition).trim().length > 0,
+    ).length;
+    const nodeTag = `${labelById.get(fn.id) ?? fn.id}(${fn.id})`;
+    if (conditionedCount >= 3 || (items.length >= 4 && conditionedCount >= 2)) {
+      overloadedBranchNodes.push(`${nodeTag}[${conditionedCount}项条件分支]`);
+    } else if (items.length >= 5) {
+      coarseGranularityNodes.push(`${nodeTag}[${items.length}项子步骤]`);
+    }
+  }
+  if (overloadedBranchNodes.length > 0) {
+    warnings.push(`检测到执行节点内折叠过多条件分支: ${overloadedBranchNodes.slice(0, 5).join('、')}${overloadedBranchNodes.length > 5 ? ` 等 ${overloadedBranchNodes.length} 个` : ''}，请将改变走向/主体的判断外化为画布 decision 与独立分支节点，或拆出 L2 子图`);
+  }
+  if (coarseGranularityNodes.length > 0) {
+    warnings.push(`检测到执行节点业务粒度过粗: ${coarseGranularityNodes.slice(0, 5).join('、')}${coarseGranularityNodes.length > 5 ? ` 等 ${coarseGranularityNodes.length} 个` : ''}，建议拆分为多个原子流程节点或 L2 子图`);
+  }
+
   return warnings;
 }

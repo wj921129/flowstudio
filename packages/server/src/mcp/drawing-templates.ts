@@ -47,7 +47,8 @@ const TYPE_TO_PARADIGM: Record<DrawingTemplateType, Paradigm> = {
 };
 
 const COMMON_RULES = [
-  '节点详情分层：title 写 4~14 字短标题，content 写纯业务总述；关键状态/判断/阈值放 keyRules（默认可见）；多业务/多判断拆分放 detailItems 并逐项绑 sourceLocation/implLocation（右下角一键复制，公共位置支持“业务标签|文件名:行号”）；方法/SQL 放 techDetail（默认折叠）。',
+  '节点详情分层：title 写 4~14 字短标题，content 写纯业务总述；关键状态/判断/阈值放 keyRules（默认可见）；detailItems 仅放同一原子步骤内不改走向的同构校验明细并逐项绑 sourceLocation/implLocation（右下角一键复制，公共位置支持“业务标签|文件名:行号”）；方法/SQL 放 techDetail（默认折叠）。',
+  '原子节点与 L1/L2 分层：凡改变流程走向、路由到不同主体或产生独立早退的判断必须拆为画布独立 decision 与分支节点，严禁折叠进单节点 detailItems；多通道/多层嵌套决策流程拆为 L1 总图 + L2 子图。',
   '整图初始化必须一次调用 scaffold_diagram，禁止用 apply_ops 逐点拼装整图；局部微调再用 apply_ops。',
 ];
 

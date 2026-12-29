@@ -31,7 +31,7 @@ export const mcpOpSchema = z.discriminatedUnion('op', [
     content: z.string().max(10000).optional().describe('面向产品、运营与开发的纯业务说明（不夹代码变量与文件行号）'),
     description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
     keyRules: z.array(nodeKeyRuleSchema).max(12).optional().describe('可选关键状态/判断/阈值摘要（默认直接展示）'),
-    detailItems: z.array(nodeDetailItemSchema).max(20).optional().describe('可选多业务/多步骤拆分列表（每条可绑专属代码位置）'),
+    detailItems: z.array(nodeDetailItemSchema).max(20).optional().describe('可选同一原子步骤内的同构校验/规则明细列表（每条可绑专属代码位置；改变走向或主体分流的判断须拆为独立 decision 节点）'),
     techDetail: z.string().max(10000).optional().describe('可选开发实现细节（方法名、字段条件、SQL、错误码等，浮窗默认折叠）'),
     sourceLocation: z.string().max(1000).optional().describe('可选主源码位置，仅保留纯文件名:行号（支持“业务标签|文件名:行号”逗号分隔）'),
     implLocation: z.string().max(1000).optional().describe('可选底层实现/XML 位置，纯文件名:行号（支持“业务标签|文件名:行号”逗号分隔）'),

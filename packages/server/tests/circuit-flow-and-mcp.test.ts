@@ -727,4 +727,95 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     expect(jumpEdge.sourceHandle).toBe('left');
     expect(jumpEdge.targetHandle).toBe('left');
   });
+
+  it('scaffold_diagram 对执行节点折叠过多条件分支或粒度过粗产出语义告警', async () => {
+    const id = (await callTool(server, 'create_diagram', { title: '节点粒度告警测试' })).data.id as string;
+    const scaf = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        nodes: [
+          { id: 'start', title: '开始', type: 'start-end' },
+          {
+            id: 'hlp',
+            title: '合利宝KYC备案',
+            type: 'subprocess',
+            detailItems: [
+              { title: '大陆对私', condition: '货贸且法人二代', summary: '走法人备案' },
+              { title: '非二代回退', condition: '货贸且法人非二代', summary: '回退主企备案' },
+              { title: '港企关联公司', condition: '港企且有关联公司', summary: '优先关联公司' },
+            ],
+          },
+          {
+            id: 'bulk',
+            title: '批量处理步骤',
+            type: 'process',
+            detailItems: [
+              { title: '步骤1', summary: '校验1' },
+              { title: '步骤2', summary: '校验2' },
+              { title: '步骤3', summary: '校验3' },
+              { title: '步骤4', summary: '校验4' },
+              { title: '步骤5', summary: '校验5' },
+            ],
+          },
+          { id: 'end', title: '结束', type: 'start-end' },
+        ],
+        edges: [
+          { from: 'start', to: 'hlp' },
+          { from: 'hlp', to: 'bulk' },
+          { from: 'bulk', to: 'end' },
+        ],
+      },
+    });
+    expect(scaf.isError, scaf.text).toBe(false);
+    const warnings = (scaf.data.warnings ?? []) as string[];
+    expect(warnings.some((w) => w.includes('执行节点内折叠过多条件分支') && w.includes('decision') && w.includes('hlp'))).toBe(true);
+    expect(warnings.some((w) => w.includes('执行节点业务粒度过粗') && w.includes('bulk'))).toBe(true);
+  });
+
+  it('scaffold_diagram 对合法原子执行节点与 decision 节点不误报过载告警', async () => {
+    const id = (await callTool(server, 'create_diagram', { title: '合法原子节点测试' })).data.id as string;
+    const scaf = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        nodes: [
+          { id: 'start', title: '开始', type: 'start-end' },
+          {
+            id: 'check',
+            title: '校验必填字段',
+            type: 'process',
+            detailItems: [
+              { title: '字段1', condition: '必填', summary: '检查商户号' },
+              { title: '字段2', condition: '必填', summary: '检查金额' },
+            ],
+          },
+          {
+            id: 'route',
+            title: '主体路由？',
+            type: 'decision',
+            detailItems: [
+              { title: '大陆', condition: '属地大陆', summary: '分流大陆支线' },
+              { title: '香港', condition: '属地香港', summary: '分流香港支线' },
+              { title: '其他', condition: '其他境外', summary: '分流境外支线' },
+            ],
+          },
+          { id: 'path-a', title: '大陆处理' },
+          { id: 'path-b', title: '港外处理' },
+          { id: 'end', title: '结束', type: 'start-end' },
+        ],
+        edges: [
+          { from: 'start', to: 'check' },
+          { from: 'check', to: 'route' },
+          { from: 'route', to: 'path-a', kind: 'branch', label: '大陆' },
+          { from: 'route', to: 'path-b', kind: 'branch', label: '港外' },
+          { from: 'path-a', to: 'end' },
+          { from: 'path-b', to: 'end' },
+        ],
+      },
+    });
+    expect(scaf.isError, scaf.text).toBe(false);
+    const warnings = (scaf.data.warnings ?? []) as string[];
+    expect(warnings.some((w) => w.includes('折叠过多条件分支') || w.includes('业务粒度过粗'))).toBe(false);
+  });
 });
