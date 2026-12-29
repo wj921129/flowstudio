@@ -1,31 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
 import { ChevronUp, Maximize2, PictureInPicture2 } from 'lucide-react';
-import type { FlowNodeData } from '@flowstudio/shared';
+import type { FlowNodeData, HandlePosition } from '@flowstudio/shared';
 import { resolveNodeTitle } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 import { InlineTextEditor } from './inline-text-editor';
 import { useFlowStore } from '../../../stores/flow-store';
+import { useGroupViewStore } from '../../../stores/group-view-store';
 import { usePresentationStore } from '../../presentation';
-import { useGroupViewContext } from '../context/group-view-context';
+import { useGroupNodeView } from '../context/group-view-context';
 
-export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+const COLLAPSED_GROUP_HANDLES: HandlePosition[] = ['top', 'right', 'bottom', 'left'];
+
+export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const isFrame = Boolean(props.data.isFrame);
   const titleText = resolveNodeTitle(props.data);
   const {
-    groupStatsMap,
-    collapsedGroupIds,
-    activePipGroupId,
-    proxyHandlesByGroupId,
+    isCollapsed,
+    childCount,
+    decisionCount,
+    extraHandleKey,
     onToggleCollapse,
     onOpenPip,
-  } = useGroupViewContext();
-  const stats = groupStatsMap.get(props.id);
-  const isCollapsed = collapsedGroupIds.has(props.id);
-  const isPipActive = activePipGroupId === props.id;
-  const extraHandleIds = proxyHandlesByGroupId.get(props.id);
-  const childCount = stats?.childCount ?? 0;
-  const decisionCount = stats?.decisionCount ?? 0;
+  } = useGroupNodeView(props.id);
+  const isPipActive = useGroupViewStore((s) => s.activePipGroupId === props.id);
+  const extraHandleIds = useMemo(
+    () => (extraHandleKey ? extraHandleKey.split(',') : undefined),
+    [extraHandleKey],
+  );
   const summaryText =
     (typeof props.data.content === 'string' && props.data.content.trim()) ||
     (typeof props.data.description === 'string' && props.data.description.trim()) ||
@@ -66,7 +68,7 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
       <BaseNodeWrapper
         {...props}
         customContent
-        customHandles={['top', 'right', 'bottom', 'left']}
+        customHandles={COLLAPSED_GROUP_HANDLES}
         extraHandleIds={extraHandleIds}
         className={`rounded-xl border-2 border-[var(--fs-border)] bg-[var(--fs-surface)] shadow-md flex flex-col overflow-hidden transition-shadow ${
           isPipActive
@@ -146,7 +148,7 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
       <BaseNodeWrapper
         {...props}
         customContent
-        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/25 flex flex-col justify-start items-stretch backdrop-blur-xs ${
+        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/45 flex flex-col justify-start items-stretch ${
           isPipActive
             ? 'ring-2 ring-[var(--fs-primary)]'
             : props.selected
@@ -267,4 +269,4 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
       )}
     </BaseNodeWrapper>
   );
-};
+});

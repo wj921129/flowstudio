@@ -173,6 +173,10 @@ export class EdgeRoutingManager {
     this.routeCache.clear();
   }
 
+  hasObstacles(): boolean {
+    return this.obstaclesMap.size > 0;
+  }
+
   getObstacles(): ObstacleBox[] {
     return Array.from(this.obstaclesMap.values());
   }

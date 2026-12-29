@@ -8,7 +8,7 @@ import type { NodeProps, Node } from '@xyflow/react';
 import type { FlowNodeData } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 
-export const DecisionNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const DecisionNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const fillColor = props.data.style?.fillColor ? String(props.data.style.fillColor) : 'var(--fs-node-bg)';
   const strokeColor = props.data.style?.borderColor ? String(props.data.style.borderColor) : 'var(--fs-node-border)';
   const strokeWidth = props.data.style?.borderWidth ?? 1.5;
@@ -27,4 +27,4 @@ export const DecisionNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => 
       </svg>
     </BaseNodeWrapper>
   );
-};
+});

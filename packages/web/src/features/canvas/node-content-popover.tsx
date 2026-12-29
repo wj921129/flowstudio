@@ -17,6 +17,7 @@ import { getNodeDimensions } from './utils/group-calculator';
 import { getNodeWorldPosition } from './utils/split-insert-manager';
 
 const CONTAINER_NODE_TYPE_SET = new Set(['pool', 'lane', 'group']);
+const EMPTY_NODES: FlowNode[] = [];
 const BASE_CARD_WIDTH = 340;
 const RICH_CARD_WIDTH = 400;
 const EDGE_MARGIN = 12;
@@ -109,23 +110,40 @@ const CodeRefCopyButton: React.FC<CodeRefCopyButtonProps> = ({
   );
 };
 
-export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
+interface NodeContentPopoverInnerProps extends NodeContentPopoverProps {
+  contentPopoverNodeId: string;
+}
+
+export const NodeContentPopover: React.FC<NodeContentPopoverProps> = (props) => {
+  const { activeNodeIdOverride, suppress = false } = props;
+  const storeContentPopoverNodeId = useFlowStore((s) =>
+    activeNodeIdOverride === undefined ? s.contentPopoverNodeId : null
+  );
+  const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
+  const isPresenting = usePresentationStore((s) => s.isPresenting);
+  const contentPopoverNodeId =
+    activeNodeIdOverride !== undefined ? activeNodeIdOverride : storeContentPopoverNodeId;
+
+  if (suppress || isSpacePanning || isPresenting || !contentPopoverNodeId) return null;
+  return (
+    <NodeContentPopoverInner
+      {...props}
+      contentPopoverNodeId={contentPopoverNodeId}
+    />
+  );
+};
+
+const NodeContentPopoverInner: React.FC<NodeContentPopoverInnerProps> = ({
   containerRef,
   onMouseEnter,
   onMouseLeave,
   nodesOverride,
-  activeNodeIdOverride,
   onDismissOverride,
-  suppress = false,
+  contentPopoverNodeId,
 }) => {
-  const storeNodes = useFlowStore((s) => s.nodes);
-  const storeContentPopoverNodeId = useFlowStore((s) => s.contentPopoverNodeId);
-  const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
+  const storeNodes = useFlowStore((s) => (nodesOverride ? EMPTY_NODES : s.nodes));
   const storeDismissContentPopover = useFlowStore((s) => s.dismissContentPopover);
-  const isPresenting = usePresentationStore((s) => s.isPresenting);
   const nodes = nodesOverride ?? storeNodes;
-  const contentPopoverNodeId =
-    activeNodeIdOverride !== undefined ? activeNodeIdOverride : storeContentPopoverNodeId;
   const dismissContentPopover = onDismissOverride ?? storeDismissContentPopover;
 
   useViewport();
@@ -137,10 +155,7 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
   const [isTechOpen, setIsTechOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const candidate =
-    suppress || isSpacePanning || isPresenting || !contentPopoverNodeId
-      ? undefined
-      : nodes.find((n) => n.id === contentPopoverNodeId);
+  const candidate = nodes.find((n) => n.id === contentPopoverNodeId);
   const candidateDetail =
     candidate && !CONTAINER_NODE_TYPE_SET.has(candidate.type ?? '')
       ? resolveNodeDetail(candidate.data)

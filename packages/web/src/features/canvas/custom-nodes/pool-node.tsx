@@ -15,7 +15,7 @@ import { usePresentationStore } from '../../presentation';
 import { isNodeLocked } from '../utils/node-lock-manager';
 import { refreshPoolOrientationEdges, reorderPoolOrientation } from '../utils/lane-nesting-manager';
 
-export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const { id, data, selected } = props;
   const orientation = data.orientation ?? 'horizontal';
   const isHorizontal = orientation === 'horizontal';
@@ -148,7 +148,7 @@ export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
     <BaseNodeWrapper
       {...props}
       customContent
-      className={`relative w-full h-full rounded-2xl border border-[var(--fs-border)]/80 bg-[var(--fs-surface)]/35 dark:bg-[var(--fs-surface)]/20 backdrop-blur-xs flex flex-col items-stretch overflow-hidden shadow-xs transition-shadow duration-200 ${
+      className={`relative w-full h-full rounded-2xl border border-[var(--fs-border)]/80 bg-[var(--fs-surface)]/45 dark:bg-[var(--fs-surface)]/25 flex flex-col items-stretch overflow-hidden shadow-xs transition-shadow duration-200 ${
         selected ? 'ring-2 ring-[var(--fs-selection-ring)] shadow-md' : 'hover:border-[var(--fs-border)]'
       }`}
     >
@@ -222,4 +222,4 @@ export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
       <div className="relative flex-1 w-full pointer-events-none" />
     </BaseNodeWrapper>
   );
-};
+});

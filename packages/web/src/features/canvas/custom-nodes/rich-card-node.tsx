@@ -82,7 +82,7 @@ const renderMarkdown = (md: string): React.ReactNode[] => {
   return blocks;
 };
 
-export const RichCardNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const RichCardNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const data = props.data;
   const status: RichCardStatus = data.cardStatus ?? 'draft';
   const owner = typeof data.owner === 'string' ? data.owner : '';
@@ -163,4 +163,4 @@ export const RichCardNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => 
       </div>
     </BaseNodeWrapper>
   );
-};
+});

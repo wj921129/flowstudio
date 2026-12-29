@@ -44,7 +44,7 @@ const ArchBadge: React.FC<{ text: string; color: string; className?: string }> =
   </span>
 );
 
-export const ArchNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const ArchNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const kind = props.data.type;
   const Icon = ARCH_ICONS[kind] ?? Boxes;
   const accent = ARCH_ACCENTS[kind] ?? '#6366f1';
@@ -88,11 +88,11 @@ export const ArchNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
       ) : null}
     </BaseNodeWrapper>
   );
-};
+});
 
-export const ArchMicroserviceNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => <ArchNode {...props} />;
-export const ArchGatewayNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => <ArchNode {...props} />;
-export const ArchDbShardNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => <ArchNode {...props} />;
-export const ArchCacheNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => <ArchNode {...props} />;
-export const ArchK8sPodNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => <ArchNode {...props} />;
-export const ArchDockerNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => <ArchNode {...props} />;
+export const ArchMicroserviceNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => <ArchNode {...props} />);
+export const ArchGatewayNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => <ArchNode {...props} />);
+export const ArchDbShardNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => <ArchNode {...props} />);
+export const ArchCacheNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => <ArchNode {...props} />);
+export const ArchK8sPodNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => <ArchNode {...props} />);
+export const ArchDockerNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => <ArchNode {...props} />);

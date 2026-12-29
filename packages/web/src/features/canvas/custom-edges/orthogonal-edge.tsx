@@ -29,14 +29,16 @@ import {
   pickOverlapRepresentative,
   type EdgeOverlapSegment,
 } from './edge-overlap-utils';
-import { useFlowStore } from '../../../stores/flow-store';
+import { useFlowStore, getViewportZoom } from '../../../stores/flow-store';
 import { usePresentationStore } from '../../presentation';
 import { useEdgeRoutingManager, type ComputedEdgeRoute } from './edge-routing-manager';
+import { useCanvasEdgeFocusState, useCanvasFocusMarkerId } from '../context/canvas-focus-store';
 import { InlineTextEditor } from '../custom-nodes/inline-text-editor';
 
 export const FLOW_DOT_SPEED_PX_PER_SEC = 160;
 export const FLOW_DOT_INTERVAL_SEC = 0.5;
 export const FLOW_DOT_MAX_COUNT = 20;
+export const FLOW_DOT_RENDER_MAX_DOTS = 4;
 export const FlowDotEdgeIdsContext = React.createContext<ReadonlySet<string> | null>(null);
 
 export interface FlowDotAnimationSpec {
@@ -176,19 +178,35 @@ function useEdgeChromeState(
   const { screenToFlowPosition } = useReactFlow();
   const [endpointDrag, setEndpointDrag] = useState<EndpointDragState | null>(null);
   const endpointDragEndRef = useRef<() => void>(() => {});
-  const editingEdgeLabelId = useFlowStore((s) => s.editingEdgeLabelId);
-  const setEditingEdgeLabelId = useFlowStore((s) => s.setEditingEdgeLabelId);
-  const selectedEdgeLabelId = useFlowStore((s) => s.selectedEdgeLabelId);
-  const setSelectedEdgeLabelId = useFlowStore((s) => s.setSelectedEdgeLabelId);
-  const selectedEdgeId = useFlowStore((s) => s.selectedEdgeId);
+  const edgeUiFlags = useFlowStore((s) =>
+    (s.isSpacePanning ? 1 : 0) |
+    (s.activeTool === 'pan' ? 2 : 0) |
+    (s.editingEdgeLabelId === id ? 4 : 0) |
+    (s.selectedEdgeLabelId === id ? 8 : 0)
+  );
+  const isSpacePanning = (edgeUiFlags & 1) !== 0;
+  const isPanTool = (edgeUiFlags & 2) !== 0;
+  const isEditingLabel = (edgeUiFlags & 4) !== 0;
+  const isLabelSelected = (edgeUiFlags & 8) !== 0;
+  const setEditingEdgeLabelId = useCallback((nextId: string | null) => {
+    useFlowStore.getState().setEditingEdgeLabelId(nextId);
+  }, []);
+  const setSelectedEdgeLabelId = useCallback((nextId: string | null) => {
+    useFlowStore.getState().setSelectedEdgeLabelId(nextId);
+  }, []);
+  const edgeFocusState = useCanvasEdgeFocusState(id);
+  const focusMarkerId = useCanvasFocusMarkerId();
   const flowDotEdgeIds = React.useContext(FlowDotEdgeIdsContext);
-  const showFlowDots = Boolean(flowDotEdgeIds?.has(id));
-  const activeTool = useFlowStore((s) => s.activeTool);
-  const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
+  const isFocusEdge = edgeFocusState === 'focus-smil' || edgeFocusState === 'focus-dash';
+  const isDimmedByFocus = edgeFocusState === 'dim';
+  const flowDotMode: 'none' | 'smil' | 'dash' =
+    edgeFocusState === 'focus-smil' || (edgeFocusState === 'none' && Boolean(flowDotEdgeIds?.has(id)))
+      ? 'smil'
+      : edgeFocusState === 'focus-dash'
+      ? 'dash'
+      : 'none';
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
-  const isPanOrLocked = isSpacePanning || isReadOnly || activeTool === 'pan';
-  const isEditingLabel = editingEdgeLabelId === id;
-  const isLabelSelected = selectedEdgeLabelId === id;
+  const isPanOrLocked = isSpacePanning || isReadOnly || isPanTool;
   const [labelDraft, setLabelDraft] = useState(data?.label || '');
 
   useEffect(() => {
@@ -201,27 +219,49 @@ function useEdgeChromeState(
   const incomingStroke = typeof style?.stroke === 'string' ? style.stroke : undefined;
   const isTransientHighlightStroke =
     incomingStroke === '#6366f1' || Boolean(incomingStroke?.includes('--fs-selection-ring'));
+  const hasCustomColor = Boolean(
+    edgeStyleData?.strokeColor ||
+      (incomingStroke && !isTransientHighlightStroke && incomingStroke !== 'var(--fs-edge-focus-stroke)')
+  );
+  const focusStroke = 'var(--fs-edge-focus-stroke, #475569)';
   const baseStrokeWidth = typeof edgeStyleData?.strokeWidth === 'number' ? edgeStyleData.strokeWidth : 1.5;
+  const incomingWidth = typeof style?.strokeWidth === 'number' ? style.strokeWidth : baseStrokeWidth;
   const strokeColor =
     selected && incomingStroke !== '#6366f1'
       ? 'var(--fs-selection-ring)'
       : isTransientHighlightStroke
       ? incomingStroke!
+      : isFocusEdge && !hasCustomColor
+      ? focusStroke
       : edgeStyleData?.strokeColor
       ? String(edgeStyleData.strokeColor)
       : incomingStroke || 'var(--fs-edge-stroke)';
-  const strokeWidth = selected ? Math.max(baseStrokeWidth, 2) : baseStrokeWidth;
+  const strokeWidth = isFocusEdge
+    ? Math.max(incomingWidth + 1.5, 3)
+    : selected
+    ? Math.max(baseStrokeWidth, 2)
+    : baseStrokeWidth;
   const strokeDasharray = getEdgeDashArray(edgeStyleData?.strokeStyle);
   const isHoverFocusedEdge =
-    incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 3);
+    isFocusEdge || incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 3);
 
   const mergedStyle: React.CSSProperties = {
     ...style,
     stroke: strokeColor,
     strokeWidth,
     strokeDasharray,
+    ...(isFocusEdge
+      ? { opacity: 1, transition: 'opacity 0.16s ease, stroke-width 0.16s ease' }
+      : isDimmedByFocus
+      ? { opacity: style.opacity ?? 0.5, transition: 'opacity 0.16s ease, stroke-width 0.16s ease' }
+      : {}),
     ...(edgeStyleData?.strokeStyle === 'dotted' ? { strokeLinecap: 'round' as const } : {}),
   };
+
+  const effectiveMarkerEnd =
+    isFocusEdge && !selected && !isTransientHighlightStroke && !hasCustomColor && markerEnd
+      ? `url(#${focusMarkerId})`
+      : markerEnd;
 
   const resolvedMarkerEnd = markerEnd
     ? typeof markerEnd === 'object' && markerEnd !== null
@@ -362,8 +402,8 @@ function useEdgeChromeState(
     activeTargetDirection,
     dockSource,
     dockTarget,
-    selectedEdgeId,
-    showFlowDots,
+    effectiveMarkerEnd,
+    flowDotMode,
     isPanOrLocked,
     isEditingLabel,
     isLabelSelected,
@@ -397,7 +437,7 @@ interface EdgeChromeViewProps {
   onResetWaypoints?: (e: React.MouseEvent | React.PointerEvent) => void;
 }
 
-const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
+const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
   edgeProps,
   chrome,
   computedRoute,
@@ -408,7 +448,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
   onSegmentPointerDown,
   onResetWaypoints,
 }) => {
-  const { id, markerEnd, markerStart, data, selected, interactionWidth } = edgeProps;
+  const { id, markerStart, data, selected, interactionWidth } = edgeProps;
   const {
     screenToFlowPosition,
     endpointDrag,
@@ -416,7 +456,8 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
     isDraggingTargetEnd,
     activeSourcePos,
     activeTargetPos,
-    showFlowDots,
+    effectiveMarkerEnd,
+    flowDotMode,
     isPanOrLocked,
     isEditingLabel,
     isLabelSelected,
@@ -455,9 +496,9 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
   }, [polylinePoints]);
 
   const flowDotSpec = useMemo(() => {
-    if (!showFlowDots || totalPathLength <= 4) return null;
+    if (flowDotMode !== 'smil' || totalPathLength <= 4) return null;
     return computeFlowDotAnimationSpec(totalPathLength);
-  }, [showFlowDots, totalPathLength]);
+  }, [flowDotMode, totalPathLength]);
 
   const activeRatio = dragLabelRatio ?? (typeof data?.labelRatio === 'number' ? data.labelRatio : null);
   const resolvedLabelPos = useMemo(
@@ -533,7 +574,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
         id={id}
         path={edgePath}
         style={mergedStyle}
-        markerEnd={markerEnd}
+        markerEnd={effectiveMarkerEnd}
         markerStart={markerStart}
         interactionWidth={mergedStyle?.pointerEvents === 'none' ? 0 : interactionWidth}
       />
@@ -551,43 +592,63 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
         />
       ))}
 
-      {flowDotSpec && !endpointDrag && (
+      {flowDotMode === 'smil' && flowDotSpec && !endpointDrag && (
         <g className="fs-edge-flow-dot" style={{ pointerEvents: 'none' }}>
-          {Array.from({ length: flowDotSpec.dotCount }, (_, i) => {
-            const beginSec = `${Number((i * flowDotSpec.step).toFixed(3))}s`;
-            const durSec = `${flowDotSpec.cycleDur}s`;
-            const tActive = Number(flowDotSpec.activeRatio.toFixed(4));
-            const tFade = Math.min(0.9999, Number((tActive + 0.0005).toFixed(4)));
-            const useHoldPhase = tActive < 0.999;
-            return (
-              <circle
-                key={`${id}-${edgePath}-${i}`}
-                r={3.5}
-                fill="var(--fs-selection-ring, #2563eb)"
-                stroke="var(--fs-surface, #ffffff)"
-                strokeWidth={1.2}
-                opacity={0}
-              >
-                <animateMotion
-                  dur={durSec}
-                  begin={beginSec}
-                  repeatCount="indefinite"
-                  path={edgePath}
-                  calcMode="linear"
-                  {...(useHoldPhase ? { keyPoints: '0;1;1', keyTimes: `0;${tActive};1` } : {})}
-                />
-                <animate
-                  attributeName="opacity"
-                  dur={durSec}
-                  begin={beginSec}
-                  repeatCount="indefinite"
-                  values={useHoldPhase ? '1;1;0;0' : '1;1'}
-                  keyTimes={useHoldPhase ? `0;${tActive};${tFade};1` : '0;1'}
-                />
-              </circle>
-            );
-          })}
+          {(() => {
+            const renderDotCount = Math.min(flowDotSpec.dotCount, FLOW_DOT_RENDER_MAX_DOTS);
+            const renderStep =
+              renderDotCount < flowDotSpec.dotCount
+                ? Number((flowDotSpec.cycleDur / renderDotCount).toFixed(4))
+                : flowDotSpec.step;
+            return Array.from({ length: renderDotCount }, (_, i) => {
+              const beginSec = `${Number((i * renderStep).toFixed(3))}s`;
+              const durSec = `${flowDotSpec.cycleDur}s`;
+              const tActive = Number(flowDotSpec.activeRatio.toFixed(4));
+              const tFade = Math.min(0.9999, Number((tActive + 0.0005).toFixed(4)));
+              const useHoldPhase = tActive < 0.999;
+              return (
+                <circle
+                  key={`${id}-${edgePath}-${i}`}
+                  r={3.5}
+                  fill="var(--fs-selection-ring, #2563eb)"
+                  stroke="var(--fs-surface, #ffffff)"
+                  strokeWidth={1.2}
+                  opacity={0}
+                >
+                  <animateMotion
+                    dur={durSec}
+                    begin={beginSec}
+                    repeatCount="indefinite"
+                    path={edgePath}
+                    calcMode="linear"
+                    {...(useHoldPhase ? { keyPoints: '0;1;1', keyTimes: `0;${tActive};1` } : {})}
+                  />
+                  <animate
+                    attributeName="opacity"
+                    dur={durSec}
+                    begin={beginSec}
+                    repeatCount="indefinite"
+                    values={useHoldPhase ? '1;1;0;0' : '1;1'}
+                    keyTimes={useHoldPhase ? `0;${tActive};${tFade};1` : '0;1'}
+                  />
+                </circle>
+              );
+            });
+          })()}
         </g>
+      )}
+
+      {flowDotMode === 'dash' && !endpointDrag && (
+        <path
+          className="fs-edge-flow-dash"
+          d={edgePath}
+          fill="none"
+          stroke="var(--fs-selection-ring, #2563eb)"
+          strokeWidth={Math.max(strokeWidth, 2.5)}
+          strokeDasharray="6 12"
+          strokeLinecap="round"
+          style={{ pointerEvents: 'none', opacity: 0.9 }}
+        />
       )}
 
       {selected && !isEditingLabel && !isPanOrLocked && !endpointDrag && draggableSegments.length > 0 && (
@@ -760,9 +821,9 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
       </EdgeLabelRenderer>
     </>
   );
-};
+});
 
-const StraightEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+const StraightEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = React.memo((props) => {
   const chrome = useEdgeChromeState(props);
   const { dockSource, dockTarget } = chrome;
 
@@ -787,12 +848,12 @@ const StraightEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
       segmentHandles={EMPTY_SEGMENT_HANDLES}
     />
   );
-};
+});
 
-const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = React.memo((props) => {
   const { id, source, target, data } = props;
   const { manager, isScoped } = useEdgeRoutingManager();
-  if (!isScoped && manager.getObstacles().length === 0) {
+  if (!isScoped && !manager.hasObstacles()) {
     const currentNodes = useFlowStore.getState().nodes;
     if (currentNodes.length > 0) manager.updateNodes(currentNodes);
   }
@@ -818,7 +879,6 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
     activeTargetDirection,
     dockSource,
     dockTarget,
-    selectedEdgeId,
     isPanOrLocked,
     isHoverFocusedEdge,
   } = chrome;
@@ -862,14 +922,22 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
     [dockSource.x, dockSource.y, dockTarget.x, dockTarget.y, computedRoute.waypoints]
   );
 
+  const rawOverlaps = useMemo(
+    () => manager.getOverlapsForEdge(id),
+    [manager, id, overlapVer, computedRoute.path]
+  );
+  const hasOverlaps = rawOverlaps.length > 0;
+  const overlapPrioritySelected = useFlowStore((s) =>
+    hasOverlaps && s.selectedEdgeId ? s.selectedEdgeId : null
+  );
+
   const overlapSegments = useMemo(() => {
-    const all = manager.getOverlapsForEdge(id);
-    if (all.length === 0) return EMPTY_OVERLAPS;
-    const priorityIds = selectedEdgeId ? new Set([selectedEdgeId]) : undefined;
-    return all.filter(
+    if (!hasOverlaps) return EMPTY_OVERLAPS;
+    const priorityIds = overlapPrioritySelected ? new Set([overlapPrioritySelected]) : undefined;
+    return rawOverlaps.filter(
       (seg) => isHoverFocusedEdge || pickOverlapRepresentative(seg.edgeIds, priorityIds) === id
     );
-  }, [manager, id, overlapVer, computedRoute.path, selectedEdgeId, isHoverFocusedEdge]);
+  }, [rawOverlaps, hasOverlaps, overlapPrioritySelected, id, isHoverFocusedEdge]);
 
   const segmentHandles = useMemo<SegmentHandle[]>(() => {
     if (polylinePoints.length <= 2) return EMPTY_SEGMENT_HANDLES;
@@ -922,7 +990,7 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
         moved = true;
         const cur = screenToFlowPosition({ x: moveEvent.clientX, y: moveEvent.clientY });
         const offset = axis === 'h' ? cur.y - start.y : cur.x - start.x;
-        const zoom = useFlowStore.getState().viewportZoom || 1;
+        const zoom = getViewportZoom() || 1;
         const snapThreshold = moveEvent.altKey
           ? 0
           : Math.min(12, Math.max(5, SEGMENT_MERGE_SNAP_THRESHOLD / Math.max(0.25, zoom)));
@@ -992,9 +1060,9 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
       onResetWaypoints={handleResetWaypoints}
     />
   );
-};
+});
 
-const BraceEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+const BraceEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = React.memo((props) => {
   const chrome = useEdgeChromeState(props);
   const { dockSource, dockTarget, activeSourceDirection, activeTargetDirection } = chrome;
 
@@ -1014,11 +1082,11 @@ const BraceEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
       segmentHandles={EMPTY_SEGMENT_HANDLES}
     />
   );
-};
+});
 
-export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = (props) => {
+export const OrthogonalEdge: React.FC<EdgeProps<Edge<FlowEdgeData>>> = React.memo((props) => {
   const edgeLike = { type: props.type, data: props.data };
   if (isStraightEdge(edgeLike)) return <StraightEdgeView {...props} />;
   if (isBraceEdge(edgeLike)) return <BraceEdgeView {...props} />;
   return <OrthogonalEdgeView {...props} />;
-};
+});

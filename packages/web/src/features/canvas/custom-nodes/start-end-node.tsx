@@ -8,8 +8,8 @@ import type { NodeProps, Node } from '@xyflow/react';
 import type { FlowNodeData } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 
-export const StartEndNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const StartEndNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   return (
     <BaseNodeWrapper {...props} className="rounded-full border border-[var(--fs-node-border)]" />
   );
-};
+});

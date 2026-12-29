@@ -21,12 +21,17 @@ import { useGroupViewStore } from '../../stores/group-view-store';
 import { usePresentationStore } from '../presentation';
 import { nodeTypes } from './custom-nodes';
 import { GroupPortalNode } from './custom-nodes/group-portal-node';
-import { edgeTypes, EdgeRoutingManager, EdgeRoutingManagerContext, FlowDotEdgeIdsContext } from './custom-edges';
+import { edgeTypes, EdgeRoutingManager, EdgeRoutingManagerContext } from './custom-edges';
+import {
+  CanvasFocusStoreContext,
+  createCanvasFocusStore,
+  type CanvasFocusStoreApi,
+} from './context/canvas-focus-store';
 import { NodeContentPopover } from './node-content-popover';
 import { buildGroupPipGraph, computePipNodeMoveDelta } from './utils/group-pip-projection';
 import { computeGroupStats } from './utils/group-view-projection';
 import { deriveDisplayNodes, type DisplayNodeCacheEntry } from './utils/display-nodes';
-import { computeHoverFocus, computeSelectedChainFocus, decorateFocusEdges, resolveActiveFocus } from './utils/canvas-focus';
+import { computeSelectedChainFocus } from './utils/canvas-focus';
 
 const pipNodeTypes = {
   ...nodeTypes,
@@ -86,10 +91,14 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   const pipCursorClass = isSpacePanning || activeTool === 'pan' ? 'fs-cursor-pan' : '';
   const containerRef = useRef<HTMLDivElement>(null);
   const [pipPopoverNodeId, setPipPopoverNodeId] = useState<string | null>(null);
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [draftPositions, setDraftPositions] = useState<Record<string, XYPosition>>({});
   const routingManager = useMemo(() => new EdgeRoutingManager(), []);
+  const pipFocusStoreRef = useRef<CanvasFocusStoreApi | null>(null);
+  if (!pipFocusStoreRef.current) {
+    pipFocusStoreRef.current = createCanvasFocusStore('fs-edge-focus-arrow-pip');
+  }
+  const pipFocusStore = pipFocusStoreRef.current;
   const displayNodeCacheRef = useRef<Map<string, DisplayNodeCacheEntry>>(new Map());
   const hoverPopoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverPopoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -181,20 +190,24 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
     setPipPopoverNodeId(null);
   }, [clearHoverPopoverTimers]);
 
-  const hoverFocus = useMemo(
-    () => computeHoverFocus(renderedNodes, pipEdges, hoveredNodeId),
-    [renderedNodes, pipEdges, hoveredNodeId],
-  );
-
   const selectedChainFocus = useMemo(
     () => computeSelectedChainFocus(renderedNodes, pipEdges, selectedNodeId),
     [renderedNodes, pipEdges, selectedNodeId],
   );
 
-  const activeFocus = useMemo(
-    () => resolveActiveFocus(hoverFocus, selectedChainFocus, hoveredNodeId, selectedNodeId),
-    [hoverFocus, selectedChainFocus, hoveredNodeId, selectedNodeId],
-  );
+  useEffect(() => {
+    pipFocusStore.getState().syncGraph(renderedNodes, pipEdges);
+  }, [pipFocusStore, renderedNodes, pipEdges]);
+
+  useEffect(() => {
+    pipFocusStore.getState().setSelectedChainFocus(selectedChainFocus, selectedNodeId);
+  }, [pipFocusStore, selectedChainFocus, selectedNodeId]);
+
+  useEffect(() => {
+    return () => {
+      pipFocusStore.getState().dispose();
+    };
+  }, [pipFocusStore]);
 
   const displayPipNodes = useMemo(
     () =>
@@ -204,16 +217,10 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
           hasSpotlightDim: false,
           spotlightResult: null,
           isReadOnly,
-          hoverFocusNodeIds: activeFocus?.nodeIds ?? null,
         },
         displayNodeCacheRef.current,
       ),
-    [renderedNodes, isReadOnly, activeFocus],
-  );
-
-  const displayPipEdges = useMemo(
-    () => decorateFocusEdges(pipEdges, activeFocus),
-    [pipEdges, activeFocus],
+    [renderedNodes, isReadOnly],
   );
 
   useEffect(() => {
@@ -234,24 +241,24 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
 
   useEffect(() => {
     if (!isSpacePanning) return;
-    setHoveredNodeId(null);
+    pipFocusStore.getState().clearHoverImmediate();
     clearHoverPopoverTimers();
     isPointerInPopoverRef.current = false;
     setPipPopoverNodeId(null);
-  }, [isSpacePanning, clearHoverPopoverTimers]);
+  }, [isSpacePanning, pipFocusStore, clearHoverPopoverTimers]);
 
   useEffect(() => {
     clearHoverPopoverTimers();
     isPointerInPopoverRef.current = false;
     setDraftPositions({});
     setPipPopoverNodeId(null);
-    setHoveredNodeId(null);
+    pipFocusStore.getState().clearHoverImmediate();
     setSelectedNodeId(null);
     const raf = requestAnimationFrame(() => {
       fitView({ padding: 0.16, duration: 200 });
     });
     return () => cancelAnimationFrame(raf);
-  }, [groupId, fitView, clearHoverPopoverTimers]);
+  }, [groupId, fitView, pipFocusStore, clearHoverPopoverTimers]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange[]) => {
@@ -334,43 +341,44 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   const handleNodeMouseEnter = useCallback(
     (_event: React.MouseEvent, node: { id: string; type?: string }) => {
       if (useFlowStore.getState().isSpacePanning) return;
-      setHoveredNodeId(node.id);
+      pipFocusStore.getState().scheduleHover(node.id);
       if (node.type === 'group-portal') {
         scheduleClosePipPopover();
         return;
       }
       scheduleOpenPipPopover(node.id);
     },
-    [scheduleOpenPipPopover, scheduleClosePipPopover],
+    [pipFocusStore, scheduleOpenPipPopover, scheduleClosePipPopover],
   );
 
   const handleNodeMouseLeave = useCallback(
     (_event: React.MouseEvent, node: { id: string }) => {
-      setHoveredNodeId((prev) => (prev === node.id ? null : prev));
+      pipFocusStore.getState().clearHoverIfMatch(node.id);
       scheduleClosePipPopover();
     },
-    [scheduleClosePipPopover],
+    [pipFocusStore, scheduleClosePipPopover],
   );
 
   const handleNodeDragStart = useCallback(() => {
-    setHoveredNodeId(null);
+    pipFocusStore.getState().clearHoverImmediate();
     clearHoverPopoverTimers();
     isPointerInPopoverRef.current = false;
     setPipPopoverNodeId(null);
-  }, [clearHoverPopoverTimers]);
+  }, [pipFocusStore, clearHoverPopoverTimers]);
 
   const handleMoveStart = useCallback(() => {
+    pipFocusStore.getState().clearHoverImmediate();
     clearHoverPopoverTimers();
     isPointerInPopoverRef.current = false;
     setPipPopoverNodeId(null);
-  }, [clearHoverPopoverTimers]);
+  }, [pipFocusStore, clearHoverPopoverTimers]);
 
   const handleContainerMouseLeave = useCallback(() => {
-    setHoveredNodeId(null);
+    pipFocusStore.getState().clearHoverImmediate();
     clearHoverPopoverTimers();
     isPointerInPopoverRef.current = false;
     setPipPopoverNodeId(null);
-  }, [clearHoverPopoverTimers]);
+  }, [pipFocusStore, clearHoverPopoverTimers]);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: { id: string; type?: string; data?: Record<string, unknown> }) => {
@@ -391,15 +399,37 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
 
   return (
     <EdgeRoutingManagerContext.Provider value={routingManager}>
-      <FlowDotEdgeIdsContext.Provider value={activeFocus?.edgeIds ?? null}>
+      <CanvasFocusStoreContext.Provider value={pipFocusStore}>
       <div
         ref={containerRef}
         onMouseLeave={handleContainerMouseLeave}
         className="relative flex-1 min-h-0 w-full bg-[var(--fs-canvas-bg)]"
       >
+        <svg width={0} height={0} style={{ position: 'absolute', pointerEvents: 'none' }} aria-hidden="true">
+          <defs>
+            <marker
+              id="fs-edge-focus-arrow-pip"
+              viewBox="-10 -10 20 20"
+              markerWidth="12.5"
+              markerHeight="12.5"
+              refX="0"
+              refY="0"
+              orient="auto-start-reverse"
+            >
+              <polyline
+                points="-5,-4 0,0 -5,4 -5,-4"
+                fill="var(--fs-edge-focus-stroke, #475569)"
+                stroke="var(--fs-edge-focus-stroke, #475569)"
+                strokeWidth="1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </marker>
+          </defs>
+        </svg>
         <ReactFlow
           nodes={displayPipNodes}
-          edges={displayPipEdges}
+          edges={pipEdges}
           nodeTypes={pipNodeTypes}
           edgeTypes={edgeTypes}
           proOptions={{ hideAttribution: true }}
@@ -437,7 +467,7 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
           onDismissOverride={handleDismissPopover}
         />
       </div>
-      </FlowDotEdgeIdsContext.Provider>
+      </CanvasFocusStoreContext.Provider>
     </EdgeRoutingManagerContext.Provider>
   );
 };
@@ -448,6 +478,17 @@ export interface GroupPipOverlayProps {
 
 export const GroupPipOverlay: React.FC<GroupPipOverlayProps> = ({ orientation = 'vertical' }) => {
   const activePipGroupId = useGroupViewStore((s) => s.activePipGroupId);
+  const isPresenting = usePresentationStore((s) => s.isPresenting);
+  if (!activePipGroupId || isPresenting) return null;
+  return <GroupPipOverlayContent activePipGroupId={activePipGroupId} orientation={orientation} />;
+};
+
+interface GroupPipOverlayContentProps {
+  activePipGroupId: string;
+  orientation: 'vertical' | 'horizontal';
+}
+
+const GroupPipOverlayContent: React.FC<GroupPipOverlayContentProps> = ({ activePipGroupId, orientation }) => {
   const isPipMaximized = useGroupViewStore((s) => s.isPipMaximized);
   const closePip = useGroupViewStore((s) => s.closePip);
   const togglePipMaximized = useGroupViewStore((s) => s.togglePipMaximized);
@@ -456,22 +497,21 @@ export const GroupPipOverlay: React.FC<GroupPipOverlayProps> = ({ orientation = 
   const nodes = useFlowStore((s) => s.nodes);
   const edges = useFlowStore((s) => s.edges);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
-  const isPresenting = usePresentationStore((s) => s.isPresenting);
 
   const allGroups = useMemo(() => nodes.filter((n) => n.type === 'group'), [nodes]);
   const statsMap = useMemo(() => computeGroupStats(nodes, edges), [nodes, edges]);
   const pipGraph = useMemo(
-    () => (activePipGroupId ? buildGroupPipGraph(activePipGroupId, nodes, edges, orientation) : null),
+    () => buildGroupPipGraph(activePipGroupId, nodes, edges, orientation),
     [activePipGroupId, nodes, edges, orientation],
   );
 
   useEffect(() => {
-    if (activePipGroupId && !pipGraph) {
+    if (!pipGraph) {
       closePip();
     }
-  }, [activePipGroupId, pipGraph, closePip]);
+  }, [pipGraph, closePip]);
 
-  if (!activePipGroupId || isPresenting || !pipGraph) return null;
+  if (!pipGraph) return null;
 
   const { groupNode } = pipGraph;
   const stats = statsMap.get(groupNode.id);
@@ -491,7 +531,7 @@ export const GroupPipOverlay: React.FC<GroupPipOverlayProps> = ({ orientation = 
       onClick={(e) => {
         if (e.target === e.currentTarget) closePip();
       }}
-      className={`absolute inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-xs ${
+      className={`absolute inset-0 z-50 flex items-center justify-center bg-slate-950/45 ${
         isPipMaximized ? 'p-0' : 'p-4'
       }`}
     >

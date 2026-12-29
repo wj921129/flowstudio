@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   COLLAPSED_GROUP_HEIGHT,
   COLLAPSED_GROUP_WIDTH,
@@ -13,7 +13,20 @@ import {
   type FlowNode,
 } from '@flowstudio/shared';
 import { resolveCollapsedGroupIds, useGroupViewStore } from '../src/stores/group-view-store';
-import { deriveGroupViewProjection, syncCompactMovedEdgeWaypoints } from '../src/features/canvas/utils/group-view-projection';
+import {
+  applyCompactPositionOverrides,
+  deriveGroupViewBaseProjection,
+  deriveGroupViewProjection,
+  stabilizeGroupStatsMap,
+  syncCompactMovedEdgeWaypoints,
+} from '../src/features/canvas/utils/group-view-projection';
+import {
+  createCanvasFocusStore,
+  FLOW_DOT_SMIL_EDGE_LIMIT,
+  HOVER_FOCUS_DEBOUNCE_MS,
+  selectCanvasEdgeFocusState,
+  selectCanvasNodeFocusState,
+} from '../src/features/canvas/context/canvas-focus-store';
 import { deriveDisplayNodes } from '../src/features/canvas/utils/display-nodes';
 import { buildGroupPipGraph, computePipNodeMoveDelta } from '../src/features/canvas/utils/group-pip-projection';
 import { EdgeRoutingManager } from '../src/features/canvas/custom-edges/edge-routing-manager';
@@ -508,5 +521,114 @@ describe('group view store, projection, and PiP', () => {
     store.setCompactOrigin({ x: 50, y: 50 });
     store.syncDiagram('d-origin-2');
     expect(useGroupViewStore.getState().compactOrigin).toBeNull();
+  });
+
+  it('keeps unmoved node and unrelated edge references stable during two-stage compact overrides and stabilizes group stats', () => {
+    const mixedEdges: FlowEdge[] = [
+      ...sampleEdges,
+      {
+        id: 'e-b-inner',
+        source: 'b1',
+        target: 'b2',
+        type: 'orthogonal',
+        data: { kind: 'next', waypoints: [{ x: 120, y: 540 }] },
+      },
+    ];
+    const base = deriveGroupViewBaseProjection(
+      sampleNodes,
+      mixedEdges,
+      new Set(['grp-1']),
+      'vertical',
+      new Set(['grp-1']),
+    );
+    const moveCollapsed = applyCompactPositionOverrides(base, { 'grp-1': { x: 400, y: 200 } });
+    expect(moveCollapsed.edges).toBe(base.edges);
+    expect(moveCollapsed.nodes.find((n) => n.id === 'entry')).toBe(base.nodes.find((n) => n.id === 'entry'));
+    expect(moveCollapsed.nodes.find((n) => n.id === 'grp-2')).toBe(base.nodes.find((n) => n.id === 'grp-2'));
+    expect(moveCollapsed.nodes.find((n) => n.id === 'grp-1')?.position).toEqual({ x: 400, y: 200 });
+
+    const baseExpanded = deriveGroupViewBaseProjection(
+      sampleNodes,
+      mixedEdges,
+      new Set(['grp-1']),
+      'vertical',
+      new Set(['grp-2']),
+    );
+    const baseG2 = baseExpanded.baseNodePosById.get('grp-2')!;
+    const moveExpanded = applyCompactPositionOverrides(baseExpanded, {
+      'grp-2': { x: baseG2.x + 60, y: baseG2.y + 40 },
+    });
+    expect(moveExpanded.edges.find((e) => e.id === 'e1')).toBe(baseExpanded.edges.find((e) => e.id === 'e1'));
+    const shiftedInner = moveExpanded.edges.find((e) => e.id === 'e-b-inner')!;
+    const origInner = baseExpanded.edges.find((e) => e.id === 'e-b-inner')!;
+    expect(shiftedInner.data?.waypoints).toEqual(
+      origInner.data?.waypoints?.map((pt) => ({ x: pt.x + 60, y: pt.y + 40 })),
+    );
+
+    const movedNodes = sampleNodes.map((n) =>
+      n.id === 'entry' ? { ...n, position: { x: 300, y: 300 } } : n,
+    );
+    const base2 = deriveGroupViewBaseProjection(
+      movedNodes,
+      mixedEdges,
+      new Set(['grp-1']),
+      'vertical',
+      undefined,
+      null,
+      base.groupStatsMap,
+    );
+    expect(base2.groupStatsMap).toBe(base.groupStatsMap);
+    expect(stabilizeGroupStatsMap(new Map(base.groupStatsMap), base.groupStatsMap)).toBe(base.groupStatsMap);
+  });
+
+  it('debounces hover focus, downgrades large edge sets to dash animation, keeps parents un-dimmed, and tracks hasObstacles', () => {
+    const manager = new EdgeRoutingManager();
+    expect(manager.hasObstacles()).toBe(false);
+    manager.updateNodes([sampleNodes[0]]);
+    expect(manager.hasObstacles()).toBe(true);
+
+    vi.useFakeTimers();
+    const focusStore = createCanvasFocusStore('fs-edge-focus-arrow-test');
+    try {
+      let notifications = 0;
+      const unsub = focusStore.subscribe(() => notifications++);
+      focusStore.getState().syncGraph(sampleNodes, sampleEdges);
+
+      focusStore.getState().scheduleHover('a1');
+      focusStore.getState().clearHoverIfMatch('a1');
+      vi.advanceTimersByTime(HOVER_FOCUS_DEBOUNCE_MS + 10);
+      expect(notifications).toBe(0);
+      expect(focusStore.getState().activeFocus).toBeNull();
+
+      focusStore.getState().scheduleHover('a1');
+      vi.advanceTimersByTime(HOVER_FOCUS_DEBOUNCE_MS);
+      expect(notifications).toBe(1);
+      expect(selectCanvasNodeFocusState(focusStore.getState(), 'a1')).toBe('focus');
+      expect(selectCanvasNodeFocusState(focusStore.getState(), 'grp-1')).toBe('none');
+      expect(selectCanvasNodeFocusState(focusStore.getState(), 'b1')).toBe('dim');
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'e1')).toBe('focus-smil');
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'e3')).toBe('dim');
+
+      const largeNodes: FlowNode[] = [
+        { id: 'hub', type: 'decision', position: { x: 0, y: 0 }, data: { label: 'Hub', type: 'decision' } },
+      ];
+      const largeEdges: FlowEdge[] = [];
+      for (let i = 0; i < FLOW_DOT_SMIL_EDGE_LIMIT + 1; i++) {
+        const nid = `leaf-${i}`;
+        largeNodes.push({ id: nid, type: 'process', position: { x: 200, y: i * 80 }, data: { label: nid, type: 'process' } });
+        largeEdges.push({ id: `le-${i}`, source: 'hub', target: nid, type: 'orthogonal', data: { kind: 'branch' } });
+      }
+      focusStore.getState().syncGraph(largeNodes, largeEdges);
+      focusStore.getState().scheduleHover('hub', 0);
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'le-0')).toBe('focus-dash');
+
+      focusStore.getState().setSuppressed(true);
+      expect(focusStore.getState().activeFocus).toBeNull();
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'le-0')).toBe('none');
+      unsub();
+    } finally {
+      focusStore.getState().dispose();
+      vi.useRealTimers();
+    }
   });
 });

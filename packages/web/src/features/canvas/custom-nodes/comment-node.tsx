@@ -8,7 +8,7 @@ import type { NodeProps, Node } from '@xyflow/react';
 import type { FlowNodeData } from '@flowstudio/shared';
 import { BaseNodeWrapper } from './base-node-wrapper';
 
-export const CommentNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const CommentNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   return (
     <BaseNodeWrapper
       {...props}
@@ -17,4 +17,4 @@ export const CommentNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
       <div className="absolute top-0 right-0 w-3 h-3 bg-[var(--fs-note-border)] rounded-bl pointer-events-none" />
     </BaseNodeWrapper>
   );
-};
+});

@@ -2,9 +2,17 @@ import React from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { useGroupViewStore } from '../../../stores/group-view-store';
+import { useCanvasNodeFocusState } from '../context/canvas-focus-store';
 import type { GroupPortalData } from '../utils/group-pip-projection';
 
-export const GroupPortalNode: React.FC<NodeProps<Node<GroupPortalData>>> = ({ data }) => {
+export const GroupPortalNode: React.FC<NodeProps<Node<GroupPortalData>>> = React.memo(({ id, data }) => {
+  const hoverFocusState = useCanvasNodeFocusState(id);
+  const hoverFocusClass =
+    hoverFocusState === 'focus'
+      ? 'fs-node-hover-focus'
+      : hoverFocusState === 'dim'
+      ? 'fs-node-hover-dim'
+      : '';
   const isInlet = data.portalKind === 'inlet';
   const canJump = Boolean(data.targetGroupId);
   const labelHint =
@@ -22,7 +30,7 @@ export const GroupPortalNode: React.FC<NodeProps<Node<GroupPortalData>>> = ({ da
         }
       }}
       title={canJump ? `点击跳转至「${data.ownerTitle}」画中画` : data.ownerTitle}
-      className={`fs-node-surface relative w-full h-full rounded-full border border-dashed px-3 flex items-center gap-1.5 text-[11px] bg-[var(--fs-surface)]/95 shadow-xs select-none ${
+      className={`fs-node-shell fs-node-surface relative w-full h-full rounded-full border border-dashed px-3 flex items-center gap-1.5 text-[11px] bg-[var(--fs-surface)]/95 shadow-xs select-none ${hoverFocusClass} ${
         isInlet
           ? 'border-sky-500/60 text-sky-700 dark:text-sky-300'
           : 'border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
@@ -42,4 +50,4 @@ export const GroupPortalNode: React.FC<NodeProps<Node<GroupPortalData>>> = ({ da
       {canJump && <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />}
     </div>
   );
-};
+});

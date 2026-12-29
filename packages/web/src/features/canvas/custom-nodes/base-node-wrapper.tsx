@@ -25,6 +25,7 @@ import {
 } from '../../../stores/flow-store';
 import { useRemoteNodeSelector } from '../../collaboration/remote-users-store';
 import { usePresentationStore } from '../../presentation';
+import { useCanvasNodeFocusState } from '../context/canvas-focus-store';
 import { InlineTextEditor } from './inline-text-editor';
 
 
@@ -121,14 +122,16 @@ export interface BaseNodeWrapperProps {
   extraHandleIds?: readonly string[];
 }
 
-export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
+const EMPTY_STYLE: React.CSSProperties = {};
+
+export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
   id,
   data,
   selected = false,
   width,
   height,
   className = '',
-  style = {},
+  style = EMPTY_STYLE,
   children,
   customContent = false,
   customHandles,
@@ -157,14 +160,23 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
     // 兼容可能无 ReactFlowProvider 包装的单测上下文
   }
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number; disableSnap: boolean } | null>(null);
+  const prevInternalsSigRef = useRef<string | null>(null);
   const [hoverAnchor, setHoverAnchor] = useState<{
     id: string;
     side: BorderSide;
     offset: number;
   } | null>(null);
-  const activeTool = useFlowStore((s) => s.activeTool);
-  const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
-  const isReconnectingEdge = useFlowStore((s) => s.isReconnectingEdge);
+  const toolFlags = useFlowStore((s) =>
+    (s.isSpacePanning ? 1 : 0) |
+    (s.isReconnectingEdge ? 2 : 0) |
+    (s.activeTool === 'pan' ? 4 : s.activeTool === 'connect' ? 8 : 16)
+  );
+  const isSpacePanning = (toolFlags & 1) !== 0;
+  const isReconnectingEdge = (toolFlags & 2) !== 0;
+  const activeTool = (toolFlags & 4) !== 0 ? 'pan' : (toolFlags & 8) !== 0 ? 'connect' : 'select';
+  const hoverFocusState = useCanvasNodeFocusState(id);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPanOrLocked = isSpacePanning || isReadOnly || activeTool === 'pan';
   const semanticRole = useFlowStore((s) => selectNodeSemanticRole(s.edges, id, data.type, titleText));
@@ -312,7 +324,27 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
   }, [isConnecting, computeHoverAnchor]);
 
   useEffect(() => {
-    if (updateNodeInternals) {
+    return () => {
+      if (hoverRafRef.current !== null) {
+        cancelAnimationFrame(hoverRafRef.current);
+        hoverRafRef.current = null;
+      }
+      pendingPointerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const sig = `${data.type}|${resolvedWidth}|${resolvedHeight}|${customAttachedHandleKeys}|${extraHandleKeys}|${hoverAnchor?.id ?? ''}`;
+    const prevSig = prevInternalsSigRef.current;
+    prevInternalsSigRef.current = sig;
+    if (!updateNodeInternals) return;
+    if (prevSig === null) {
+      if (customAttachedHandleKeys !== '' || extraHandleKeys !== '') {
+        updateNodeInternals(id);
+      }
+      return;
+    }
+    if (prevSig !== sig) {
       updateNodeInternals(id);
     }
   }, [
@@ -355,16 +387,36 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
     ...style,
   };
 
+  const hoverFocusClass =
+    hoverFocusState === 'focus'
+      ? 'fs-node-hover-focus'
+      : hoverFocusState === 'dim'
+      ? 'fs-node-hover-dim'
+      : '';
+
   return (
     <div
       ref={wrapperRef}
-      className={`fs-node-shell ${isTransparentShell ? 'fs-node-svg-shell' : 'fs-node-surface'} group relative flex items-center justify-center select-none w-full h-full transition-shadow duration-150 ${className}`}
+      className={`fs-node-shell ${isTransparentShell ? 'fs-node-svg-shell' : 'fs-node-surface'} group relative flex items-center justify-center select-none w-full h-full transition-shadow duration-150 ${hoverFocusClass} ${className}`}
       style={mergedStyle}
       onDoubleClick={handleDoubleClick}
       onPointerMove={(e) => {
-        if (!isConnecting && !isPanOrLocked) computeHoverAnchor(e.clientX, e.clientY, e.altKey);
+        if (isConnecting || isPanOrLocked || baseHandles.length === 0) return;
+        pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY, disableSnap: e.altKey };
+        if (hoverRafRef.current !== null) return;
+        hoverRafRef.current = requestAnimationFrame(() => {
+          hoverRafRef.current = null;
+          const pending = pendingPointerRef.current;
+          pendingPointerRef.current = null;
+          if (pending) computeHoverAnchor(pending.clientX, pending.clientY, pending.disableSnap);
+        });
       }}
       onPointerLeave={() => {
+        if (hoverRafRef.current !== null) {
+          cancelAnimationFrame(hoverRafRef.current);
+          hoverRafRef.current = null;
+        }
+        pendingPointerRef.current = null;
         if (!isConnecting) setHoverAnchor(null);
       }}
     >
@@ -572,4 +624,4 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = ({
       )}
     </div>
   );
-};
+});

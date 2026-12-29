@@ -42,7 +42,7 @@ const useHeaderEditor = (id: string, label: string, textClassName: string) => {
   return { editing, startEditing, editor };
 };
 
-export const UmlLifelineNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const UmlLifelineNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const titleText = resolveNodeTitle(props.data);
   const { editing, startEditing, editor } = useHeaderEditor(
     props.id,
@@ -68,13 +68,13 @@ export const UmlLifelineNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) 
       </div>
     </BaseNodeWrapper>
   );
-};
+});
 
-export const UmlActivationNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => (
+export const UmlActivationNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => (
   <BaseNodeWrapper {...props} customContent className="!bg-transparent !border-transparent">
     <div className="w-[14px] h-full mx-auto rounded-sm border border-[var(--fs-node-border)] border-x-2 bg-[var(--fs-surface)] opacity-90" />
   </BaseNodeWrapper>
-);
+));
 
 const MESSAGE_ARROW_MAP: Record<UmlMessageKind, { dash?: string; open: boolean }> = {
   sync: { open: false },
@@ -82,7 +82,7 @@ const MESSAGE_ARROW_MAP: Record<UmlMessageKind, { dash?: string; open: boolean }
   return: { dash: '6 4', open: true },
 };
 
-export const UmlMessageNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
+export const UmlMessageNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((props) => {
   const kind: UmlMessageKind = props.data.messageKind ?? 'sync';
   const arrow = MESSAGE_ARROW_MAP[kind];
   const titleText = resolveNodeTitle(props.data);
@@ -125,4 +125,4 @@ export const UmlMessageNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) =
       </div>
     </BaseNodeWrapper>
   );
-};
+});

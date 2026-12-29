@@ -249,8 +249,10 @@ describe('useFlowStore + Yjs integration', () => {
       notifyCount++;
     });
     store.setViewportZoom(1.5);
+    expect(notifyCount).toBe(0);
+    store.commitViewportZoom(1.5);
     expect(notifyCount).toBe(1);
-    store.setViewportZoom(1.5);
+    store.commitViewportZoom(1.5);
     expect(notifyCount).toBe(1);
     unsub();
   });

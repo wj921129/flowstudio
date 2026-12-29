@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   useFlowStore,
+  getViewportZoom,
   selectNodeById,
   selectIncomingHandleKeys,
   selectCustomAttachedHandleKeys,
@@ -436,7 +437,7 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(edgeCode).toContain('fs-edge-label');
     expect(edgeCode).not.toContain('cursor-grab');
     expect(edgeCode).not.toContain('cursor-grabbing');
-    expect(edgeCode).toContain('isPanOrLocked = isSpacePanning || isReadOnly || activeTool === \'pan\'');
+    expect(edgeCode).toContain('isPanOrLocked = isSpacePanning || isReadOnly || isPanTool');
     expect(edgeCode).toContain('if (!isPanOrLocked) e.stopPropagation()');
     expect(edgeCode).toContain('aria-label="删除连线标签"');
     expect(edgeCode).toContain('deleteEdgeLabel(id)');
@@ -755,15 +756,15 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(canvasCode).toContain('edgesReconnectable={false}');
     expect(canvasCode).toContain('onNodeMouseEnter={handleNodeMouseEnter}');
     expect(canvasCode).toContain('onNodeMouseLeave={handleNodeMouseLeave}');
-    expect(canvasCode).toContain('FlowDotEdgeIdsContext.Provider');
+    expect(canvasCode).toContain('CanvasFocusStoreContext.Provider');
     expect(canvasCode).toContain('selectedChainFocus');
-    expect(canvasCode).toContain('opacity: 0.5');
     expect(canvasCode).not.toContain('zIndex: isEdgeSelected ? 20 : 10');
 
     const edgeCode = fs.readFileSync(
       path.resolve(__dirname, '../src/features/canvas/custom-edges/orthogonal-edge.tsx'),
       'utf-8'
     );
+    expect(edgeCode).toContain('opacity ?? 0.5');
     expect(edgeCode).toContain('<animateMotion');
     expect(edgeCode).toContain('FlowDotEdgeIdsContext');
     expect(edgeCode).not.toContain('isAlignedStraight');
@@ -994,5 +995,57 @@ describe('画布交互体验与视觉改造回归测试', () => {
     useGroupViewStore.getState().setCompactPositions({ temp: { x: 220, y: 240 } });
     useFlowStore.getState().redo();
     expect(useGroupViewStore.getState().compactPositions).toEqual({});
+  });
+
+  it('P0+P1 性能契约：移除画布大容器毛玻璃与 hover 滤镜，setViewportZoom 静默更新不触发订阅风暴', () => {
+    const groupNodeCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/custom-nodes/group-node.tsx'),
+      'utf-8'
+    );
+    const poolNodeCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/custom-nodes/pool-node.tsx'),
+      'utf-8'
+    );
+    const laneNodeCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/custom-nodes/lane-node.tsx'),
+      'utf-8'
+    );
+    const pipCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/group-pip-overlay.tsx'),
+      'utf-8'
+    );
+    expect(groupNodeCode).not.toContain('backdrop-blur-xs');
+    expect(poolNodeCode).not.toContain('backdrop-blur-xs');
+    expect(pipCode).not.toContain('backdrop-blur-xs');
+    const laneHeaderMatch = laneNodeCode.match(/onDoubleClick=\{handleHeaderDoubleClick\}[\s\S]{0,260}/);
+    expect(laneHeaderMatch).toBeTruthy();
+    expect(laneHeaderMatch![0]).not.toContain('backdrop-blur-xs');
+
+    const tokensCss = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/theme/tokens.css'),
+      'utf-8'
+    );
+    const hoverFocusRule = tokensCss.match(/\.fs-node-hover-focus\s*\{[^}]*\}/);
+    expect(hoverFocusRule).toBeTruthy();
+    expect(hoverFocusRule![0]).not.toContain('filter:');
+    expect(tokensCss).toContain('.fs-edge-flow-dash');
+
+    useFlowStore.getState().commitViewportZoom(1);
+    let notified = 0;
+    const unsub = useFlowStore.subscribe(() => {
+      notified++;
+    });
+    try {
+      useFlowStore.getState().setViewportZoom(1.75);
+      expect(getViewportZoom()).toBe(1.75);
+      expect(notified).toBe(0);
+
+      useFlowStore.setState({ viewportZoom: 1.5 });
+      expect(getViewportZoom()).toBe(1.5);
+      expect(notified).toBe(1);
+    } finally {
+      unsub();
+      useFlowStore.getState().commitViewportZoom(1);
+    }
   });
 });

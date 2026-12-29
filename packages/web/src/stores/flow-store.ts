@@ -192,6 +192,7 @@ export interface FlowStoreActions {
   deleteEdgeLabel: (id: string) => void;
   /** 记录视口缩放比例，供拖拽对齐感应半径换算 */
   setViewportZoom: (zoom: number) => void;
+  commitViewportZoom: (zoom: number) => void;
   /** 临时启停拖拽智能对齐吸附 */
   setAlignmentSnapEnabled: (enabled: boolean) => void;
   /** 撤销操作 */
@@ -518,6 +519,18 @@ function readPositionChange(
   return { id: change.id, position: raw.position, dragging: raw.dragging };
 }
 
+let liveViewportZoom = 1;
+let liveZoomBaseState = 1;
+
+export function getViewportZoom(): number {
+  const stateZoom = useFlowStore.getState().viewportZoom;
+  if (stateZoom !== liveZoomBaseState) {
+    liveViewportZoom = stateZoom;
+    liveZoomBaseState = stateZoom;
+  }
+  return liveViewportZoom;
+}
+
 export const useFlowStore = create<FlowStore>((set, get) => ({
   nodes: [],
   edges: [],
@@ -566,7 +579,6 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       historyPast,
       isInteracting,
       alignmentGuides,
-      viewportZoom,
       alignmentSnapEnabled,
       isSpacePanning,
       activeTool,
@@ -575,16 +587,23 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     const isPanSelectionLocked = isSpacePanning;
     const isPanEditLocked = isSpacePanning || activeTool === 'pan';
 
-    // 锚定锁守卫：过滤掉被锁定节点自身以及包含锁定子节点的容器的 position 变更 (B3)
-    const lockedNodeIds = new Set(nodes.filter((n) => isNodeLocked(n, 'position')).map((n) => n.id));
-    const lockedContainers = new Set<string>();
+    const nodeById = new Map<string, FlowNode>();
+    const lockedNodeIds = new Set<string>();
     for (const n of nodes) {
-      if (n.parentId && lockedNodeIds.has(n.id)) {
-        let curr: string | undefined = n.parentId;
-        while (curr) {
-          lockedContainers.add(curr);
-          const pNode = nodes.find((x) => x.id === curr);
-          curr = pNode?.parentId;
+      nodeById.set(n.id, n);
+      if (isNodeLocked(n, 'position')) lockedNodeIds.add(n.id);
+    }
+    const lockedContainers = new Set<string>();
+    if (lockedNodeIds.size > 0) {
+      for (const n of nodes) {
+        if (n.parentId && lockedNodeIds.has(n.id)) {
+          const visited = new Set<string>([n.id]);
+          let curr: string | undefined = n.parentId;
+          while (curr && !visited.has(curr)) {
+            visited.add(curr);
+            lockedContainers.add(curr);
+            curr = nodeById.get(curr)?.parentId;
+          }
         }
       }
     }
@@ -680,7 +699,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       const snapped = computeDragAlignment(
         nodes,
         proposedPositions,
-        resolveSnapThreshold(viewportZoom)
+        resolveSnapThreshold(getViewportZoom())
       );
 
       if (snapped.guides.length > 0) {
@@ -1627,6 +1646,13 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   },
 
   setViewportZoom: (zoom: number) => {
+    liveZoomBaseState = get().viewportZoom;
+    liveViewportZoom = zoom;
+  },
+
+  commitViewportZoom: (zoom: number) => {
+    liveViewportZoom = zoom;
+    liveZoomBaseState = zoom;
     set((s) => (s.viewportZoom === zoom ? s : { viewportZoom: zoom }));
   },
 
@@ -2917,6 +2943,13 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
 }));
 
 export const flowStore = useFlowStore;
+
+useFlowStore.subscribe((state, prev) => {
+  if (state.viewportZoom !== prev.viewportZoom) {
+    liveViewportZoom = state.viewportZoom;
+    liveZoomBaseState = state.viewportZoom;
+  }
+});
 
 interface NodeEdgeSummary {
   inCount: number;

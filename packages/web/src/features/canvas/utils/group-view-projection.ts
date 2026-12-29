@@ -26,6 +26,68 @@ export interface GroupViewProjection {
   compactOrigin: XYPosition | null;
 }
 
+export interface GroupViewBaseProjection extends GroupViewProjection {
+  baseNodePosById: Map<string, XYPosition>;
+  groupIdSet: Set<string>;
+  parentOfAll: Map<string, string | undefined>;
+  collapsedParentOf: Map<string, string>;
+}
+
+export interface CompactOverlayCacheEntry {
+  base: FlowNode;
+  x: number;
+  y: number;
+  derived: FlowNode;
+}
+
+const EMPTY_PROXY_HANDLES = new Map<string, string[]>();
+const EMPTY_POS_MAP = new Map<string, XYPosition>();
+const EMPTY_ID_SET = new Set<string>();
+const EMPTY_PARENT_MAP = new Map<string, string | undefined>();
+const EMPTY_COLLAPSED_MAP = new Map<string, string>();
+
+export function stabilizeCollapsedGroupIds(
+  next: Set<string>,
+  prev?: ReadonlySet<string> | null,
+): Set<string> {
+  if (prev && prev.size === next.size) {
+    let same = true;
+    for (const id of next) {
+      if (!prev.has(id)) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return prev as Set<string>;
+  }
+  return next;
+}
+
+export function stabilizeGroupStatsMap(
+  next: Map<string, GroupStats>,
+  prev?: Map<string, GroupStats> | null,
+): Map<string, GroupStats> {
+  if (prev && prev.size === next.size) {
+    let same = true;
+    for (const [id, ns] of next) {
+      const ps = prev.get(id);
+      if (
+        !ps ||
+        ps.childCount !== ns.childCount ||
+        ps.decisionCount !== ns.decisionCount ||
+        ps.earlyExitCount !== ns.earlyExitCount ||
+        ps.inletCount !== ns.inletCount ||
+        ps.outletCount !== ns.outletCount
+      ) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return prev;
+  }
+  return next;
+}
+
 export function computeGroupStats(
   nodes: readonly FlowNode[],
   edges: readonly FlowEdge[],
@@ -102,23 +164,28 @@ export function syncCompactMovedEdgeWaypoints(
   return putEdges;
 }
 
-export function deriveGroupViewProjection(
+export function deriveGroupViewBaseProjection(
   nodes: FlowNode[],
   edges: FlowEdge[],
   collapsedGroupIds: ReadonlySet<string>,
   orientation: 'vertical' | 'horizontal' = 'vertical',
-  compactPositions?: Readonly<Record<string, XYPosition>>,
+  overrideKeys?: ReadonlySet<string>,
   compactOrigin?: XYPosition | null,
-): GroupViewProjection {
-  const groupStatsMap = computeGroupStats(nodes, edges);
+  prevStatsMap?: Map<string, GroupStats> | null,
+): GroupViewBaseProjection {
+  const groupStatsMap = stabilizeGroupStatsMap(computeGroupStats(nodes, edges), prevStatsMap);
   if (collapsedGroupIds.size === 0) {
     return {
       nodes,
       edges,
       groupStatsMap,
-      proxyHandlesByGroupId: new Map(),
+      proxyHandlesByGroupId: EMPTY_PROXY_HANDLES,
       isCompactOverview: false,
       compactOrigin: null,
+      baseNodePosById: EMPTY_POS_MAP,
+      groupIdSet: EMPTY_ID_SET,
+      parentOfAll: EMPTY_PARENT_MAP,
+      collapsedParentOf: EMPTY_COLLAPSED_MAP,
     };
   }
 
@@ -198,7 +265,7 @@ export function deriveGroupViewProjection(
   );
   const candidateById = new Map(layoutCandidateNodes.map((n) => [n.id, n]));
   const excludedComponentIds = new Set<string>();
-  if (compactPositions && Object.keys(compactPositions).length > 0) {
+  if (overrideKeys && overrideKeys.size > 0) {
     const adj = new Map<string, Set<string>>();
     for (const n of layoutCandidateNodes) adj.set(n.id, new Set());
     for (const e of superEdgeMap.values()) {
@@ -230,7 +297,7 @@ export function deriveGroupViewProjection(
           }
         }
       }
-      const allOverridden = comp.every((id) => Object.prototype.hasOwnProperty.call(compactPositions, id));
+      const allOverridden = comp.every((id) => overrideKeys.has(id));
       const hasNonEmptyGroup = comp.some((id) => {
         const cn = candidateById.get(id);
         return cn?.type === 'group' && (groupStatsMap.get(id)?.childCount ?? 0) > 0;
@@ -280,20 +347,18 @@ export function deriveGroupViewProjection(
 
   const projectedNodes = visibleNodesBase.map((n) => {
     if (n.parentId) return n;
-    const override = compactPositions && Object.prototype.hasOwnProperty.call(compactPositions, n.id)
-      ? compactPositions[n.id]
-      : undefined;
     const p = layout.positions.get(n.id);
-    if (!override && !p) return n;
+    if (!p) return n;
     return {
       ...n,
-      position: override ? { x: override.x, y: override.y } : { x: p!.x, y: p!.y },
-      ...(p ? { width: p.width, height: p.height } : {}),
+      position: { x: p.x, y: p.y },
+      width: p.width,
+      height: p.height,
     };
   });
 
   const rawNodePosById = new Map(nodes.map((n) => [n.id, n.position]));
-  const projectedNodePosById = new Map(projectedNodes.map((n) => [n.id, n.position]));
+  const baseNodePosById = new Map(projectedNodes.map((n) => [n.id, n.position]));
 
   const proxyBuckets = new Map<
     string,
@@ -309,7 +374,7 @@ export function deriveGroupViewProjection(
       const tp = parentOfAll.get(e.target);
       if (sp && sp === tp && groupIdSet.has(sp)) {
         const rawGp = rawNodePosById.get(sp);
-        const projGp = projectedNodePosById.get(sp);
+        const projGp = baseNodePosById.get(sp);
         const dx = rawGp && projGp ? projGp.x - rawGp.x : 0;
         const dy = rawGp && projGp ? projGp.y - rawGp.y : 0;
         if (e.data?.waypoints && (dx !== 0 || dy !== 0)) {
@@ -410,5 +475,117 @@ export function deriveGroupViewProjection(
     proxyHandlesByGroupId,
     isCompactOverview: true,
     compactOrigin: origin,
+    baseNodePosById,
+    groupIdSet,
+    parentOfAll,
+    collapsedParentOf,
   };
+}
+
+export function applyCompactPositionOverrides(
+  base: GroupViewBaseProjection,
+  compactPositions?: Readonly<Record<string, XYPosition>>,
+  overlayCache?: Map<string, CompactOverlayCacheEntry>,
+): GroupViewProjection {
+  if (!base.isCompactOverview || !compactPositions) {
+    overlayCache?.clear();
+    return base;
+  }
+  const keys = Object.keys(compactPositions);
+  if (keys.length === 0) {
+    overlayCache?.clear();
+    return base;
+  }
+
+  let nodesChanged = false;
+  const nextCache = overlayCache ? new Map<string, CompactOverlayCacheEntry>() : null;
+  const nextNodes = base.nodes.map((n) => {
+    if (n.parentId || !Object.prototype.hasOwnProperty.call(compactPositions, n.id)) {
+      return n;
+    }
+    const ov = compactPositions[n.id];
+    if (n.position.x === ov.x && n.position.y === ov.y) {
+      return n;
+    }
+    nodesChanged = true;
+    const cached = overlayCache?.get(n.id);
+    if (cached && cached.base === n && cached.x === ov.x && cached.y === ov.y) {
+      nextCache?.set(n.id, cached);
+      return cached.derived;
+    }
+    const derived: FlowNode = { ...n, position: { x: ov.x, y: ov.y } };
+    nextCache?.set(n.id, { base: n, x: ov.x, y: ov.y, derived });
+    return derived;
+  });
+
+  if (overlayCache && nextCache) {
+    overlayCache.clear();
+    for (const [k, v] of nextCache) overlayCache.set(k, v);
+  }
+
+  const movedExpandedGroupDeltas = new Map<string, { dx: number; dy: number }>();
+  for (const id of keys) {
+    if (!base.groupIdSet.has(id)) continue;
+    const basePos = base.baseNodePosById.get(id);
+    if (!basePos) continue;
+    const ov = compactPositions[id];
+    const dx = ov.x - basePos.x;
+    const dy = ov.y - basePos.y;
+    if (dx !== 0 || dy !== 0) movedExpandedGroupDeltas.set(id, { dx, dy });
+  }
+
+  let nextEdges = base.edges;
+  if (movedExpandedGroupDeltas.size > 0) {
+    let edgesChanged = false;
+    const mapped = base.edges.map((e) => {
+      if (!e.data?.waypoints || e.data.waypoints.length === 0) return e;
+      const sp = base.parentOfAll.get(e.source);
+      const tp = base.parentOfAll.get(e.target);
+      if (!sp || sp !== tp || base.collapsedParentOf.has(e.source)) return e;
+      const delta = movedExpandedGroupDeltas.get(sp);
+      if (!delta) return e;
+      edgesChanged = true;
+      return {
+        ...e,
+        data: {
+          ...e.data,
+          waypoints: e.data.waypoints.map((pt) => ({ x: pt.x + delta.dx, y: pt.y + delta.dy })),
+        },
+      };
+    });
+    if (edgesChanged) nextEdges = mapped;
+  }
+
+  if (!nodesChanged && nextEdges === base.edges) return base;
+  return {
+    nodes: nodesChanged ? nextNodes : base.nodes,
+    edges: nextEdges,
+    groupStatsMap: base.groupStatsMap,
+    proxyHandlesByGroupId: base.proxyHandlesByGroupId,
+    isCompactOverview: base.isCompactOverview,
+    compactOrigin: base.compactOrigin,
+  };
+}
+
+export function deriveGroupViewProjection(
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+  collapsedGroupIds: ReadonlySet<string>,
+  orientation: 'vertical' | 'horizontal' = 'vertical',
+  compactPositions?: Readonly<Record<string, XYPosition>>,
+  compactOrigin?: XYPosition | null,
+): GroupViewProjection {
+  const overrideKeys =
+    compactPositions && Object.keys(compactPositions).length > 0
+      ? new Set(Object.keys(compactPositions))
+      : undefined;
+  const base = deriveGroupViewBaseProjection(
+    nodes,
+    edges,
+    collapsedGroupIds,
+    orientation,
+    overrideKeys,
+    compactOrigin,
+  );
+  return applyCompactPositionOverrides(base, compactPositions);
 }
