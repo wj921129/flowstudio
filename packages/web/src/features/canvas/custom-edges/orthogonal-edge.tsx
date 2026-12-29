@@ -38,7 +38,7 @@ import { InlineTextEditor } from '../custom-nodes/inline-text-editor';
 export const FLOW_DOT_SPEED_PX_PER_SEC = 160;
 export const FLOW_DOT_INTERVAL_SEC = 0.5;
 export const FLOW_DOT_MAX_COUNT = 20;
-export const FLOW_DOT_RENDER_MAX_DOTS = 4;
+export const FLOW_DOT_RENDER_MAX_DOTS = 3;
 export const FlowDotEdgeIdsContext = React.createContext<ReadonlySet<string> | null>(null);
 
 export interface FlowDotAnimationSpec {
@@ -197,13 +197,11 @@ function useEdgeChromeState(
   const edgeFocusState = useCanvasEdgeFocusState(id);
   const focusMarkerId = useCanvasFocusMarkerId();
   const flowDotEdgeIds = React.useContext(FlowDotEdgeIdsContext);
-  const isFocusEdge = edgeFocusState === 'focus-smil' || edgeFocusState === 'focus-dash';
+  const isFocusEdge = edgeFocusState === 'focus-smil' || edgeFocusState === 'focus-clean';
   const isDimmedByFocus = edgeFocusState === 'dim';
-  const flowDotMode: 'none' | 'smil' | 'dash' =
+  const flowDotMode: 'none' | 'smil' =
     edgeFocusState === 'focus-smil' || (edgeFocusState === 'none' && Boolean(flowDotEdgeIds?.has(id)))
       ? 'smil'
-      : edgeFocusState === 'focus-dash'
-      ? 'dash'
       : 'none';
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPanOrLocked = isSpacePanning || isReadOnly || isPanTool;
@@ -237,13 +235,13 @@ function useEdgeChromeState(
       ? String(edgeStyleData.strokeColor)
       : incomingStroke || 'var(--fs-edge-stroke)';
   const strokeWidth = isFocusEdge
-    ? Math.max(incomingWidth + 1.5, 3)
+    ? Math.max(incomingWidth + 0.8, 2.3)
     : selected
     ? Math.max(baseStrokeWidth, 2)
     : baseStrokeWidth;
   const strokeDasharray = getEdgeDashArray(edgeStyleData?.strokeStyle);
   const isHoverFocusedEdge =
-    isFocusEdge || incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 3);
+    isFocusEdge || incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 2.3);
 
   const mergedStyle: React.CSSProperties = {
     ...style,
@@ -251,9 +249,9 @@ function useEdgeChromeState(
     strokeWidth,
     strokeDasharray,
     ...(isFocusEdge
-      ? { opacity: 1, transition: 'opacity 0.16s ease, stroke-width 0.16s ease' }
+      ? { opacity: 1 }
       : isDimmedByFocus
-      ? { opacity: style.opacity ?? 0.5, transition: 'opacity 0.16s ease, stroke-width 0.16s ease' }
+      ? { opacity: style.opacity ?? 0.45 }
       : {}),
     ...(edgeStyleData?.strokeStyle === 'dotted' ? { strokeLinecap: 'round' as const } : {}),
   };
@@ -638,19 +636,6 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
         </g>
       )}
 
-      {flowDotMode === 'dash' && !endpointDrag && (
-        <path
-          className="fs-edge-flow-dash"
-          d={edgePath}
-          fill="none"
-          stroke="var(--fs-selection-ring, #2563eb)"
-          strokeWidth={Math.max(strokeWidth, 2.5)}
-          strokeDasharray="6 12"
-          strokeLinecap="round"
-          style={{ pointerEvents: 'none', opacity: 0.9 }}
-        />
-      )}
-
       {selected && !isEditingLabel && !isPanOrLocked && !endpointDrag && draggableSegments.length > 0 && (
         <g>
           {draggableSegments.map((seg) => (
@@ -674,6 +659,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
         </g>
       )}
 
+      {(isEditingLabel || Boolean(data?.label) || (selected && !isPanOrLocked)) && (
       <EdgeLabelRenderer>
         {isEditingLabel ? (
           <div
@@ -819,6 +805,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
           </>
         )}
       </EdgeLabelRenderer>
+      )}
     </>
   );
 });
@@ -859,15 +846,15 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = React.memo((
   }
 
   const [overlapVer, setOverlapVer] = useState(() => manager.getOverlapVersion());
-  useEffect(() => manager.subscribeOverlaps(() => setOverlapVer(manager.getOverlapVersion())), [manager]);
+  useEffect(() => manager.subscribeEdgeOverlaps(id, () => setOverlapVer((v) => v + 1)), [manager, id]);
 
   const [dragWaypoints, setDragWaypoints] = useState<XYPosition[] | null>(null);
   const dragEndRef = useRef<() => void>(() => {});
   const onLockCleanup = useCallback(() => dragEndRef.current(), []);
   const onUnmountCleanup = useCallback(() => {
     dragEndRef.current();
-    manager.unregisterEdge(id);
-  }, [manager, id]);
+    if (isScoped) manager.unregisterEdge(id);
+  }, [manager, isScoped, id]);
 
   const chrome = useEdgeChromeState(props, onLockCleanup, onUnmountCleanup);
   const {
@@ -923,7 +910,7 @@ const OrthogonalEdgeView: React.FC<EdgeProps<Edge<FlowEdgeData>>> = React.memo((
   );
 
   const rawOverlaps = useMemo(
-    () => manager.getOverlapsForEdge(id),
+    () => manager.getCommittedOverlapsForEdge(id),
     [manager, id, overlapVer, computedRoute.path]
   );
   const hasOverlaps = rawOverlaps.length > 0;

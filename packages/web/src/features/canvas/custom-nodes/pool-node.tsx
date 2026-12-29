@@ -148,7 +148,7 @@ export const PoolNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((pro
     <BaseNodeWrapper
       {...props}
       customContent
-      className={`relative w-full h-full rounded-2xl border border-[var(--fs-border)]/80 bg-[var(--fs-surface)]/45 dark:bg-[var(--fs-surface)]/25 flex flex-col items-stretch overflow-hidden shadow-xs transition-shadow duration-200 ${
+      className={`relative w-full h-full rounded-2xl border border-[var(--fs-border)]/80 bg-[var(--fs-surface)]/35 dark:bg-[var(--fs-surface)]/20 flex flex-col items-stretch overflow-hidden shadow-xs ${
         selected ? 'ring-2 ring-[var(--fs-selection-ring)] shadow-md' : 'hover:border-[var(--fs-border)]'
       }`}
     >

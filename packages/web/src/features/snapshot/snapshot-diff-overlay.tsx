@@ -8,12 +8,17 @@ import { toWorldPosition } from '../canvas/utils/group-calculator';
 export const SnapshotDiffOverlay: React.FC = () => {
   const isDiffActive = useSnapshotDiffStore((s) => s.isDiffActive);
   const diffResult = useSnapshotDiffStore((s) => s.diffResult);
+  if (!isDiffActive || !diffResult) return null;
+  return <SnapshotDiffOverlayInner diffResult={diffResult} />;
+};
+
+const SnapshotDiffOverlayInner: React.FC<{
+  diffResult: NonNullable<ReturnType<typeof useSnapshotDiffStore.getState>['diffResult']>;
+}> = ({ diffResult }) => {
   const selectedItemId = useSnapshotDiffStore((s) => s.selectedItemId);
   const selectItem = useSnapshotDiffStore((s) => s.selectItem);
   const nodes = useFlowStore((s) => s.nodes);
   const edges = useFlowStore((s) => s.edges);
-
-  if (!isDiffActive || !diffResult) return null;
 
   const nodeMap = new Map<string, FlowNode>(nodes.map((n) => [n.id, n]));
   const edgeMap = new Map<string, FlowEdge>(edges.map((e) => [e.id, e]));

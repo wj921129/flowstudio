@@ -325,7 +325,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({ className = ''
       className={`!mb-6 !mx-0 z-30 pointer-events-auto ${className}`}
     >
       <div
-        className="nodrag nopan flex items-center gap-1 px-2.5 py-1.5 rounded-2xl backdrop-blur-md bg-fs-surface/85 border border-fs-border shadow-xl select-none text-fs-text transition-colors"
+        className="nodrag nopan flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-fs-surface/95 border border-fs-border shadow-xl select-none text-fs-text transition-colors"
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >

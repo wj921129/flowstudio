@@ -764,7 +764,7 @@ describe('画布交互体验与视觉改造回归测试', () => {
       path.resolve(__dirname, '../src/features/canvas/custom-edges/orthogonal-edge.tsx'),
       'utf-8'
     );
-    expect(edgeCode).toContain('opacity ?? 0.5');
+    expect(edgeCode).toContain('opacity ?? 0.45');
     expect(edgeCode).toContain('<animateMotion');
     expect(edgeCode).toContain('FlowDotEdgeIdsContext');
     expect(edgeCode).not.toContain('isAlignedStraight');
@@ -1010,13 +1010,27 @@ describe('画布交互体验与视觉改造回归测试', () => {
       path.resolve(__dirname, '../src/features/canvas/custom-nodes/lane-node.tsx'),
       'utf-8'
     );
-    const pipCode = fs.readFileSync(
-      path.resolve(__dirname, '../src/features/canvas/group-pip-overlay.tsx'),
+    const controlsCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/canvas-controls.tsx'),
+      'utf-8'
+    );
+    const toolbarCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/toolbar/floating-toolbar.tsx'),
       'utf-8'
     );
     expect(groupNodeCode).not.toContain('backdrop-blur-xs');
     expect(poolNodeCode).not.toContain('backdrop-blur-xs');
-    expect(pipCode).not.toContain('backdrop-blur-xs');
+    expect(controlsCode).not.toContain('backdrop-blur-md bg-[var(--fs-surface)]/85');
+    expect(controlsCode).toContain('computeNodesBounds');
+    expect(controlsCode).toContain('fitBounds(');
+    expect(toolbarCode).not.toContain('rounded-2xl backdrop-blur-md');
+    const topBarCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/topbar/top-bar.tsx'),
+      'utf-8'
+    );
+    const topBarHeaderMatch = topBarCode.match(/<header[\s\S]{0,220}>/);
+    expect(topBarHeaderMatch).toBeTruthy();
+    expect(topBarHeaderMatch![0]).not.toContain('backdrop-blur-md');
     const laneHeaderMatch = laneNodeCode.match(/onDoubleClick=\{handleHeaderDoubleClick\}[\s\S]{0,260}/);
     expect(laneHeaderMatch).toBeTruthy();
     expect(laneHeaderMatch![0]).not.toContain('backdrop-blur-xs');
@@ -1025,10 +1039,9 @@ describe('画布交互体验与视觉改造回归测试', () => {
       path.resolve(__dirname, '../src/features/theme/tokens.css'),
       'utf-8'
     );
-    const hoverFocusRule = tokensCss.match(/\.fs-node-hover-focus\s*\{[^}]*\}/);
-    expect(hoverFocusRule).toBeTruthy();
-    expect(hoverFocusRule![0]).not.toContain('filter:');
-    expect(tokensCss).toContain('.fs-edge-flow-dash');
+    expect(tokensCss).not.toContain('fs-edge-flow-dash');
+    expect(tokensCss).toContain('will-change: transform');
+    expect(tokensCss).toContain('fs-node-container');
 
     useFlowStore.getState().commitViewportZoom(1);
     let notified = 0;

@@ -9,7 +9,7 @@ import { ZoomIn, ZoomOut, Maximize2, Map as MapIcon, MessagesSquare, X, SlidersH
 import { useCommentsStore } from '../comments';
 import { usePresentationStore } from '../presentation';
 import { useFlowStore } from '../../stores/flow-store';
-import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-view-store';
+import { useGroupViewStore } from '../../stores/group-view-store';
 import { Tooltip } from '../../components/tooltip';
 import {
   NODE_SPACING_MAX_SCALE,
@@ -18,11 +18,12 @@ import {
 } from './utils/node-spacing';
 import {
   computeCanvasTranslateExtent,
+  computeNodesBounds,
   resolveMiniMapFlowPosition,
   type MiniMapRectLike,
   type MiniMapViewBoxLike,
 } from './utils/canvas-bounds';
-import type { FlowNodeData } from '@flowstudio/shared';
+import type { FlowNode, FlowNodeData } from '@flowstudio/shared';
 
 function readMiniMapSvgMetrics(
   container: HTMLElement
@@ -106,29 +107,64 @@ const MiniMapFocusNode = React.memo<MiniMapNodeProps>(
   }
 );
 
-export const CanvasControls: React.FC = () => {
-  const { zoomIn, zoomOut, zoomTo, fitView, setCenter, getZoom } = useReactFlow();
+const ZoomPercentButton = React.memo<{ onReset: () => void }>(({ onReset }) => {
   const zoom = useStore((s) => s.transform[2]);
+  return (
+    <Tooltip label="重置为 100%" placement="top">
+      <button
+        type="button"
+        aria-label="重置为 100%"
+        onClick={onReset}
+        className="min-w-[44px] px-1 py-1 rounded-lg hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] text-xs font-medium tabular-nums transition-colors cursor-pointer"
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+    </Tooltip>
+  );
+});
+
+export const CanvasControls: React.FC = () => {
+  const { zoomIn, zoomOut, zoomTo, fitBounds, getNodes, setCenter, getZoom } = useReactFlow();
+  const handleResetZoom = useCallback(() => zoomTo(1, { duration: 200 }), [zoomTo]);
+  const handleFitView = useCallback(
+    (padding: number, duration: number) => {
+      const bounds = computeNodesBounds(getNodes() as FlowNode[]);
+      if (bounds) fitBounds(bounds, { padding, duration });
+    },
+    [getNodes, fitBounds]
+  );
   const [showMiniMap, setShowMiniMap] = useState(true);
   const miniMapContainerRef = useRef<HTMLDivElement>(null);
   const miniMapDragCleanupRef = useRef<() => void>(() => {});
   const isReviewDrawerOpen = useCommentsStore((s) => s.isReviewDrawerOpen);
   const setReviewDrawerOpen = useCommentsStore((s) => s.setReviewDrawerOpen);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
-  const nodes = useFlowStore((s) => s.nodes);
-  const hasNodes = nodes.length > 0;
+  const hasNodes = useFlowStore((s) => s.nodes.length > 0);
   const collapsedOverrides = useGroupViewStore((s) => s.collapsedOverrides);
   const collapseAllGroups = useGroupViewStore((s) => s.collapseAllGroups);
   const expandAllGroups = useGroupViewStore((s) => s.expandAllGroups);
-  const groupIds = React.useMemo(
-    () => nodes.filter((n) => n.type === 'group').map((n) => n.id),
-    [nodes],
+  const groupSig = useFlowStore((s) =>
+    s.nodes
+      .filter((n) => n.type === 'group')
+      .map((n) => `${n.id}:${n.data?.isCollapsed ? 1 : 0}`)
+      .join('|')
   );
+  const groupEntries = React.useMemo(() => {
+    if (!groupSig) return [];
+    return groupSig.split('|').map((item) => {
+      const idx = item.lastIndexOf(':');
+      return { id: item.slice(0, idx), defaultCollapsed: item.slice(idx + 1) === '1' };
+    });
+  }, [groupSig]);
+  const groupIds = React.useMemo(() => groupEntries.map((g) => g.id), [groupEntries]);
   const allGroupsCollapsed = React.useMemo(() => {
-    if (groupIds.length === 0) return false;
-    const collapsed = resolveCollapsedGroupIds(nodes, collapsedOverrides);
-    return groupIds.every((id) => collapsed.has(id));
-  }, [groupIds, nodes, collapsedOverrides]);
+    if (groupEntries.length === 0) return false;
+    return groupEntries.every((g) =>
+      Object.prototype.hasOwnProperty.call(collapsedOverrides, g.id)
+        ? collapsedOverrides[g.id]
+        : g.defaultCollapsed
+    );
+  }, [groupEntries, collapsedOverrides]);
   const spacingScale = useFlowStore((s) => s.spacingScale);
   const previewDiagramSpacing = useFlowStore((s) => s.previewDiagramSpacing);
   const commitDiagramSpacing = useFlowStore((s) => s.commitDiagramSpacing);
@@ -252,9 +288,9 @@ export const CanvasControls: React.FC = () => {
             onPointerDownCapture={handleMiniMapPointerDownCapture}
             onMouseDownCapture={(e) => e.stopPropagation()}
             title="点击或拖动缩略图快速定位画布视角"
-            className="group relative nodrag nopan touch-none rounded-2xl backdrop-blur-md bg-[var(--fs-surface)]/85 shadow-[0_8px_30px_rgb(0,0,0,0.08)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.35)] ring-1 ring-black/[0.06] dark:ring-white/[0.08] overflow-hidden cursor-pointer select-none"
+            className="group relative nodrag nopan touch-none rounded-2xl bg-[var(--fs-surface)]/95 shadow-[0_8px_30px_rgb(0,0,0,0.08)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.35)] ring-1 ring-black/[0.06] dark:ring-white/[0.08] overflow-hidden cursor-pointer select-none"
           >
-            <div className="pointer-events-none absolute top-1.5 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--fs-surface)]/75 backdrop-blur-xs text-[10px] font-medium text-[var(--fs-text-muted)]">
+            <div className="pointer-events-none absolute top-1.5 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--fs-surface)]/92 text-[10px] font-medium text-[var(--fs-text-muted)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--fs-primary)]" />
               <span>导航</span>
             </div>
@@ -317,22 +353,13 @@ export const CanvasControls: React.FC = () => {
               <ZoomOut className="w-4 h-4" />
             </button>
           </Tooltip>
-          <Tooltip label="重置为 100%" placement="top">
-            <button
-              type="button"
-              aria-label="重置为 100%"
-              onClick={() => zoomTo(1, { duration: 200 })}
-              className="min-w-[44px] px-1 py-1 rounded-lg hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] text-xs font-medium tabular-nums transition-colors cursor-pointer"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-          </Tooltip>
+          <ZoomPercentButton onReset={handleResetZoom} />
           <div className="w-px h-4 bg-[var(--fs-border)] mx-0.5" />
           <Tooltip label="自适应画布" placement="top">
             <button
               type="button"
               aria-label="自适应画布全部内容"
-              onClick={() => fitView({ padding: 0.2, duration: 250 })}
+              onClick={() => handleFitView(0.2, 250)}
               className="p-1.5 rounded-lg hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors"
             >
               <Maximize2 className="w-4 h-4" />
@@ -346,7 +373,7 @@ export const CanvasControls: React.FC = () => {
                 onClick={() => {
                   if (allGroupsCollapsed) expandAllGroups(groupIds);
                   else collapseAllGroups(groupIds);
-                  requestAnimationFrame(() => fitView({ padding: 0.18, duration: 220 }));
+                  requestAnimationFrame(() => requestAnimationFrame(() => handleFitView(0.18, 220)));
                 }}
                 className="p-1.5 rounded-lg hover:bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors cursor-pointer"
               >

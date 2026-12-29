@@ -620,7 +620,7 @@ describe('group view store, projection, and PiP', () => {
       }
       focusStore.getState().syncGraph(largeNodes, largeEdges);
       focusStore.getState().scheduleHover('hub', 0);
-      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'le-0')).toBe('focus-dash');
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'le-0')).toBe('focus-clean');
 
       focusStore.getState().setSuppressed(true);
       expect(focusStore.getState().activeFocus).toBeNull();
@@ -630,5 +630,48 @@ describe('group view store, projection, and PiP', () => {
       focusStore.getState().dispose();
       vi.useRealTimers();
     }
+  });
+
+  it('precomputes border handles and initial dimensions for virtualized graphs with cache reuse', () => {
+    const cache = new Map();
+    const first = deriveDisplayNodes(
+      sampleNodes,
+      {
+        hasSpotlightDim: false,
+        spotlightResult: null,
+        isReadOnly: false,
+        collapsedGroupIds: new Set(['grp-1']),
+        precomputeHandles: true,
+        edges: sampleEdges,
+      },
+      cache,
+    );
+    const entry = first.find((n) => n.id === 'entry')!;
+    expect(entry.initialWidth).toBe(160);
+    expect(entry.initialHeight).toBe(60);
+    expect(entry.handles?.every((h) => h.type === 'source')).toBe(true);
+    expect(entry.handles?.some((h) => h.id === 'bottom')).toBe(true);
+    const grp1 = first.find((n) => n.id === 'grp-1')!;
+    expect(grp1.handles?.some((h) => h.id === 'top')).toBe(true);
+    const grp2 = first.find((n) => n.id === 'grp-2')!;
+    expect(grp2.handles).toBeUndefined();
+
+    const movedNodes = sampleNodes.map((n) =>
+      n.id === 'b1' ? { ...n, position: { x: 60, y: 70 } } : n,
+    );
+    const second = deriveDisplayNodes(
+      movedNodes,
+      {
+        hasSpotlightDim: false,
+        spotlightResult: null,
+        isReadOnly: false,
+        collapsedGroupIds: new Set(['grp-1']),
+        precomputeHandles: true,
+        edges: sampleEdges,
+      },
+      cache,
+    );
+    expect(second.find((n) => n.id === 'entry')).toBe(entry);
+    expect(second.find((n) => n.id === 'b1')).not.toBe(first.find((n) => n.id === 'b1'));
   });
 });

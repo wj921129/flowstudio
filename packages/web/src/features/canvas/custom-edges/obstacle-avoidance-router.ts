@@ -19,19 +19,6 @@ export interface RoutingOptions {
   laneCorridorPenalty?: number;
 }
 
-interface GridVertex {
-  x: number;
-  y: number;
-}
-
-interface PriorityNode {
-  vertex: GridVertex;
-  g: number;
-  f: number;
-  dir: 'H' | 'V' | null;
-  parent: PriorityNode | null;
-}
-
 export function isSegmentIntersectingBox(
   p1: XYPosition,
   p2: XYPosition,
@@ -233,6 +220,53 @@ function simplifyCollinearPoints(points: XYPosition[]): XYPosition[] {
   return simplified;
 }
 
+interface HeapPriorityNode {
+  xi: number;
+  yi: number;
+  x: number;
+  y: number;
+  g: number;
+  f: number;
+  dir: 'H' | 'V' | null;
+  parent: HeapPriorityNode | null;
+}
+
+function heapPush(heap: HeapPriorityNode[], node: HeapPriorityNode): void {
+  heap.push(node);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (heap[p].f <= heap[i].f) break;
+    const tmp = heap[p];
+    heap[p] = heap[i];
+    heap[i] = tmp;
+    i = p;
+  }
+}
+
+function heapPop(heap: HeapPriorityNode[]): HeapPriorityNode {
+  const top = heap[0];
+  const last = heap.pop()!;
+  if (heap.length > 0) {
+    heap[0] = last;
+    let i = 0;
+    const n = heap.length;
+    while (true) {
+      let smallest = i;
+      const l = (i << 1) + 1;
+      const r = l + 1;
+      if (l < n && heap[l].f < heap[smallest].f) smallest = l;
+      if (r < n && heap[r].f < heap[smallest].f) smallest = r;
+      if (smallest === i) break;
+      const tmp = heap[i];
+      heap[i] = heap[smallest];
+      heap[smallest] = tmp;
+      i = smallest;
+    }
+  }
+  return top;
+}
+
 function runAStarRoute(
   start: XYPosition,
   end: XYPosition,
@@ -260,14 +294,30 @@ function runAStarRoute(
     ys.push(end.y);
     ys.sort((a, b) => a - b);
   }
-  if (xs.length < 2 || ys.length < 2) return null;
+  const xLen = xs.length;
+  const yLen = ys.length;
+  if (xLen < 2 || yLen < 2) return null;
 
-  const keyOf = (x: number, y: number) => `${x},${y}`;
-  const startKey = keyOf(start.x, start.y);
+  const startXi = xs.indexOf(start.x);
+  const startYi = ys.indexOf(start.y);
+  const endXi = xs.indexOf(end.x);
+  const endYi = ys.indexOf(end.y);
+  if (startXi < 0 || startYi < 0 || endXi < 0 || endYi < 0) return null;
 
-  const openList: PriorityNode[] = [
+  const solidObs = collisionObstacles.filter((o) => !o.isLane);
+  const total = xLen * yLen;
+  const closed = new Uint8Array(total);
+  const gScores = new Float64Array(total);
+  gScores.fill(Infinity);
+  const startIdx = startYi * xLen + startXi;
+  gScores[startIdx] = 0;
+
+  const openHeap: HeapPriorityNode[] = [
     {
-      vertex: { x: start.x, y: start.y },
+      xi: startXi,
+      yi: startYi,
+      x: start.x,
+      y: start.y,
       g: 0,
       f: Math.abs(start.x - end.x) + Math.abs(start.y - end.y),
       dir: null,
@@ -275,54 +325,49 @@ function runAStarRoute(
     },
   ];
 
-  const closed = new Set<string>();
-  const gScores = new Map<string, number>();
-  gScores.set(startKey, 0);
+  const neighborOffsets: Array<[number, number, 'H' | 'V']> = [
+    [-1, 0, 'H'],
+    [1, 0, 'H'],
+    [0, -1, 'V'],
+    [0, 1, 'V'],
+  ];
 
-  let bestNode: PriorityNode | null = null;
+  let bestNode: HeapPriorityNode | null = null;
   const maxIterations = 1200;
   let iterations = 0;
 
-  while (openList.length > 0 && iterations++ < maxIterations) {
-    let minIdx = 0;
-    for (let i = 1; i < openList.length; i++) {
-      if (openList[i].f < openList[minIdx].f) minIdx = i;
-    }
-    const current = openList.splice(minIdx, 1)[0];
-    const currKey = keyOf(current.vertex.x, current.vertex.y);
-
-    if (current.vertex.x === end.x && current.vertex.y === end.y) {
+  while (openHeap.length > 0 && iterations++ < maxIterations) {
+    const current = heapPop(openHeap);
+    if (current.xi === endXi && current.yi === endYi) {
       bestNode = current;
       break;
     }
 
-    if (closed.has(currKey)) continue;
-    closed.add(currKey);
+    const currIdx = current.yi * xLen + current.xi;
+    if (closed[currIdx]) continue;
+    closed[currIdx] = 1;
 
-    const xi = xs.indexOf(current.vertex.x);
-    const yi = ys.indexOf(current.vertex.y);
+    for (let ni = 0; ni < 4; ni++) {
+      const [dx, dy, nextDir] = neighborOffsets[ni];
+      const nxi = current.xi + dx;
+      const nyi = current.yi + dy;
+      if (nxi < 0 || nxi >= xLen || nyi < 0 || nyi >= yLen) continue;
+      const nextIdx = nyi * xLen + nxi;
+      if (closed[nextIdx]) continue;
 
-    const neighbors: { v: GridVertex; dir: 'H' | 'V' }[] = [];
-    if (xi > 0) neighbors.push({ v: { x: xs[xi - 1], y: current.vertex.y }, dir: 'H' });
-    if (xi < xs.length - 1) neighbors.push({ v: { x: xs[xi + 1], y: current.vertex.y }, dir: 'H' });
-    if (yi > 0) neighbors.push({ v: { x: current.vertex.x, y: ys[yi - 1] }, dir: 'V' });
-    if (yi < ys.length - 1) neighbors.push({ v: { x: current.vertex.x, y: ys[yi + 1] }, dir: 'V' });
-
-    for (const { v: nextV, dir: nextDir } of neighbors) {
-      const nextKey = keyOf(nextV.x, nextV.y);
-      if (closed.has(nextKey)) continue;
-
-      const isTarget = nextV.x === end.x && nextV.y === end.y;
+      const nx = xs[nxi];
+      const ny = ys[nyi];
+      const isTarget = nxi === endXi && nyi === endYi;
       if (!isTarget) {
         let inside = false;
-        for (const obs of collisionObstacles) {
-          if (obs.isLane) continue;
+        for (let oi = 0; oi < solidObs.length; oi++) {
+          const obs = solidObs[oi];
           const pad = selfIds.has(obs.id) ? 0 : 2;
           if (
-            nextV.x > obs.x - pad &&
-            nextV.x < obs.x + obs.width + pad &&
-            nextV.y > obs.y - pad &&
-            nextV.y < obs.y + obs.height + pad
+            nx > obs.x - pad &&
+            nx < obs.x + obs.width + pad &&
+            ny > obs.y - pad &&
+            ny < obs.y + obs.height + pad
           ) {
             inside = true;
             break;
@@ -331,27 +376,29 @@ function runAStarRoute(
         if (inside) continue;
       }
 
+      const nextV = { x: nx, y: ny };
       let blocked = false;
-      for (const obs of collisionObstacles) {
-        if (obs.isLane) continue;
+      for (let oi = 0; oi < solidObs.length; oi++) {
+        const obs = solidObs[oi];
         const pad = selfIds.has(obs.id) ? 0 : 4;
-        if (isSegmentIntersectingBox(current.vertex, nextV, obs, pad)) {
+        if (isSegmentIntersectingBox(current, nextV, obs, pad)) {
           blocked = true;
           break;
         }
       }
       if (blocked) continue;
 
-      const dist = Math.abs(current.vertex.x - nextV.x) + Math.abs(current.vertex.y - nextV.y);
+      const dist = Math.abs(current.x - nx) + Math.abs(current.y - ny);
       const turnPenalty = current.dir && current.dir !== nextDir ? 30 : 0;
 
       let lanePenalty = 0;
-      for (const obs of laneObstacles) {
+      for (let li = 0; li < laneObstacles.length; li++) {
+        const obs = laneObstacles[li];
         if (
-          nextV.x > obs.x + 20 &&
-          nextV.x < obs.x + obs.width - 20 &&
-          nextV.y > obs.y + 20 &&
-          nextV.y < obs.y + obs.height - 20
+          nx > obs.x + 20 &&
+          nx < obs.x + obs.width - 20 &&
+          ny > obs.y + 20 &&
+          ny < obs.y + obs.height - 20
         ) {
           lanePenalty = laneCorridorPenalty;
           break;
@@ -359,12 +406,14 @@ function runAStarRoute(
       }
 
       const tentativeG = current.g + dist + turnPenalty + lanePenalty;
-      const prevG = gScores.get(nextKey);
-      if (prevG === undefined || tentativeG < prevG) {
-        gScores.set(nextKey, tentativeG);
-        const h = Math.abs(nextV.x - end.x) + Math.abs(nextV.y - end.y);
-        openList.push({
-          vertex: nextV,
+      if (tentativeG < gScores[nextIdx]) {
+        gScores[nextIdx] = tentativeG;
+        const h = Math.abs(nx - end.x) + Math.abs(ny - end.y);
+        heapPush(openHeap, {
+          xi: nxi,
+          yi: nyi,
+          x: nx,
+          y: ny,
           g: tentativeG,
           f: tentativeG + h,
           dir: nextDir,
@@ -377,11 +426,12 @@ function runAStarRoute(
   if (!bestNode) return null;
 
   const rawPath: XYPosition[] = [];
-  let curr: PriorityNode | null = bestNode;
+  let curr: HeapPriorityNode | null = bestNode;
   while (curr) {
-    rawPath.unshift(curr.vertex);
+    rawPath.push({ x: curr.x, y: curr.y });
     curr = curr.parent;
   }
+  rawPath.reverse();
   return simplifyCollinearPoints(rawPath);
 }
 

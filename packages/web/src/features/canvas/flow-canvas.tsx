@@ -96,6 +96,7 @@ const DEFAULT_EDGE_OPTIONS = {
 };
 const IS_VALID_CONNECTION = (connection: { source?: string | null; target?: string | null }) =>
   Boolean(connection.source && connection.target && connection.source !== connection.target);
+const FIT_VIEW_OPTIONS = { includeHiddenNodes: true };
 
 function resolveDropNodeSize(
   type: FlowNodeType,
@@ -461,6 +462,9 @@ export const FlowCanvas: React.FC = () => {
     return getDecisionBranches(effectiveSpotlightTargetId, edges);
   }, [effectiveSpotlightTargetId, edges]);
 
+  const isOverviewZoom = useFlowStore((s) => s.viewportZoom < 0.35);
+  const shouldPrecomputeHandles = groupProjection.nodes.length > 30;
+  const shouldVirtualize = shouldPrecomputeHandles && !isOverviewZoom;
   const displayNodeCacheRef = useRef<Map<string, DisplayNodeCacheEntry>>(new Map());
 
   const displayNodes = useMemo(() => {
@@ -473,17 +477,32 @@ export const FlowCanvas: React.FC = () => {
         isReadOnly,
         isCompactOverview: groupProjection.isCompactOverview,
         collapsedGroupIds,
+        precomputeHandles: shouldPrecomputeHandles,
+        edges: groupProjection.edges,
+        proxyHandlesByGroupId: groupProjection.proxyHandlesByGroupId,
       },
       displayNodeCacheRef.current
     );
-  }, [groupProjection.nodes, groupProjection.isCompactOverview, spotlightActive, spotlightResult, isReadOnly, collapsedGroupIds]);
+  }, [
+    groupProjection.nodes,
+    groupProjection.edges,
+    groupProjection.proxyHandlesByGroupId,
+    groupProjection.isCompactOverview,
+    shouldPrecomputeHandles,
+    spotlightActive,
+    spotlightResult,
+    isReadOnly,
+    collapsedGroupIds,
+  ]);
 
   const displayNodesRef = useRef<FlowNode[]>(displayNodes);
   displayNodesRef.current = displayNodes;
 
-  useEffect(() => {
+  useMemo(() => {
     EdgeRoutingManager.getInstance().updateNodes(displayNodes, collapsedGroupIds);
   }, [displayNodes, collapsedGroupIds]);
+
+  useEffect(() => () => EdgeRoutingManager.getInstance().reset(), []);
 
   const displayEdges = useMemo(() => {
     const baseEdges = groupProjection.edges;
@@ -562,6 +581,10 @@ export const FlowCanvas: React.FC = () => {
       return edge;
     });
   }, [groupProjection.edges, spotlightResult, spotlightActive, hoveredEdgeForInsert, selectedEdgeId]);
+
+  useEffect(() => {
+    EdgeRoutingManager.getInstance().syncActiveEdges(new Set(displayEdges.map((e) => e.id)));
+  }, [displayEdges]);
 
   const lastCursorBroadcastRef = useRef(0);
 
@@ -1732,8 +1755,9 @@ export const FlowCanvas: React.FC = () => {
           <marker
             id="fs-edge-focus-arrow"
             viewBox="-10 -10 20 20"
-            markerWidth="12.5"
-            markerHeight="12.5"
+            markerUnits="userSpaceOnUse"
+            markerWidth="14"
+            markerHeight="14"
             refX="0"
             refY="0"
             orient="auto-start-reverse"
@@ -1754,6 +1778,7 @@ export const FlowCanvas: React.FC = () => {
         edges={displayEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        onlyRenderVisibleElements={shouldVirtualize}
         proOptions={PRO_OPTIONS}
         deleteKeyCode={null}
         onNodesChange={handleMainNodesChange}
@@ -1792,6 +1817,7 @@ export const FlowCanvas: React.FC = () => {
         elevateEdgesOnSelect={false}
         translateExtent={translateExtent}
         fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
         minZoom={0.1}
         maxZoom={2.5}
         className={`w-full h-full ${cursorClass}`}

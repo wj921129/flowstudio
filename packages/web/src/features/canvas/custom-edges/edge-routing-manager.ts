@@ -51,14 +51,22 @@ export class EdgeRoutingManager {
   private nodeParentMap = new Map<string, string | undefined>();
   private obstaclesVersion = 0;
   private edgeHorizontalSegments = new Map<string, HorizontalSegment[]>();
+  private hSegBuckets = new Map<number, HorizontalSegment[]>();
+  private edgeHSegBucketKeys = new Map<string, number[]>();
   private edgeSegmentsMap = new Map<string, PathSegment[]>();
   private edgeSegmentSignatures = new Map<string, string>();
   private overlapCache: EdgeOverlapSegment[] | null = null;
   private overlapByEdgeCache = new Map<string, EdgeOverlapSegment[]>();
+  private overlapDirty = false;
   private overlapVersion = 0;
   private overlapListeners = new Set<() => void>();
+  private edgeOverlapListeners = new Map<string, Set<() => void>>();
+  private lastEdgeOverlapSig = new Map<string, string>();
   private overlapNotifyScheduled = false;
   private routeCache = new Map<string, ComputedEdgeRoute>();
+  private edgeCacheKeys = new Map<string, string>();
+  private edgeCellKeys = new Map<string, string[]>();
+  private cellToEdgeIds = new Map<string, Set<string>>();
   private rafScheduled = false;
   private pendingCallbacks = new Set<() => void>();
 
@@ -83,11 +91,84 @@ export class EdgeRoutingManager {
     return keys;
   }
 
+  private markDirtyCells(cells: string[], dirtySet: Set<string>): void {
+    for (const key of cells) {
+      const sep = key.indexOf(':');
+      const cx = Number(key.slice(0, sep));
+      const cy = Number(key.slice(sep + 1));
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          dirtySet.add(`${cx + dx}:${cy + dy}`);
+        }
+      }
+    }
+  }
+
+  private removeEdgeFromCellIndex(edgeId: string): void {
+    const oldCells = this.edgeCellKeys.get(edgeId);
+    if (!oldCells) return;
+    for (const key of oldCells) {
+      const set = this.cellToEdgeIds.get(key);
+      if (set) {
+        set.delete(edgeId);
+        if (set.size === 0) this.cellToEdgeIds.delete(key);
+      }
+    }
+    this.edgeCellKeys.delete(edgeId);
+  }
+
+  private evictEdgeRouteCache(edgeId: string): void {
+    const key = this.edgeCacheKeys.get(edgeId);
+    if (key !== undefined) {
+      this.routeCache.delete(key);
+      this.edgeCacheKeys.delete(edgeId);
+    }
+    this.removeEdgeFromCellIndex(edgeId);
+  }
+
+  private registerEdgeCellIndex(edgeId: string, source: XYPosition, target: XYPosition, waypoints: XYPosition[]): void {
+    this.removeEdgeFromCellIndex(edgeId);
+    let minX = Math.min(source.x, target.x);
+    let maxX = Math.max(source.x, target.x);
+    let minY = Math.min(source.y, target.y);
+    let maxY = Math.max(source.y, target.y);
+    for (const pt of waypoints) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+    const keys = this.getCellKeysForBox(minX, minY, maxX - minX, maxY - minY);
+    this.edgeCellKeys.set(edgeId, keys);
+    for (const key of keys) {
+      let set = this.cellToEdgeIds.get(key);
+      if (!set) {
+        set = new Set();
+        this.cellToEdgeIds.set(key, set);
+      }
+      set.add(edgeId);
+    }
+  }
+
+  private removeEdgeHorizontalBuckets(edgeId: string): void {
+    const oldBuckets = this.edgeHSegBucketKeys.get(edgeId);
+    if (!oldBuckets) return;
+    for (const bKey of oldBuckets) {
+      const list = this.hSegBuckets.get(bKey);
+      if (!list) continue;
+      const filtered = list.filter((s) => s.edgeId !== edgeId);
+      if (filtered.length === 0) this.hSegBuckets.delete(bKey);
+      else this.hSegBuckets.set(bKey, filtered);
+    }
+    this.edgeHSegBucketKeys.delete(edgeId);
+  }
+
   updateNodes(nodes: FlowNode[], collapsedGroupIds?: ReadonlySet<string>): void {
     const nodeMap = new Map<string, FlowNode>();
     for (const n of nodes) nodeMap.set(n.id, n);
 
     const currentNodeIds = new Set<string>();
+    const dirtyCells = new Set<string>();
     let changed = false;
 
     for (const node of nodes) {
@@ -117,6 +198,7 @@ export class EdgeRoutingManager {
       changed = true;
       const oldKeys = this.nodeCellKeys.get(node.id);
       if (oldKeys) {
+        this.markDirtyCells(oldKeys, dirtyCells);
         for (const k of oldKeys) {
           const bucket = this.gridBuckets.get(k);
           if (bucket) {
@@ -127,6 +209,7 @@ export class EdgeRoutingManager {
       }
 
       const newKeys = this.getCellKeysForBox(wx, wy, w, h);
+      this.markDirtyCells(newKeys, dirtyCells);
       for (const k of newKeys) {
         let bucket = this.gridBuckets.get(k);
         if (!bucket) {
@@ -153,6 +236,7 @@ export class EdgeRoutingManager {
         changed = true;
         const oldKeys = this.nodeCellKeys.get(oldId);
         if (oldKeys) {
+          this.markDirtyCells(oldKeys, dirtyCells);
           for (const k of oldKeys) {
             const bucket = this.gridBuckets.get(k);
             if (bucket) {
@@ -170,7 +254,16 @@ export class EdgeRoutingManager {
 
     if (!changed) return;
     this.obstaclesVersion++;
-    this.routeCache.clear();
+    const dirtyEdges = new Set<string>();
+    for (const cellKey of dirtyCells) {
+      const edgeIds = this.cellToEdgeIds.get(cellKey);
+      if (edgeIds) {
+        for (const eid of edgeIds) dirtyEdges.add(eid);
+      }
+    }
+    for (const eid of dirtyEdges) {
+      this.evictEdgeRouteCache(eid);
+    }
   }
 
   hasObstacles(): boolean {
@@ -231,20 +324,52 @@ export class EdgeRoutingManager {
     return list;
   }
 
+  getHorizontalSegmentsForSegments(excludeEdgeId: string, segments: PathSegment[]): HorizontalSegment[] {
+    const bucketKeys = new Set<number>();
+    for (const seg of segments) {
+      if (Math.abs(seg.start.x - seg.end.x) < 0.001) {
+        const minB = Math.floor(Math.min(seg.start.y, seg.end.y) / this.cellSize);
+        const maxB = Math.floor(Math.max(seg.start.y, seg.end.y) / this.cellSize);
+        for (let b = minB; b <= maxB; b++) bucketKeys.add(b);
+      }
+    }
+    if (bucketKeys.size === 0) return [];
+    const list: HorizontalSegment[] = [];
+    for (const bKey of bucketKeys) {
+      const bucket = this.hSegBuckets.get(bKey);
+      if (!bucket) continue;
+      for (const s of bucket) {
+        if (s.edgeId !== excludeEdgeId) list.push(s);
+      }
+    }
+    return list;
+  }
+
   private scheduleOverlapNotify(): void {
     if (this.overlapNotifyScheduled) return;
     this.overlapNotifyScheduled = true;
     this.scheduleRaf(() => {
       this.overlapNotifyScheduled = false;
       this.overlapVersion++;
+      if (this.edgeOverlapListeners.size > 0) {
+        this.getAllOverlaps();
+        for (const [edgeId, listeners] of this.edgeOverlapListeners) {
+          const segs = this.overlapByEdgeCache.get(edgeId);
+          const sig = segs && segs.length > 0 ? segs.map((s) => s.key).sort().join('|') : '';
+          if (sig !== (this.lastEdgeOverlapSig.get(edgeId) ?? '')) {
+            this.lastEdgeOverlapSig.set(edgeId, sig);
+            for (const listener of listeners) listener();
+          }
+        }
+      }
       for (const listener of this.overlapListeners) listener();
     });
   }
 
   private invalidateOverlaps(): void {
+    this.overlapDirty = true;
     this.overlapCache = null;
-    this.overlapByEdgeCache.clear();
-    if (this.overlapListeners.size > 0) {
+    if (this.overlapListeners.size > 0 || this.edgeOverlapListeners.size > 0) {
       this.scheduleOverlapNotify();
     } else {
       this.overlapVersion++;
@@ -253,7 +378,22 @@ export class EdgeRoutingManager {
 
   registerEdgeSegments(edgeId: string, segments: PathSegment[]): void {
     const hSegs = extractHorizontalSegments(edgeId, segments);
+    this.removeEdgeHorizontalBuckets(edgeId);
     this.edgeHorizontalSegments.set(edgeId, hSegs);
+    if (hSegs.length > 0) {
+      const usedBuckets: number[] = [];
+      for (const s of hSegs) {
+        const bKey = Math.floor(s.y / this.cellSize);
+        let list = this.hSegBuckets.get(bKey);
+        if (!list) {
+          list = [];
+          this.hSegBuckets.set(bKey, list);
+        }
+        list.push(s);
+        if (!usedBuckets.includes(bKey)) usedBuckets.push(bKey);
+      }
+      this.edgeHSegBucketKeys.set(edgeId, usedBuckets);
+    }
     const sig = segments
       .map((s) => `${Math.round(s.start.x * 10)},${Math.round(s.start.y * 10)}->${Math.round(s.end.x * 10)},${Math.round(s.end.y * 10)}`)
       .join('|');
@@ -264,8 +404,10 @@ export class EdgeRoutingManager {
   }
 
   unregisterEdge(edgeId: string): void {
+    this.removeEdgeHorizontalBuckets(edgeId);
     this.edgeHorizontalSegments.delete(edgeId);
-    this.routeCache.delete(edgeId);
+    this.evictEdgeRouteCache(edgeId);
+    this.lastEdgeOverlapSig.delete(edgeId);
     if (this.edgeSegmentsMap.has(edgeId)) {
       this.edgeSegmentsMap.delete(edgeId);
       this.edgeSegmentSignatures.delete(edgeId);
@@ -284,6 +426,32 @@ export class EdgeRoutingManager {
     };
   }
 
+  subscribeEdgeOverlaps(edgeId: string, listener: () => void): () => void {
+    let set = this.edgeOverlapListeners.get(edgeId);
+    if (!set) {
+      set = new Set();
+      this.edgeOverlapListeners.set(edgeId, set);
+    }
+    set.add(listener);
+    if (!this.lastEdgeOverlapSig.has(edgeId)) {
+      const segs = this.overlapByEdgeCache.get(edgeId);
+      this.lastEdgeOverlapSig.set(edgeId, segs && segs.length > 0 ? segs.map((s) => s.key).sort().join('|') : '');
+    }
+    if (this.overlapDirty) {
+      this.scheduleOverlapNotify();
+    }
+    return () => {
+      const current = this.edgeOverlapListeners.get(edgeId);
+      if (current) {
+        current.delete(listener);
+        if (current.size === 0) {
+          this.edgeOverlapListeners.delete(edgeId);
+          this.lastEdgeOverlapSig.delete(edgeId);
+        }
+      }
+    };
+  }
+
   getAllOverlaps(): EdgeOverlapSegment[] {
     if (!this.overlapCache) {
       const all = computeEdgeOverlaps(this.edgeSegmentsMap);
@@ -299,6 +467,7 @@ export class EdgeRoutingManager {
           list.push(seg);
         }
       }
+      this.overlapDirty = false;
     }
     return this.overlapCache;
   }
@@ -306,6 +475,29 @@ export class EdgeRoutingManager {
   getOverlapsForEdge(edgeId: string): EdgeOverlapSegment[] {
     this.getAllOverlaps();
     return this.overlapByEdgeCache.get(edgeId) ?? [];
+  }
+
+  getCommittedOverlapsForEdge(edgeId: string): EdgeOverlapSegment[] {
+    return this.overlapByEdgeCache.get(edgeId) ?? [];
+  }
+
+  syncActiveEdges(activeEdgeIds: ReadonlySet<string>): void {
+    const staleIds = new Set<string>();
+    for (const id of this.edgeSegmentsMap.keys()) {
+      if (!activeEdgeIds.has(id)) staleIds.add(id);
+    }
+    for (const id of this.edgeCacheKeys.keys()) {
+      if (!activeEdgeIds.has(id)) staleIds.add(id);
+    }
+    for (const id of this.edgeHorizontalSegments.keys()) {
+      if (!activeEdgeIds.has(id)) staleIds.add(id);
+    }
+    for (const id of this.edgeCellKeys.keys()) {
+      if (!activeEdgeIds.has(id)) staleIds.add(id);
+    }
+    for (const id of staleIds) {
+      this.unregisterEdge(id);
+    }
   }
 
   routeEdge(params: RouteEdgeParams): ComputedEdgeRoute {
@@ -323,10 +515,15 @@ export class EdgeRoutingManager {
     } = params;
 
     const manualKey = manualWaypoints ? JSON.stringify(manualWaypoints) : '';
-    const cacheKey = `${id}:${source.x},${source.y}:${target.x},${target.y}:${sourcePosition}:${targetPosition}:${manualKey}:${this.obstaclesVersion}`;
+    const cacheKey = `${id}:${source.x},${source.y}:${target.x},${target.y}:${sourcePosition}:${targetPosition}:${manualKey}:${label ?? ''}`;
 
     const cached = this.routeCache.get(cacheKey);
     if (cached) return cached;
+
+    const prevKey = this.edgeCacheKeys.get(id);
+    if (prevKey && prevKey !== cacheKey) {
+      this.routeCache.delete(prevKey);
+    }
 
     const extraIds = new Set<string>();
     const selfContainerIds = new Set<string>();
@@ -367,7 +564,7 @@ export class EdgeRoutingManager {
 
     this.registerEdgeSegments(id, segments);
 
-    const otherHSegs = this.getOtherHorizontalSegments(id);
+    const otherHSegs = this.getHorizontalSegmentsForSegments(id, segments);
     const bridgePath = buildBridgeJumpPath(segments, otherHSegs, 5);
 
     let finalLabelPos = defaultLabelPos;
@@ -383,6 +580,8 @@ export class EdgeRoutingManager {
     };
 
     this.routeCache.set(cacheKey, result);
+    this.edgeCacheKeys.set(id, cacheKey);
+    this.registerEdgeCellIndex(id, source, target, waypoints);
     return result;
   }
 
@@ -410,13 +609,20 @@ export class EdgeRoutingManager {
     this.nodePositions.clear();
     this.nodeParentMap.clear();
     this.edgeHorizontalSegments.clear();
+    this.hSegBuckets.clear();
+    this.edgeHSegBucketKeys.clear();
     this.edgeSegmentsMap.clear();
     this.edgeSegmentSignatures.clear();
     this.overlapCache = null;
     this.overlapByEdgeCache.clear();
+    this.overlapDirty = false;
+    this.lastEdgeOverlapSig.clear();
     this.overlapNotifyScheduled = false;
     this.overlapVersion = 0;
     this.routeCache.clear();
+    this.edgeCacheKeys.clear();
+    this.edgeCellKeys.clear();
+    this.cellToEdgeIds.clear();
     this.pendingCallbacks.clear();
     this.rafScheduled = false;
     this.obstaclesVersion = 0;

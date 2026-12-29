@@ -223,7 +223,7 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
     [renderedNodes, isReadOnly],
   );
 
-  useEffect(() => {
+  useMemo(() => {
     routingManager.updateNodes(displayPipNodes);
   }, [routingManager, displayPipNodes]);
 
@@ -410,8 +410,9 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
             <marker
               id="fs-edge-focus-arrow-pip"
               viewBox="-10 -10 20 20"
-              markerWidth="12.5"
-              markerHeight="12.5"
+              markerUnits="userSpaceOnUse"
+              markerWidth="14"
+              markerHeight="14"
               refX="0"
               refY="0"
               orient="auto-start-reverse"
@@ -531,7 +532,7 @@ const GroupPipOverlayContent: React.FC<GroupPipOverlayContentProps> = ({ activeP
       onClick={(e) => {
         if (e.target === e.currentTarget) closePip();
       }}
-      className={`absolute inset-0 z-50 flex items-center justify-center bg-slate-950/45 ${
+      className={`absolute inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-xs ${
         isPipMaximized ? 'p-0' : 'p-4'
       }`}
     >

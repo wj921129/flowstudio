@@ -16,6 +16,12 @@ import { usePresentationStore } from '../presentation';
 
 export const AiBatchDiffOverlay: React.FC = () => {
   const aiReviewActive = useFlowStore((s) => s.aiReviewActive);
+  if (!aiReviewActive) return null;
+  return <AiBatchDiffOverlayInner />;
+};
+
+const AiBatchDiffOverlayInner: React.FC = () => {
+  const aiReviewActive = useFlowStore((s) => s.aiReviewActive);
   const aiReviewBatchId = useFlowStore((s) => s.aiReviewBatchId);
   const aiAcceptedEntityIds = useFlowStore((s) => s.aiAcceptedEntityIds);
   const acceptAiEntity = useFlowStore((s) => s.acceptAiEntity);

@@ -1,4 +1,13 @@
-import type { FlowNode } from '@flowstudio/shared';
+import { Position, type NodeHandle } from '@xyflow/react';
+import {
+  getDefaultNodeSize,
+  getNodeRegistryEntry,
+  getShapeBorderNormalizedPoint,
+  parseBorderAnchorHandle,
+  type BorderSide,
+  type FlowEdge,
+  type FlowNode,
+} from '@flowstudio/shared';
 import type { PathSpotlightResult } from './path-spotlight';
 import { isNodeLocked } from './node-lock-manager';
 
@@ -32,6 +41,9 @@ export interface DisplayNodeCacheEntry {
   hasSpotlightDim: boolean;
   isHighlighted: boolean;
   hoverState: NodeHoverFocusState;
+  handlesSig?: string;
+  precomputeW?: number;
+  precomputeH?: number;
   derived: FlowNode;
 }
 
@@ -42,6 +54,109 @@ export interface DeriveDisplayNodesOptions {
   hoverFocusNodeIds?: ReadonlySet<string> | null;
   isCompactOverview?: boolean;
   collapsedGroupIds?: ReadonlySet<string>;
+  precomputeHandles?: boolean;
+  edges?: readonly FlowEdge[];
+  proxyHandlesByGroupId?: ReadonlyMap<string, readonly string[]>;
+}
+
+const POSITION_BY_SIDE: Record<BorderSide, Position> = {
+  top: Position.Top,
+  right: Position.Right,
+  bottom: Position.Bottom,
+  left: Position.Left,
+};
+
+const COLLAPSED_GROUP_BASE_HANDLES = ['top', 'right', 'bottom', 'left'] as const;
+const edgeBorderHandlesCache = new WeakMap<readonly FlowEdge[], Map<string, string[]>>();
+
+function getEdgeBorderHandlesMap(edges?: readonly FlowEdge[]): Map<string, string[]> | null {
+  if (!edges || edges.length === 0) return null;
+  let cached = edgeBorderHandlesCache.get(edges);
+  if (cached) return cached;
+  const sets = new Map<string, Set<string>>();
+  const record = (nodeId: string, handleId?: string | null) => {
+    if (!handleId || !parseBorderAnchorHandle(handleId)) return;
+    let s = sets.get(nodeId);
+    if (!s) {
+      s = new Set();
+      sets.set(nodeId, s);
+    }
+    s.add(handleId);
+  };
+  for (const e of edges) {
+    record(e.source, e.sourceHandle);
+    record(e.target, e.targetHandle);
+  }
+  cached = new Map();
+  for (const [id, s] of sets) cached.set(id, Array.from(s).sort());
+  edgeBorderHandlesCache.set(edges, cached);
+  return cached;
+}
+
+function collectPrecomputedHandleIds(
+  node: FlowNode,
+  isCollapsedGroup: boolean,
+  edgeHandlesMap: Map<string, string[]> | null,
+  proxyHandlesByGroupId?: ReadonlyMap<string, readonly string[]>,
+): string[] | null {
+  if (node.type === 'pool' || node.type === 'lane' || (node.type === 'group' && !isCollapsedGroup)) {
+    return null;
+  }
+  const merged = new Set<string>();
+  if (isCollapsedGroup) {
+    for (const hid of COLLAPSED_GROUP_BASE_HANDLES) merged.add(hid);
+    const proxy = proxyHandlesByGroupId?.get(node.id);
+    if (proxy) {
+      for (const hid of proxy) merged.add(hid);
+    }
+  } else {
+    const defined = getNodeRegistryEntry(node.type)?.handles ?? [];
+    for (const h of defined) merged.add(h.id);
+  }
+  const edgeHandles = edgeHandlesMap?.get(node.id);
+  if (edgeHandles) {
+    for (const hid of edgeHandles) merged.add(hid);
+  }
+  return merged.size > 0 ? Array.from(merged).sort() : null;
+}
+
+function buildPrecomputedNodeHandles(
+  nodeType: FlowNode['type'],
+  width: number,
+  height: number,
+  handleIds: string[],
+): NodeHandle[] {
+  const handles: NodeHandle[] = [];
+  for (const hid of handleIds) {
+    const parsed = parseBorderAnchorHandle(hid);
+    if (!parsed) continue;
+    const { u, v } = getShapeBorderNormalizedPoint(parsed.side, parsed.offset, nodeType, {
+      width,
+      height,
+    });
+    const x =
+      parsed.side === 'left'
+        ? u * width
+        : parsed.side === 'right'
+        ? u * width - 1
+        : u * width - 0.5;
+    const y =
+      parsed.side === 'top'
+        ? v * height
+        : parsed.side === 'bottom'
+        ? v * height - 1
+        : v * height - 0.5;
+    handles.push({
+      id: hid,
+      type: 'source',
+      position: POSITION_BY_SIDE[parsed.side],
+      x,
+      y,
+      width: 1,
+      height: 1,
+    });
+  }
+  return handles;
 }
 
 function appendNodeClassName(base: string | undefined, extra: string): string {
@@ -77,8 +192,18 @@ export function deriveDisplayNodes(
   options: DeriveDisplayNodesOptions,
   cache?: Map<string, DisplayNodeCacheEntry>
 ): FlowNode[] {
-  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds, collapsedGroupIds } = options;
+  const {
+    hasSpotlightDim,
+    spotlightResult,
+    isReadOnly,
+    hoverFocusNodeIds,
+    collapsedGroupIds,
+    precomputeHandles,
+    edges,
+    proxyHandlesByGroupId,
+  } = options;
   const hasHoverFocus = Boolean(!hasSpotlightDim && hoverFocusNodeIds && hoverFocusNodeIds.size > 0);
+  const edgeHandlesMap = precomputeHandles ? getEdgeBorderHandlesMap(edges) : null;
 
   const nodeById = new Map<string, FlowNode>();
   const lockedNodeIds = new Set<string>();
@@ -130,7 +255,7 @@ export function deriveDisplayNodes(
   }
 
   const hasAnyLocked = lockedNodeIds.size > 0 || lockedContainers.size > 0;
-  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !hasSwimlaneZAdjust && !needsTopologicalSort) {
+  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !hasSwimlaneZAdjust && !needsTopologicalSort && !precomputeHandles) {
     cache?.clear();
     return nodes;
   }
@@ -158,7 +283,18 @@ export function deriveDisplayNodes(
       ? 'none'
       : 'dim';
 
-    if (!hasSpotlightDim && hoverState === 'none' && draggable === node.draggable && targetZ === node.zIndex && !hasStyleZOverride) {
+    const isCollapsedGroup =
+      node.type === 'group' &&
+      (collapsedGroupIds ? collapsedGroupIds.has(node.id) : Boolean(node.data?.isCollapsed));
+    const fallbackSize = precomputeHandles ? getDefaultNodeSize(node.type) : null;
+    const precomputeW = precomputeHandles ? (node.width ?? fallbackSize!.width) : undefined;
+    const precomputeH = precomputeHandles ? (node.height ?? fallbackSize!.height) : undefined;
+    const handleIds = precomputeHandles
+      ? collectPrecomputedHandleIds(node, isCollapsedGroup, edgeHandlesMap, proxyHandlesByGroupId)
+      : null;
+    const handlesSig = precomputeHandles ? (handleIds ? handleIds.join(',') : '') : undefined;
+
+    if (!precomputeHandles && !hasSpotlightDim && hoverState === 'none' && draggable === node.draggable && targetZ === node.zIndex && !hasStyleZOverride) {
       return node;
     }
 
@@ -170,7 +306,10 @@ export function deriveDisplayNodes(
       cached.zIndex === targetZ &&
       cached.hasSpotlightDim === hasSpotlightDim &&
       cached.isHighlighted === isHighlighted &&
-      cached.hoverState === hoverState
+      cached.hoverState === hoverState &&
+      cached.handlesSig === handlesSig &&
+      cached.precomputeW === precomputeW &&
+      cached.precomputeH === precomputeH
     ) {
       nextCache?.set(node.id, cached);
       return cached.derived;
@@ -197,11 +336,23 @@ export function deriveDisplayNodes(
         ? appendNodeClassName(node.className, 'fs-node-hover-dim')
         : node.className;
 
+    const precomputedHandles =
+      precomputeHandles && handleIds && precomputeW !== undefined && precomputeH !== undefined
+        ? buildPrecomputedNodeHandles(node.type, precomputeW, precomputeH, handleIds)
+        : undefined;
+
     const derived: FlowNode = {
       ...node,
       draggable,
       ...(targetZ !== undefined ? { zIndex: targetZ } : {}),
       ...(nextClassName !== node.className ? { className: nextClassName } : {}),
+      ...(precomputeHandles
+        ? {
+            initialWidth: precomputeW,
+            initialHeight: precomputeH,
+            ...(precomputedHandles ? { handles: precomputedHandles } : {}),
+          }
+        : {}),
       style: nextStyle,
     };
 
@@ -212,6 +363,9 @@ export function deriveDisplayNodes(
       hasSpotlightDim,
       isHighlighted,
       hoverState,
+      handlesSig,
+      precomputeW,
+      precomputeH,
       derived,
     });
     return derived;

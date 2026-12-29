@@ -148,8 +148,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
 
   let isConnecting = false;
   try {
-    const connection = useConnection();
-    isConnecting = Boolean(connection?.inProgress);
+    isConnecting = Boolean(useConnection((c) => c.inProgress));
   } catch {
     // 兼容可能无 ReactFlowProvider 包装的单测上下文
   }
@@ -364,7 +363,9 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
   const isLane = data.type === 'lane';
   const isPool = data.type === 'pool';
   const isContainer = isLane || isPool;
+  const isContainerShell = isContainer || (data.type === 'group' && !customHandles);
   const isTransparentShell = className.includes('!bg-transparent') || isContainer;
+  const isSvgSelected = isTransparentShell && !isContainerShell && (selected || Boolean(remoteSelector));
 
   const roleToken = semanticRole === 'neutral' ? null : ROLE_TOKENS[semanticRole];
   const defaultBg = isComment ? 'var(--fs-note-bg)' : isContainer ? undefined : (roleToken?.bg ?? 'var(--fs-node-bg)');
@@ -379,11 +380,16 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
     borderStyle: nodeStyle.borderStyle || undefined,
     color: nodeStyle.fontColor ? String(nodeStyle.fontColor) : defaultText,
     fontSize: typeof nodeStyle.fontSize === 'number' ? `${nodeStyle.fontSize}px` : '14px',
-    boxShadow: selected
+    boxShadow: isTransparentShell
+      ? undefined
+      : selected
       ? '0 0 0 2px var(--fs-selection-ring)'
       : remoteSelector
       ? `0 0 0 2px ${remoteSelector.color}`
       : undefined,
+    ...(isSvgSelected && !selected && remoteSelector
+      ? ({ '--fs-svg-select-color': remoteSelector.color } as React.CSSProperties)
+      : {}),
     ...style,
   };
 
@@ -397,7 +403,7 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
   return (
     <div
       ref={wrapperRef}
-      className={`fs-node-shell ${isTransparentShell ? 'fs-node-svg-shell' : 'fs-node-surface'} group relative flex items-center justify-center select-none w-full h-full transition-shadow duration-150 ${hoverFocusClass} ${className}`}
+      className={`fs-node-shell ${isTransparentShell ? 'fs-node-svg-shell' : 'fs-node-surface'} ${isContainerShell ? 'fs-node-container' : ''} ${isSvgSelected ? 'fs-node-svg-selected' : ''} group relative flex items-center justify-center select-none w-full h-full ${hoverFocusClass} ${className}`}
       style={mergedStyle}
       onDoubleClick={handleDoubleClick}
       onPointerMove={(e) => {
@@ -490,40 +496,27 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
         );
 
         return (
-          <React.Fragment key={handle.id}>
-            <Handle
-              type="target"
-              position={pos}
-              id={handle.id}
-              isConnectable={!isPanOrLocked}
-              style={anchorStyle}
-              className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag pointer-events-auto'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[9px] before:content-[''] z-0 ${
-                showHandles ? '!opacity-100' : 'opacity-0'
-              }`}
-            />
-            <Handle
-              type="source"
-              position={pos}
-              id={handle.id}
-              isConnectable={!isPanOrLocked}
-              style={anchorStyle}
-              className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag !pointer-events-auto cursor-crosshair'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[9px] before:content-[''] group/handle ${
-                hasIncomingEdge ? 'z-0' : 'z-10'
-              } transition-opacity duration-150 ${
-                showHandles ? '!opacity-100' : 'opacity-0 group-hover:opacity-100'
-              }`}
-            >
-              {showVisualIndicator && (
-                <span
-                  className={`fs-handle-dot transition-all duration-150 pointer-events-none ${
-                    showHandles
-                      ? 'w-3 h-3 bg-blue-500 border-2 border-white shadow-[0_0_0_2px_rgba(59,130,246,0.5)]'
-                      : 'w-2.5 h-2.5 bg-[var(--fs-surface,#ffffff)] border-2 border-[var(--fs-selection-ring,#2563eb)] group-hover/handle:w-3.5 group-hover/handle:h-3.5 group-hover/handle:bg-[var(--fs-selection-ring,#2563eb)] group-hover/handle:border-white shadow-xs group-hover/handle:shadow-[0_0_0_3px_rgba(37,99,235,0.35)]'
-                  }`}
-                />
-              )}
-            </Handle>
-          </React.Fragment>
+          <Handle
+            key={handle.id}
+            type="source"
+            position={pos}
+            id={handle.id}
+            isConnectable={!isPanOrLocked}
+            style={anchorStyle}
+            className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag !pointer-events-auto cursor-crosshair'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[9px] before:content-[''] group/handle ${
+              hasIncomingEdge ? 'z-0' : 'z-10'
+            } ${showHandles ? '!opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+          >
+            {showVisualIndicator && (
+              <span
+                className={`fs-handle-dot pointer-events-none ${
+                  showHandles
+                    ? 'w-3 h-3 bg-blue-500 border-2 border-white shadow-[0_0_0_2px_rgba(59,130,246,0.5)]'
+                    : 'w-2.5 h-2.5 bg-[var(--fs-surface,#ffffff)] border-2 border-[var(--fs-selection-ring,#2563eb)] group-hover/handle:w-3.5 group-hover/handle:h-3.5 group-hover/handle:bg-[var(--fs-selection-ring,#2563eb)] group-hover/handle:border-white shadow-xs group-hover/handle:shadow-[0_0_0_3px_rgba(37,99,235,0.35)]'
+                }`}
+              />
+            )}
+          </Handle>
         );
       })}
 
@@ -537,28 +530,19 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
           resolvedHeight
         );
         return (
-          <React.Fragment key={`custom-${ch.id}`}>
-            <Handle
-              type="target"
-              position={pos}
-              id={ch.id}
-              isConnectable={!isPanOrLocked}
-              style={anchorStyle}
-              className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag pointer-events-auto'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[9px] before:content-[''] z-0`}
-            />
-            <Handle
-              type="source"
-              position={pos}
-              id={ch.id}
-              isConnectable={!isPanOrLocked}
-              style={anchorStyle}
-              className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag !pointer-events-auto cursor-crosshair'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[9px] before:content-[''] group/handle z-10`}
-            >
-              {showHandles && (
-                <span className="fs-handle-dot w-2.5 h-2.5 bg-blue-500 border-2 border-white shadow-[0_0_0_2px_rgba(59,130,246,0.45)] pointer-events-none" />
-              )}
-            </Handle>
-          </React.Fragment>
+          <Handle
+            key={`custom-${ch.id}`}
+            type="source"
+            position={pos}
+            id={ch.id}
+            isConnectable={!isPanOrLocked}
+            style={anchorStyle}
+            className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag !pointer-events-auto cursor-crosshair'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[9px] before:content-[''] group/handle z-10`}
+          >
+            {showHandles && (
+              <span className="fs-handle-dot w-2.5 h-2.5 bg-blue-500 border-2 border-white shadow-[0_0_0_2px_rgba(59,130,246,0.45)] pointer-events-none" />
+            )}
+          </Handle>
         );
       })}
 
@@ -577,26 +561,16 @@ export const BaseNodeWrapper: React.FC<BaseNodeWrapperProps> = React.memo(({
             resolvedHeight
           );
           return (
-            <>
-              <Handle
-                type="target"
-                position={pos}
-                id={hoverAnchor.id}
-                isConnectable={!isPanOrLocked}
-                style={anchorStyle}
-                className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag pointer-events-auto'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[10px] before:content-[''] z-20`}
-              />
-              <Handle
-                type="source"
-                position={pos}
-                id={hoverAnchor.id}
-                isConnectable={!isPanOrLocked}
-                style={anchorStyle}
-                className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag !pointer-events-auto cursor-crosshair'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[10px] before:content-[''] z-30`}
-              >
-                <span className="fs-handle-dot w-3 h-3 bg-blue-600 border-2 border-white shadow-[0_0_0_3px_rgba(37,99,235,0.35)] pointer-events-none" />
-              </Handle>
-            </>
+            <Handle
+              type="source"
+              position={pos}
+              id={hoverAnchor.id}
+              isConnectable={!isPanOrLocked}
+              style={anchorStyle}
+              className={`${isPanOrLocked ? '!pointer-events-none' : 'nodrag !pointer-events-auto cursor-crosshair'} !w-1.5 !h-1.5 !bg-transparent !border-0 before:absolute before:-inset-[10px] before:content-[''] z-30`}
+            >
+              <span className="fs-handle-dot w-3 h-3 bg-blue-600 border-2 border-white shadow-[0_0_0_3px_rgba(37,99,235,0.35)] pointer-events-none" />
+            </Handle>
           );
         })()
       )}

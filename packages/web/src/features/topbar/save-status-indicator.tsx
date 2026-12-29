@@ -67,7 +67,7 @@ export const SaveStatusIndicator: React.FC<SaveStatusIndicatorProps> = ({
   const [progress, setProgress] = useState(0);
   const [remainingSecs, setRemainingSecs] = useState(0);
 
-  const canvasSignature = useMemo(() => computeCanvasSignature(nodes, edges), [nodes, edges]);
+  const canvasSignature = useMemo(() => (isReadOnly ? '' : computeCanvasSignature(nodes, edges)), [isReadOnly, nodes, edges]);
 
   const clearPendingDebounce = useCallback(() => {
     if (debounceTimerRef.current) {

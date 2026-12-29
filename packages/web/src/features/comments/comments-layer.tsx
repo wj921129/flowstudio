@@ -9,6 +9,18 @@ import { useFlowStore } from '../../stores/flow-store';
 import { getNodeWorldPosition, findEdgeAtPosition } from '../canvas/utils/split-insert-manager.js';
 import { usePresentationStore } from '../presentation';
 
+const CommentsDetachedSync: React.FC = () => {
+  const nodes = useFlowStore((s) => s.nodes);
+  const edges = useFlowStore((s) => s.edges);
+  const updateDetachedStatus = useCommentsStore((s) => s.updateDetachedStatus);
+
+  useEffect(() => {
+    updateDetachedStatus(nodes, edges);
+  }, [nodes, edges, updateDetachedStatus]);
+
+  return null;
+};
+
 export const CommentsLayer: React.FC = () => {
   const {
     comments,
@@ -19,18 +31,11 @@ export const CommentsLayer: React.FC = () => {
     unreadNotification,
     setUnreadNotification,
     setActiveCommentId,
-    updateDetachedStatus,
   } = useCommentsStore();
 
-  const nodes = useFlowStore((s) => s.nodes);
-  const edges = useFlowStore((s) => s.edges);
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
 
   const { screenToFlowPosition, setViewport, getViewport } = useReactFlow();
-
-  useEffect(() => {
-    updateDetachedStatus(nodes, edges);
-  }, [nodes, edges, updateDetachedStatus]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -63,6 +68,7 @@ export const CommentsLayer: React.FC = () => {
         return;
       }
 
+      const { nodes, edges } = useFlowStore.getState();
       const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
       const nodeMap = new Map<string, FlowNode>(nodes.map((n) => [n.id, n]));
 
@@ -114,7 +120,7 @@ export const CommentsLayer: React.FC = () => {
 
       setNewCommentDraft(flowPos, targetInfo);
     },
-    [isReadOnly, isCommentMode, newCommentDraftPosition, screenToFlowPosition, nodes, edges, setNewCommentDraft, setCommentMode]
+    [isReadOnly, isCommentMode, newCommentDraftPosition, screenToFlowPosition, setNewCommentDraft, setCommentMode]
   );
 
   const handleNotificationClick = () => {
@@ -136,6 +142,7 @@ export const CommentsLayer: React.FC = () => {
 
   return (
     <>
+      {comments.length > 0 && <CommentsDetachedSync />}
       {isCommentMode && (
         <div
           onClick={handleCanvasClick}

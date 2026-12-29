@@ -397,4 +397,125 @@ describe('EdgeRoutingManager', () => {
       expect(dx < 0.5 || dy < 0.5).toBe(true);
     }
   });
+
+  it('invalidates only spatially affected routeCache entries when a far node moves', () => {
+    const baseNodes: FlowNode[] = [
+      { id: 'near', type: 'process', position: { x: 100, y: 100 }, width: 100, height: 60, data: { label: 'N', type: 'process' } },
+      { id: 'far', type: 'process', position: { x: 3000, y: 3000 }, width: 100, height: 60, data: { label: 'F', type: 'process' } },
+    ];
+    manager.updateNodes(baseNodes);
+
+    const routeBefore = manager.routeEdge({
+      id: 'e-near',
+      source: { x: 100, y: 50 },
+      target: { x: 250, y: 50 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+
+    manager.updateNodes([
+      baseNodes[0],
+      { ...baseNodes[1], position: { x: 3200, y: 3000 } },
+    ]);
+
+    const routeAfterFarMove = manager.routeEdge({
+      id: 'e-near',
+      source: { x: 100, y: 50 },
+      target: { x: 250, y: 50 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+    expect(routeAfterFarMove).toBe(routeBefore);
+
+    manager.updateNodes([
+      { ...baseNodes[0], position: { x: 120, y: 100 } },
+      { ...baseNodes[1], position: { x: 3200, y: 3000 } },
+    ]);
+
+    const routeAfterNearMove = manager.routeEdge({
+      id: 'e-near',
+      source: { x: 100, y: 50 },
+      target: { x: 250, y: 50 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+    expect(routeAfterNearMove).not.toBe(routeBefore);
+  });
+
+  it('notifies only affected edges via subscribeEdgeOverlaps', async () => {
+    let hitA = 0;
+    let hitB = 0;
+    let hitUnrelated = 0;
+    const unsubA = manager.subscribeEdgeOverlaps('ov-a', () => hitA++);
+    const unsubB = manager.subscribeEdgeOverlaps('ov-b', () => hitB++);
+    const unsubU = manager.subscribeEdgeOverlaps('unrelated', () => hitUnrelated++);
+
+    manager.registerEdgeSegments('ov-a', [
+      { index: 0, start: { x: 0, y: 80 }, end: { x: 200, y: 80 }, midpoint: { x: 100, y: 80 } },
+    ]);
+    manager.registerEdgeSegments('ov-b', [
+      { index: 0, start: { x: 40, y: 80 }, end: { x: 160, y: 80 }, midpoint: { x: 100, y: 80 } },
+    ]);
+    manager.registerEdgeSegments('unrelated', [
+      { index: 0, start: { x: 0, y: 800 }, end: { x: 200, y: 800 }, midpoint: { x: 100, y: 800 } },
+    ]);
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(hitA).toBe(1);
+    expect(hitB).toBe(1);
+    expect(hitUnrelated).toBe(0);
+
+    unsubA();
+    unsubB();
+    unsubU();
+  });
+
+  it('defers overlap recompute via getCommittedOverlapsForEdge until RAF flushes', async () => {
+    let hitA = 0;
+    let hitB = 0;
+    manager.registerEdgeSegments('lazy-a', [
+      { index: 0, start: { x: 0, y: 120 }, end: { x: 200, y: 120 }, midpoint: { x: 100, y: 120 } },
+    ]);
+    manager.registerEdgeSegments('lazy-b', [
+      { index: 0, start: { x: 40, y: 120 }, end: { x: 160, y: 120 }, midpoint: { x: 100, y: 120 } },
+    ]);
+    expect(manager.getCommittedOverlapsForEdge('lazy-a')).toHaveLength(0);
+    const unsubA = manager.subscribeEdgeOverlaps('lazy-a', () => hitA++);
+    const unsubB = manager.subscribeEdgeOverlaps('lazy-b', () => hitB++);
+    expect(manager.getCommittedOverlapsForEdge('lazy-a')).toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(hitA).toBe(1);
+    expect(hitB).toBe(1);
+    expect(manager.getCommittedOverlapsForEdge('lazy-a')).toHaveLength(1);
+    unsubA();
+    unsubB();
+  });
+
+  it('syncActiveEdges keeps active routeCache hits and unregisters removed edges', () => {
+    const keepRoute = manager.routeEdge({
+      id: 'keep-edge',
+      source: { x: 0, y: 40 },
+      target: { x: 200, y: 40 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+    manager.routeEdge({
+      id: 'drop-edge',
+      source: { x: 40, y: 40 },
+      target: { x: 160, y: 40 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+    expect(manager.getOverlapsForEdge('keep-edge')).toHaveLength(1);
+    manager.syncActiveEdges(new Set(['keep-edge']));
+    expect(manager.getOverlapsForEdge('keep-edge')).toHaveLength(0);
+    const keepRouteAfter = manager.routeEdge({
+      id: 'keep-edge',
+      source: { x: 0, y: 40 },
+      target: { x: 200, y: 40 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    });
+    expect(keepRouteAfter).toBe(keepRoute);
+  });
 });

@@ -4,11 +4,11 @@ import { useStore } from 'zustand';
 import type { FlowEdge, FlowNode } from '@flowstudio/shared';
 import { computeHoverFocus, resolveActiveFocus, type CanvasFocusSet } from '../utils/canvas-focus';
 
-export const FLOW_DOT_SMIL_EDGE_LIMIT = 10;
+export const FLOW_DOT_SMIL_EDGE_LIMIT = 12;
 export const HOVER_FOCUS_DEBOUNCE_MS = 50;
 
 export type NodeFocusState = 'none' | 'focus' | 'dim';
-export type EdgeFocusState = 'none' | 'dim' | 'focus-smil' | 'focus-dash';
+export type EdgeFocusState = 'none' | 'dim' | 'focus-smil' | 'focus-clean';
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
@@ -179,7 +179,7 @@ export function selectCanvasEdgeFocusState(
 ): EdgeFocusState {
   if (state.suppressed || !state.activeFocus) return 'none';
   if (!state.activeFocus.edgeIds.has(edgeId)) return 'dim';
-  return state.activeFocus.edgeIds.size <= FLOW_DOT_SMIL_EDGE_LIMIT ? 'focus-smil' : 'focus-dash';
+  return state.activeFocus.edgeIds.size <= FLOW_DOT_SMIL_EDGE_LIMIT ? 'focus-smil' : 'focus-clean';
 }
 
 export const CanvasFocusStoreContext = React.createContext<CanvasFocusStoreApi | null>(null);

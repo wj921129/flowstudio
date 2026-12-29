@@ -54,6 +54,28 @@ export function computeCanvasTranslateExtent(nodes: FlowNode[]): CanvasTranslate
   ];
 }
 
+export function computeNodesBounds(
+  nodes: FlowNode[]
+): { x: number; y: number; width: number; height: number } | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const node of nodes) {
+    if (node.hidden) continue;
+    const pos = getNodeWorldPosition(node, byId);
+    const { width, height } = getNodeDimensions(node);
+    if (width <= 0 || height <= 0) continue;
+    minX = Math.min(minX, pos.x);
+    minY = Math.min(minY, pos.y);
+    maxX = Math.max(maxX, pos.x + width);
+    maxY = Math.max(maxY, pos.y + height);
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
 export function resolveMiniMapFlowPosition(
   clientX: number,
   clientY: number,

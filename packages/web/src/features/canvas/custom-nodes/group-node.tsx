@@ -148,7 +148,7 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((pr
       <BaseNodeWrapper
         {...props}
         customContent
-        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/45 flex flex-col justify-start items-stretch ${
+        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/25 flex flex-col justify-start items-stretch ${
           isPipActive
             ? 'ring-2 ring-[var(--fs-primary)]'
             : props.selected

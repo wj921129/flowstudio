@@ -7,10 +7,15 @@ import { worldToViewportPixel } from './user-identity.js';
 export const CollaborativeCursors: React.FC = () => {
   const collab = useCollaboration();
   const remoteUsers = useRemoteUsers();
+
+  if (!collab || remoteUsers.length === 0) return null;
+  return <CollaborativeCursorsInner remoteUsers={remoteUsers} />;
+};
+
+const CollaborativeCursorsInner: React.FC<{ remoteUsers: ReturnType<typeof useRemoteUsers> }> = ({ remoteUsers }) => {
   const viewport = useViewport();
 
   const uniqueRemoteUsers = useMemo(() => {
-    if (remoteUsers.length === 0) return [];
     const map = new Map<string, typeof remoteUsers[0]>();
     for (const user of remoteUsers) {
       if (!user?.clientId) continue;
@@ -22,7 +27,7 @@ export const CollaborativeCursors: React.FC = () => {
     return Array.from(map.values());
   }, [remoteUsers]);
 
-  if (!collab || uniqueRemoteUsers.length === 0) return null;
+  if (uniqueRemoteUsers.length === 0) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">

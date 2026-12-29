@@ -28,10 +28,12 @@ function guideStyle(guide: AlignGuide, thickness: number): React.CSSProperties {
 
 export const AlignmentGuides: React.FC = () => {
   const guides = useFlowStore((s) => s.alignmentGuides);
-  const zoom = useStore((s) => s.transform[2]);
-
   if (guides.length === 0) return null;
+  return <AlignmentGuidesInner guides={guides} />;
+};
 
+const AlignmentGuidesInner: React.FC<{ guides: AlignGuide[] }> = ({ guides }) => {
+  const zoom = useStore((s) => s.transform[2]);
   const thickness = 1 / (zoom || 1);
 
   return (

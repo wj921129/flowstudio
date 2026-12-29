@@ -184,12 +184,18 @@ body {
 }
 
 .fs-cursor-pan,
-.fs-cursor-pan * {
+.fs-cursor-pan .react-flow__pane,
+.fs-cursor-pan .react-flow__node,
+.fs-cursor-pan .react-flow__edge,
+.fs-cursor-pan .fs-edge-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%23ffffff' stroke='%232563eb' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2'/%3E%3Cpath d='M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2'/%3E%3Cpath d='M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8'/%3E%3Cpath d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/%3E%3C/svg%3E") 10 10, grab !important;
 }
 
 .fs-cursor-pan:active,
-.fs-cursor-pan:active * {
+.fs-cursor-pan:active .react-flow__pane,
+.fs-cursor-pan:active .react-flow__node,
+.fs-cursor-pan:active .react-flow__edge,
+.fs-cursor-pan:active .fs-edge-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%23ffffff' stroke='%232563eb' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4'/%3E%3Cpath d='M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2'/%3E%3Cpath d='M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5'/%3E%3Cpath d='M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2a7 7 0 0 0 7 7h3a7 7 0 0 0 7-7v-4.5a2 2 0 0 0-2-2a2 2 0 0 0-2 2'/%3E%3C/svg%3E") 10 10, grabbing !important;
 }
 
@@ -207,16 +213,28 @@ html.dark .react-flow:not(.fs-cursor-pan):not(.fs-cursor-connect) .fs-edge-label
 }
 
 :root.dark .fs-cursor-pan,
-:root.dark .fs-cursor-pan *,
+:root.dark .fs-cursor-pan .react-flow__pane,
+:root.dark .fs-cursor-pan .react-flow__node,
+:root.dark .fs-cursor-pan .react-flow__edge,
+:root.dark .fs-cursor-pan .fs-edge-label,
 html.dark .fs-cursor-pan,
-html.dark .fs-cursor-pan * {
+html.dark .fs-cursor-pan .react-flow__pane,
+html.dark .fs-cursor-pan .react-flow__node,
+html.dark .fs-cursor-pan .react-flow__edge,
+html.dark .fs-cursor-pan .fs-edge-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%230f172a' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2'/%3E%3Cpath d='M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2'/%3E%3Cpath d='M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8'/%3E%3Cpath d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/%3E%3C/svg%3E") 10 10, grab !important;
 }
 
 :root.dark .fs-cursor-pan:active,
-:root.dark .fs-cursor-pan:active *,
+:root.dark .fs-cursor-pan:active .react-flow__pane,
+:root.dark .fs-cursor-pan:active .react-flow__node,
+:root.dark .fs-cursor-pan:active .react-flow__edge,
+:root.dark .fs-cursor-pan:active .fs-edge-label,
 html.dark .fs-cursor-pan:active,
-html.dark .fs-cursor-pan:active * {
+html.dark .fs-cursor-pan:active .react-flow__pane,
+html.dark .fs-cursor-pan:active .react-flow__node,
+html.dark .fs-cursor-pan:active .react-flow__edge,
+html.dark .fs-cursor-pan:active .fs-edge-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%230f172a' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4'/%3E%3Cpath d='M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2'/%3E%3Cpath d='M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5'/%3E%3Cpath d='M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2a7 7 0 0 0 7 7h3a7 7 0 0 0 7-7v-4.5a2 2 0 0 0-2-2a2 2 0 0 0-2 2'/%3E%3C/svg%3E") 10 10, grabbing !important;
 }
 
@@ -225,15 +243,28 @@ html.dark .fs-cursor-pan:active * {
 }
 
 .fs-cursor-connect,
-.fs-cursor-connect * {
+.fs-cursor-connect .react-flow__pane,
+.fs-cursor-connect .react-flow__node,
+.fs-cursor-connect .react-flow__edge,
+.fs-cursor-connect .fs-edge-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M12 3v18M3 12h18' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M12 3v18M3 12h18' stroke='%232563eb' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 10 10, crosshair !important;
 }
 
 :root.dark .fs-cursor-connect,
-:root.dark .fs-cursor-connect *,
+:root.dark .fs-cursor-connect .react-flow__pane,
+:root.dark .fs-cursor-connect .react-flow__node,
+:root.dark .fs-cursor-connect .react-flow__edge,
+:root.dark .fs-cursor-connect .fs-edge-label,
 html.dark .fs-cursor-connect,
-html.dark .fs-cursor-connect * {
+html.dark .fs-cursor-connect .react-flow__pane,
+html.dark .fs-cursor-connect .react-flow__node,
+html.dark .fs-cursor-connect .react-flow__edge,
+html.dark .fs-cursor-connect .fs-edge-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M12 3v18M3 12h18' stroke='%230f172a' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M12 3v18M3 12h18' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 10 10, crosshair !important;
+}
+
+.react-flow__viewport {
+  will-change: transform;
 }
 
 .react-flow__minimap {
@@ -251,59 +282,48 @@ html.dark .fs-cursor-connect * {
   transition: fill 0.15s ease, stroke 0.15s ease;
 }
 
-.react-flow__node.fs-node-hover-focus,
-.fs-node-shell.fs-node-hover-focus {
+.react-flow__node:not(.react-flow__node-group):not(.react-flow__node-pool):not(.react-flow__node-lane).fs-node-hover-focus,
+.fs-node-shell:not(.fs-node-container).fs-node-hover-focus {
   opacity: 1;
-  transition: opacity 0.16s ease;
+  filter: brightness(1.04) saturate(1.22) drop-shadow(0 0 6px rgba(59, 130, 246, 0.28));
 }
 
-.react-flow__node.fs-node-hover-focus > .fs-node-surface,
-.fs-node-shell.fs-node-surface.fs-node-hover-focus {
+.react-flow__node.fs-node-hover-focus > .fs-node-surface:not(.fs-node-container),
+.fs-node-shell.fs-node-surface:not(.fs-node-container).fs-node-hover-focus {
   border-color: var(--fs-selection-ring) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fs-selection-ring) 45%, transparent), 0 4px 12px rgba(59, 130, 246, 0.14);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--fs-selection-ring) 45%, transparent), 0 4px 12px rgba(59, 130, 246, 0.14);
+}
+
+.fs-node-shell.fs-node-container.fs-node-hover-focus {
+  opacity: 1;
+  border-color: var(--fs-selection-ring) !important;
 }
 
 .react-flow__node.fs-node-hover-focus > .fs-node-svg-shell > svg > :is(polygon, path, ellipse),
-.fs-node-shell.fs-node-svg-shell.fs-node-hover-focus > svg > :is(polygon, path, ellipse) {
-  stroke: var(--fs-selection-ring);
+.fs-node-shell.fs-node-svg-shell.fs-node-hover-focus > svg > :is(polygon, path, ellipse),
+.fs-node-shell.fs-node-svg-shell.fs-node-svg-selected > svg > :is(polygon, path, ellipse) {
+  stroke: var(--fs-svg-select-color, var(--fs-selection-ring));
 }
 
-:root.dark .react-flow__node.fs-node-hover-focus,
-html.dark .react-flow__node.fs-node-hover-focus,
-:root.dark .fs-node-shell.fs-node-hover-focus,
-html.dark .fs-node-shell.fs-node-hover-focus {
+.fs-node-shell.fs-node-svg-shell.fs-node-svg-selected {
+  filter: drop-shadow(0 0 5px rgba(59, 130, 246, 0.35));
+}
+
+:root.dark .react-flow__node:not(.react-flow__node-group):not(.react-flow__node-pool):not(.react-flow__node-lane).fs-node-hover-focus,
+html.dark .react-flow__node:not(.react-flow__node-group):not(.react-flow__node-pool):not(.react-flow__node-lane).fs-node-hover-focus,
+:root.dark .fs-node-shell:not(.fs-node-container).fs-node-hover-focus,
+html.dark .fs-node-shell:not(.fs-node-container).fs-node-hover-focus {
   opacity: 1;
-}
-
-:root.dark .react-flow__node.fs-node-hover-focus > .fs-node-surface,
-html.dark .react-flow__node.fs-node-hover-focus > .fs-node-surface,
-:root.dark .fs-node-shell.fs-node-surface.fs-node-hover-focus,
-html.dark .fs-node-shell.fs-node-surface.fs-node-hover-focus {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fs-selection-ring) 55%, transparent), 0 4px 14px rgba(96, 165, 250, 0.24);
+  filter: brightness(1.14) saturate(1.25) drop-shadow(0 0 8px rgba(96, 165, 250, 0.36));
 }
 
 .react-flow__node.fs-node-hover-dim,
 .fs-node-shell.fs-node-hover-dim {
   opacity: 0.5;
-  transition: opacity 0.16s ease;
-}
-
-@keyframes fs-edge-flow-dash {
-  from {
-    stroke-dashoffset: 36;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-.fs-edge-flow-dash {
-  animation: fs-edge-flow-dash 0.9s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fs-edge-flow-dot,
-  .fs-edge-flow-dash {
+  .fs-edge-flow-dot {
     display: none;
   }
 }

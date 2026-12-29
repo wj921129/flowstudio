@@ -12,6 +12,7 @@ import {
 import { usePresentationStore } from './presentation-store';
 import { useFlowStore } from '../../stores/flow-store';
 import { getNodeWorldPosition } from '../canvas/utils/split-insert-manager';
+import { computeNodesBounds } from '../canvas/utils/canvas-bounds';
 import { resolveNodeTitle, type FlowNode } from '@flowstudio/shared';
 
 export const PresentationControls: React.FC = () => {
@@ -28,7 +29,7 @@ export const PresentationControls: React.FC = () => {
   const toggleSpotlightMode = useFlowStore((s) => s.toggleSpotlightMode);
   const setSpotlightTarget = useFlowStore((s) => s.setSpotlightTarget);
 
-  const { setViewport, fitView } = useReactFlow();
+  const { setViewport, fitBounds, getNodes } = useReactFlow();
   const autoPlayTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const currentNodeId = storyboardNodeIds[presentationIndex];
@@ -40,7 +41,8 @@ export const PresentationControls: React.FC = () => {
   const focusCurrentStep = useCallback(
     (targetNode: FlowNode | undefined) => {
       if (!targetNode) {
-        fitView({ duration: 400, padding: 0.2 });
+        const bounds = computeNodesBounds(getNodes() as FlowNode[]);
+        if (bounds) fitBounds(bounds, { duration: 400, padding: 0.2 });
         toggleSpotlightMode(false);
         setSpotlightTarget(null);
         return;
@@ -67,7 +69,7 @@ export const PresentationControls: React.FC = () => {
         { duration: 400 }
       );
     },
-    [nodes, setViewport, fitView, toggleSpotlightMode, setSpotlightTarget]
+    [nodes, setViewport, fitBounds, getNodes, toggleSpotlightMode, setSpotlightTarget]
   );
 
   useEffect(() => {
@@ -167,7 +169,8 @@ export const PresentationControls: React.FC = () => {
 
         <button
           onClick={() => {
-            fitView({ duration: 350, padding: 0.15 });
+            const bounds = computeNodesBounds(getNodes() as FlowNode[]);
+            if (bounds) fitBounds(bounds, { duration: 350, padding: 0.15 });
             toggleSpotlightMode(false);
             setSpotlightTarget(null);
           }}
