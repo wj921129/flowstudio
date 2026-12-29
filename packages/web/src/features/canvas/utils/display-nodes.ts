@@ -77,7 +77,7 @@ export function deriveDisplayNodes(
   options: DeriveDisplayNodesOptions,
   cache?: Map<string, DisplayNodeCacheEntry>
 ): FlowNode[] {
-  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds, isCompactOverview, collapsedGroupIds } = options;
+  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds, collapsedGroupIds } = options;
   const hasHoverFocus = Boolean(!hasSpotlightDim && hoverFocusNodeIds && hoverFocusNodeIds.size > 0);
 
   const nodeById = new Map<string, FlowNode>();
@@ -130,7 +130,7 @@ export function deriveDisplayNodes(
   }
 
   const hasAnyLocked = lockedNodeIds.size > 0 || lockedContainers.size > 0;
-  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !isCompactOverview && !hasSwimlaneZAdjust && !needsTopologicalSort) {
+  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !hasSwimlaneZAdjust && !needsTopologicalSort) {
     cache?.clear();
     return nodes;
   }
@@ -141,8 +141,7 @@ export function deriveDisplayNodes(
     const isLockedFromDrag =
       isReadOnly ||
       lockedNodeIds.has(node.id) ||
-      lockedContainers.has(node.id) ||
-      Boolean(isCompactOverview && !node.parentId);
+      lockedContainers.has(node.id);
     const draggable: false | undefined = isLockedFromDrag ? false : undefined;
     const baseZ = getBaseContainerZIndex(node, collapsedGroupIds);
     const targetZ = baseZ ?? node.zIndex;

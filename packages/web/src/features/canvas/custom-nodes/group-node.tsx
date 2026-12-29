@@ -68,12 +68,12 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
         customContent
         customHandles={['top', 'right', 'bottom', 'left']}
         extraHandleIds={extraHandleIds}
-        className={`rounded-xl border border-[var(--fs-border)] bg-[var(--fs-surface)] shadow-sm flex flex-col overflow-hidden transition-shadow ${
+        className={`rounded-xl border-2 border-[var(--fs-border)] bg-[var(--fs-surface)] shadow-md flex flex-col overflow-hidden transition-shadow ${
           isPipActive
             ? 'ring-2 ring-[var(--fs-primary)] shadow-lg'
             : props.selected
             ? 'ring-2 ring-[var(--fs-selection-ring)]'
-            : 'hover:shadow-md'
+            : 'hover:shadow-lg'
         }`}
       >
         <div
@@ -81,28 +81,32 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
             e.stopPropagation();
             onOpenPip(props.id);
           }}
-          className="w-full h-full flex flex-col px-3 py-2 gap-1.5 cursor-pointer"
+          className="w-full h-full flex flex-col cursor-pointer"
         >
-          <div className="flex items-center justify-between gap-1.5 min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div
+            className="h-1.5 w-full shrink-0"
+            style={{ backgroundColor: headerColor || 'var(--fs-primary)' }}
+          />
+          <div className="px-3.5 py-1.5 bg-[var(--fs-bg)]/60 border-b border-[var(--fs-border)]/70 flex items-start justify-between gap-2 min-w-0 shrink-0">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
               {headerColor && (
                 <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  className="w-2.5 h-2.5 rounded-full shrink-0 mt-1"
                   style={{ backgroundColor: headerColor }}
                 />
               )}
-              <span className="text-xs font-semibold text-[var(--fs-text)] truncate">
+              <span className="text-[13px] font-semibold leading-snug text-[var(--fs-text)] line-clamp-2 break-words">
                 {titleText || '分组'}
               </span>
             </div>
-            <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--fs-bg)] text-[var(--fs-text-muted)] tabular-nums">
+            <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--fs-surface)] border border-[var(--fs-border)]/70 text-[var(--fs-text-muted)] tabular-nums">
               {childCount} 节点
             </span>
           </div>
-          <div className="flex-1 text-[11px] leading-snug text-[var(--fs-text-muted)] line-clamp-2 overflow-hidden">
+          <div className="px-3.5 py-1.5 flex-1 text-xs leading-normal text-[var(--fs-text-muted)] line-clamp-3 break-words overflow-hidden">
             {summaryText}
           </div>
-          <div className="flex items-center justify-end gap-1.5 pt-0.5">
+          <div className="px-3.5 pb-2 pt-0.5 flex items-center justify-end gap-1.5 shrink-0">
             <button
               type="button"
               data-testid={`group-pip-btn-${props.id}`}
@@ -112,7 +116,7 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
                 e.stopPropagation();
                 onOpenPip(props.id);
               }}
-              className="nodrag nopan inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--fs-primary)] text-white hover:opacity-90 transition-opacity cursor-pointer"
+              className="nodrag nopan inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-medium bg-[var(--fs-primary)] text-white hover:opacity-90 transition-opacity cursor-pointer"
             >
               <PictureInPicture2 className="w-3 h-3" />
               <span>画中画查看</span>
@@ -126,7 +130,7 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = (props) => {
                 e.stopPropagation();
                 onToggleCollapse(props.id, true);
               }}
-              className="nodrag nopan inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border border-[var(--fs-border)] bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors cursor-pointer"
+              className="nodrag nopan inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium border border-[var(--fs-border)] bg-[var(--fs-bg)] text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] transition-colors cursor-pointer"
             >
               <Maximize2 className="w-2.5 h-2.5" />
               <span>展开</span>

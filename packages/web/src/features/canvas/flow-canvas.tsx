@@ -13,6 +13,7 @@ import {
   ConnectionLineType,
   ViewportPortal,
   useReactFlow,
+  type NodeChange,
 } from '@xyflow/react';
 import {
   DEFAULT_SNAP_GRID,
@@ -20,6 +21,8 @@ import {
   getDefaultNodeSize,
   type FlowNode,
   type FlowEdge,
+  type FlowNodeType,
+  type XYPosition,
   diffMermaidToOps,
   parseDrawioXml,
   parseBpmnXml,
@@ -42,10 +45,11 @@ import { useRemoteUsersStore } from '../collaboration/remote-users-store';
 import { handleNodeDragNesting } from './utils/lane-nesting-manager';
 import { findEdgeAtPosition, getEdgePoints, splitEdgeAndInsertNode, healOnDelete, getNodeWorldPosition } from './utils/split-insert-manager';
 import { projectPointOntoPolyline } from './custom-edges/waypoint-path-utils';
-import { EDGE_LABEL_DRAG_MIME } from '../sidebar/tabs/elements-panel';
+import { CONTAINER_NODE_DRAG_MIME, EDGE_LABEL_DRAG_MIME } from '../sidebar/tabs/elements-panel';
 import { computePathSpotlight, computeGlobalPathSpotlight, getDecisionBranches } from './utils/path-spotlight';
 import { isNodeLocked } from './utils/node-lock-manager';
 import { deriveDisplayNodes, type DisplayNodeCacheEntry } from './utils/display-nodes';
+import { computeDragAlignment, resolveSnapThreshold, type AlignGuide } from './utils/alignment-snap';
 import { computeCanvasTranslateExtent } from './utils/canvas-bounds';
 import { TEMPLATES_REGISTRY, instantiateTemplate } from '../sidebar/templates';
 import { useSidebarStore } from '../sidebar/sidebar-store';
@@ -55,7 +59,7 @@ import { SnapshotDiffOverlay, SnapshotDiffSidebar } from '../snapshot';
 import { NodeContentPopover } from './node-content-popover';
 import { GroupPipOverlay } from './group-pip-overlay';
 import { GroupViewContext } from './context/group-view-context';
-import { deriveGroupViewProjection } from './utils/group-view-projection';
+import { deriveGroupViewProjection, syncCompactMovedEdgeWaypoints } from './utils/group-view-projection';
 import { computeHoverFocus, computeSelectedChainFocus, decorateFocusEdges, resolveActiveFocus } from './utils/canvas-focus';
 import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-view-store';
 
@@ -63,6 +67,20 @@ import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-
 const CURSOR_BROADCAST_INTERVAL_MS = 40;
 const CONTAINER_NODE_TYPE_SET = new Set(['pool', 'lane', 'group']);
 const SWIMLANE_CONTAINER_TYPE_SET = new Set(['pool', 'lane']);
+
+function resolveDropNodeSize(
+  type: FlowNodeType,
+  orientation: 'horizontal' | 'vertical',
+  hasExistingPool: boolean
+): { width: number; height: number } {
+  if (type === 'pool') {
+    return orientation === 'horizontal' ? { width: 800, height: 440 } : { width: 520, height: 520 };
+  }
+  if (type === 'lane' && !hasExistingPool) {
+    return { width: 260, height: 520 };
+  }
+  return getDefaultNodeSize(type);
+}
 
 export const FlowCanvas: React.FC = () => {
   const nodes = useFlowStore((s) => s.nodes);
@@ -100,6 +118,8 @@ export const FlowCanvas: React.FC = () => {
   const isPresenting = usePresentationStore((s) => s.isPresenting);
   const isReconnectingEdge = useFlowStore((s) => s.isReconnectingEdge);
   const collapsedOverrides = useGroupViewStore((s) => s.collapsedOverrides);
+  const compactPositions = useGroupViewStore((s) => s.compactPositions);
+  const compactOrigin = useGroupViewStore((s) => s.compactOrigin);
   const activePipGroupId = useGroupViewStore((s) => s.activePipGroupId);
   const toggleGroupCollapsed = useGroupViewStore((s) => s.toggleGroupCollapsed);
   const openPip = useGroupViewStore((s) => s.openPip);
@@ -113,8 +133,10 @@ export const FlowCanvas: React.FC = () => {
   const collab = useCollaboration();
   const setAlignmentSnapEnabled = useFlowStore((s) => s.setAlignmentSnapEnabled);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const compactDragOriginRef = useRef<Map<string, { compactStart: XYPosition; rawStart: XYPosition }>>(new Map());
 
   useEffect(() => {
+    compactDragOriginRef.current.clear();
     syncGroupDiagram(collab?.diagramId ?? null);
   }, [collab?.diagramId, syncGroupDiagram]);
 
@@ -133,9 +155,22 @@ export const FlowCanvas: React.FC = () => {
   );
 
   const groupProjection = useMemo(
-    () => deriveGroupViewProjection(nodes, edges, collapsedGroupIds, diagramOrientation),
-    [nodes, edges, collapsedGroupIds, diagramOrientation],
+    () => deriveGroupViewProjection(nodes, edges, collapsedGroupIds, diagramOrientation, compactPositions, compactOrigin),
+    [nodes, edges, collapsedGroupIds, diagramOrientation, compactPositions, compactOrigin],
   );
+
+  const compactOriginRef = useRef<XYPosition | null>(null);
+  compactOriginRef.current = groupProjection.compactOrigin;
+
+  useEffect(() => {
+    if (!groupProjection.isCompactOverview) {
+      compactDragOriginRef.current.clear();
+      const gv = useGroupViewStore.getState();
+      if (Object.keys(gv.compactPositions).length > 0 || gv.compactOrigin !== null) {
+        gv.clearCompactPositions();
+      }
+    }
+  }, [groupProjection.isCompactOverview]);
 
   const groupViewContextValue = useMemo(
     () => ({
@@ -369,6 +404,9 @@ export const FlowCanvas: React.FC = () => {
       displayNodeCacheRef.current
     );
   }, [groupProjection.nodes, groupProjection.isCompactOverview, spotlightActive, spotlightResult, isReadOnly, activeFocus, collapsedGroupIds]);
+
+  const displayNodesRef = useRef<FlowNode[]>(displayNodes);
+  displayNodesRef.current = displayNodes;
 
   useEffect(() => {
     EdgeRoutingManager.getInstance().updateNodes(displayNodes, collapsedGroupIds);
@@ -611,10 +649,17 @@ export const FlowCanvas: React.FC = () => {
       e.preventDefault();
       const types = Array.from(e.dataTransfer.types);
       const isLabelDrag = types.includes(EDGE_LABEL_DRAG_MIME);
-      if (isLabelDrag || types.includes('application/flowstudio-template-id')) {
+      const isTemplateDrag = types.includes('application/flowstudio-template-id');
+      const isContainerDrag = types.includes(CONTAINER_NODE_DRAG_MIME);
+      if (isLabelDrag || isTemplateDrag) {
         e.dataTransfer.dropEffect = 'copy';
       } else {
         e.dataTransfer.dropEffect = 'move';
+      }
+
+      if (!isLabelDrag && (groupProjection.isCompactOverview || isTemplateDrag || isContainerDrag)) {
+        setHoveredEdgeForInsert(null);
+        return;
       }
 
       const flowPosition = screenToFlowPosition({
@@ -622,8 +667,10 @@ export const FlowCanvas: React.FC = () => {
         y: e.clientY,
       });
 
-      const currentEdges = useFlowStore.getState().edges;
-      const currentNodes = useFlowStore.getState().nodes;
+      const currentNodes = isLabelDrag ? displayNodes : useFlowStore.getState().nodes;
+      const currentEdges = isLabelDrag
+        ? displayEdges.filter((edge) => !edge.data?.isProxyEdge)
+        : useFlowStore.getState().edges;
       const hitResult = findEdgeAtPosition(
         currentEdges,
         currentNodes,
@@ -641,7 +688,7 @@ export const FlowCanvas: React.FC = () => {
         setHoveredEdgeForInsert(null);
       }
     },
-    [screenToFlowPosition, isReadOnly, isSpacePanning, activeTool]
+    [screenToFlowPosition, isReadOnly, isSpacePanning, activeTool, groupProjection.isCompactOverview, displayNodes, displayEdges]
   );
 
   /**
@@ -654,21 +701,21 @@ export const FlowCanvas: React.FC = () => {
       e.preventDefault();
       e.stopPropagation();
 
-      // 0. 优先识别连线标签拖拽放置
       if (e.dataTransfer.getData(EDGE_LABEL_DRAG_MIME)) {
         const flowPosition = screenToFlowPosition({
           x: e.clientX,
           y: e.clientY,
         });
         const store = useFlowStore.getState();
-        const hitResult = findEdgeAtPosition(store.edges, store.nodes, flowPosition, 28);
+        const labelEdges = displayEdges.filter((edge) => !edge.data?.isProxyEdge);
+        const hitResult = findEdgeAtPosition(labelEdges, displayNodes, flowPosition, 28);
         setHoveredEdgeForInsert(null);
         if (!hitResult) {
           store.showToast('请将标签拖放到目标连线上');
           return;
         }
-        const byId = new Map(store.nodes.map((n) => [n.id, n]));
-        const pts = getEdgePoints(hitResult.edge, store.nodes, byId);
+        const byId = new Map(displayNodes.map((n) => [n.id, n]));
+        const pts = getEdgePoints(hitResult.edge, displayNodes, byId);
         const { ratio } = projectPointOntoPolyline(pts, flowPosition);
         store.updateEdgeData(hitResult.edge.id, {
           label: hitResult.edge.data?.label || '标签',
@@ -681,7 +728,6 @@ export const FlowCanvas: React.FC = () => {
         return;
       }
 
-      // 1. 优先识别业务模板拖拽放置 (Drag Template)
       const templateId = e.dataTransfer.getData('application/flowstudio-template-id');
       if (templateId) {
         const template = TEMPLATES_REGISTRY.find((t) => t.id === templateId);
@@ -693,9 +739,24 @@ export const FlowCanvas: React.FC = () => {
           const activeThemeId = useSidebarStore.getState().activeThemeId;
           const currentTheme = getThemePreset(activeThemeId);
           const instance = instantiateTemplate(template, currentTheme, flowPosition);
+          const prevNodeIds = new Set(useFlowStore.getState().nodes.map((n) => n.id));
 
           appendSubgraph(instance.nodes, instance.edges);
-          setSelectedNodes(instance.nodes.map((n) => n.id));
+          const addedNodes = useFlowStore.getState().nodes.filter((n) => !prevNodeIds.has(n.id));
+          if (groupProjection.isCompactOverview) {
+            const patch: Record<string, XYPosition> = {};
+            for (const n of addedNodes) {
+              if (!n.parentId) patch[n.id] = { x: n.position.x, y: n.position.y };
+            }
+            if (Object.keys(patch).length > 0) {
+              const gv = useGroupViewStore.getState();
+              if (!gv.compactOrigin && compactOriginRef.current) {
+                gv.setCompactOrigin(compactOriginRef.current);
+              }
+              gv.setCompactPositions(patch);
+            }
+          }
+          setSelectedNodes(addedNodes.length > 0 ? addedNodes.map((n) => n.id) : instance.nodes.map((n) => n.id));
           setSelectedEdge(null);
           setHoveredEdgeForInsert(null);
           return;
@@ -717,24 +778,24 @@ export const FlowCanvas: React.FC = () => {
           ? { orientation: poolOrientation as 'horizontal' | 'vertical' }
           : undefined;
 
-      // 将光标所在屏幕物理视口坐标换算为 React Flow 画布世界绝对坐标
       const flowPosition = screenToFlowPosition({
         x: e.clientX,
         y: e.clientY,
       });
 
-      // 根据节点预设尺寸进行中心对称偏移，落点不做栅格约束
-      const defaultSize = getDefaultNodeSize(rawType);
+      const currentEdges = useFlowStore.getState().edges;
+      const currentNodes = useFlowStore.getState().nodes;
+      const hasExistingPool = currentNodes.some((n) => n.type === 'pool');
+      const defaultSize = resolveDropNodeSize(rawType, poolOrientation, hasExistingPool);
       const centeredPosition = {
         x: flowPosition.x - defaultSize.width / 2,
         y: flowPosition.y - defaultSize.height / 2,
       };
 
-      // 2. 检查落点是否落在连线上：非 pool 容器节点触发断键插入与顺推
-      const currentEdges = useFlowStore.getState().edges;
-      const currentNodes = useFlowStore.getState().nodes;
       const hitResult =
-        rawType !== 'pool' ? findEdgeAtPosition(currentEdges, currentNodes, flowPosition, 24) : null;
+        !groupProjection.isCompactOverview && !CONTAINER_NODE_TYPE_SET.has(rawType)
+          ? findEdgeAtPosition(currentEdges, currentNodes, flowPosition, 20)
+          : null;
 
       if (hitResult) {
         const newNode = createNodeFromType(rawType, centeredPosition, nodeOptions);
@@ -764,15 +825,28 @@ export const FlowCanvas: React.FC = () => {
       if (rawType === 'pool') {
         const poolNode = addNode('pool', centeredPosition, nodeOptions);
         if (poolNode?.id) {
+          if (groupProjection.isCompactOverview && !poolNode.parentId) {
+            const gv = useGroupViewStore.getState();
+            if (!gv.compactOrigin && compactOriginRef.current) {
+              gv.setCompactOrigin(compactOriginRef.current);
+            }
+            gv.setCompactPositions({ [poolNode.id]: { ...poolNode.position } });
+          }
           setSelectedNodes([poolNode.id]);
           setSelectedEdge(null);
         }
         return;
       }
 
-      // 添加常规节点至全局 Store 并自动设为唯一激活选中节点
       const newNode = addNode(rawType, centeredPosition, nodeOptions);
       if (newNode?.id) {
+        if (groupProjection.isCompactOverview && !newNode.parentId) {
+          const gv = useGroupViewStore.getState();
+          if (!gv.compactOrigin && compactOriginRef.current) {
+            gv.setCompactOrigin(compactOriginRef.current);
+          }
+          gv.setCompactPositions({ [newNode.id]: { ...newNode.position } });
+        }
         setSelectedNodes([newNode.id]);
         setSelectedEdge(null);
       }
@@ -788,6 +862,9 @@ export const FlowCanvas: React.FC = () => {
       isReadOnly,
       isSpacePanning,
       activeTool,
+      groupProjection.isCompactOverview,
+      displayNodes,
+      displayEdges,
     ]
   );
 
@@ -911,8 +988,161 @@ export const FlowCanvas: React.FC = () => {
    * 1. 若移动孤立节点（无连线节点）至连线上，自动触发断键串接
    * 2. 执行泳道吸附、坐标转换与容器尺寸自动扩充
    */
+  const handleMainNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      if (!groupProjection.isCompactOverview) {
+        onNodesChange(changes);
+        return;
+      }
+      if (changes.length === 0) return;
+
+      const store = useFlowStore.getState();
+      const {
+        nodes: rawNodes,
+        edges: rawEdges,
+        isSpacePanning: spaceNow,
+        activeTool: toolNow,
+        alignmentSnapEnabled,
+        viewportZoom,
+        alignmentGuides,
+      } = store;
+      const isInteractionLocked = isReadOnly || spaceNow || toolNow === 'pan';
+      const rawNodeById = new Map(rawNodes.map((n) => [n.id, n]));
+      const displayNodeById = new Map(displayNodesRef.current.map((n) => [n.id, n]));
+
+      const lockedNodeIds = new Set(rawNodes.filter((n) => isNodeLocked(n, 'position')).map((n) => n.id));
+      const lockedContainers = new Set<string>();
+      for (const n of rawNodes) {
+        if (n.parentId && lockedNodeIds.has(n.id)) {
+          const visited = new Set<string>([n.id]);
+          let curr: string | undefined = n.parentId;
+          while (curr && !visited.has(curr)) {
+            visited.add(curr);
+            lockedContainers.add(curr);
+            curr = rawNodeById.get(curr)?.parentId;
+          }
+        }
+      }
+
+      const passthroughChanges: NodeChange[] = [];
+      const compactPositionChanges: Array<{ id: string; position: XYPosition; dragging?: boolean }> = [];
+      const removedIds: string[] = [];
+
+      for (const c of changes) {
+        if (spaceNow && c.type === 'select') continue;
+        if (isInteractionLocked && (c.type === 'remove' || c.type === 'dimensions' || c.type === 'position')) continue;
+        if (c.type === 'dimensions' && collapsedGroupIds.has(c.id)) continue;
+        if (c.type === 'remove') {
+          removedIds.push(c.id);
+          passthroughChanges.push(c);
+          continue;
+        }
+        if (c.type === 'position') {
+          if (lockedNodeIds.has(c.id) || lockedContainers.has(c.id)) continue;
+          const rawNode = rawNodeById.get(c.id);
+          if (rawNode && !rawNode.parentId) {
+            const dragging = (c as { dragging?: boolean }).dragging;
+            if (c.position) {
+              if (!compactDragOriginRef.current.has(c.id)) {
+                const displayNode = displayNodeById.get(c.id);
+                compactDragOriginRef.current.set(c.id, {
+                  compactStart: displayNode ? { ...displayNode.position } : { ...rawNode.position },
+                  rawStart: { ...rawNode.position },
+                });
+              }
+              compactPositionChanges.push({ id: c.id, position: c.position, dragging });
+            } else if (dragging === false && compactDragOriginRef.current.has(c.id)) {
+              const fallbackPos =
+                useGroupViewStore.getState().compactPositions[c.id] ??
+                displayNodeById.get(c.id)?.position ??
+                rawNode.position;
+              compactPositionChanges.push({ id: c.id, position: fallbackPos, dragging: false });
+            }
+            continue;
+          }
+        }
+        passthroughChanges.push(c);
+      }
+
+      if (compactPositionChanges.length > 0) {
+        const proposedPositions = new Map<string, XYPosition>();
+        for (const pc of compactPositionChanges) {
+          proposedPositions.set(pc.id, pc.position);
+        }
+        const hasDragEnd = compactPositionChanges.some((pc) => pc.dragging === false);
+        let snappedPositions = proposedPositions;
+        let nextGuides: AlignGuide[] = [];
+        if (alignmentSnapEnabled) {
+          const snapped = computeDragAlignment(
+            displayNodesRef.current,
+            proposedPositions,
+            resolveSnapThreshold(viewportZoom)
+          );
+          snappedPositions = snapped.positions;
+          if (snapped.guides.length > 0) {
+            nextGuides = hasDragEnd ? [] : snapped.guides;
+          }
+        }
+        if (nextGuides.length > 0 || alignmentGuides.length > 0) {
+          useFlowStore.setState({ alignmentGuides: nextGuides });
+        }
+
+        const compactPatch: Record<string, XYPosition> = {};
+        const putNodes: FlowNode[] = [];
+        const movedTopLevelDeltas = new Map<string, { dx: number; dy: number }>();
+
+        for (const pc of compactPositionChanges) {
+          const finalPos = snappedPositions.get(pc.id) ?? pc.position;
+          compactPatch[pc.id] = { x: finalPos.x, y: finalPos.y };
+          if (pc.dragging !== true) {
+            const origin = compactDragOriginRef.current.get(pc.id);
+            const rawNode = rawNodeById.get(pc.id);
+            if (origin && rawNode) {
+              const dx = finalPos.x - origin.compactStart.x;
+              const dy = finalPos.y - origin.compactStart.y;
+              if (dx !== 0 || dy !== 0) {
+                putNodes.push({
+                  ...rawNode,
+                  position: { x: origin.rawStart.x + dx, y: origin.rawStart.y + dy },
+                });
+                movedTopLevelDeltas.set(rawNode.id, { dx, dy });
+              }
+            }
+            compactDragOriginRef.current.delete(pc.id);
+          }
+        }
+
+        const gv = useGroupViewStore.getState();
+        if (!gv.compactOrigin && compactOriginRef.current) {
+          gv.setCompactOrigin(compactOriginRef.current);
+        }
+        gv.setCompactPositions(compactPatch);
+
+        const putEdges = syncCompactMovedEdgeWaypoints(rawNodes, rawEdges, movedTopLevelDeltas);
+
+        if (putNodes.length > 0 || putEdges.length > 0) {
+          applyIncrementalUpdate({
+            ...(putNodes.length > 0 ? { putNodes } : {}),
+            ...(putEdges.length > 0 ? { putEdges } : {}),
+          });
+        }
+      }
+
+      if (removedIds.length > 0) {
+        useGroupViewStore.getState().removeCompactPositions(removedIds);
+        for (const id of removedIds) compactDragOriginRef.current.delete(id);
+      }
+
+      if (passthroughChanges.length > 0) {
+        onNodesChange(passthroughChanges);
+      }
+    },
+    [groupProjection.isCompactOverview, collapsedGroupIds, isReadOnly, onNodesChange, applyIncrementalUpdate]
+  );
+
   const handleNodeDragStop = useCallback(
     (_event: any, node: any) => {
+      if (groupProjection.isCompactOverview) return;
       const store = useFlowStore.getState();
       const isConnected = store.edges.some((e) => e.source === node.id || e.target === node.id);
       const isContainer = ['pool', 'lane', 'group'].includes(node.type ?? '');
@@ -955,7 +1185,7 @@ export const FlowCanvas: React.FC = () => {
         });
       }
     },
-    []
+    [groupProjection.isCompactOverview]
   );
 
   /**
@@ -1420,7 +1650,7 @@ export const FlowCanvas: React.FC = () => {
         edgeTypes={edgeTypes}
         proOptions={{ hideAttribution: true }}
         deleteKeyCode={null}
-        onNodesChange={onNodesChange}
+        onNodesChange={handleMainNodesChange}
         onEdgesChange={onEdgesChange}
         onSelectionChange={handleSelectionChange}
         onConnect={handleConnect}

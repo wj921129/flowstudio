@@ -118,7 +118,7 @@ export const NODE_REGISTRY_RECORD: Record<FlowNodeType, NodeRegistryEntry> = {
     label: '分组框',
     icon: 'Layers',
     category: '形状',
-    defaultSize: { width: 400, height: 300 },
+    defaultSize: { width: 480, height: 340 },
     handles: [], // 分组框不承载连线桩
     mcpDescription: '逻辑容器节点，用于在视觉与层级上编组子节点（矩形容器框）',
   },

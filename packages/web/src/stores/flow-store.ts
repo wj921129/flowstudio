@@ -43,6 +43,7 @@ import {
 } from '../features/canvas/utils/alignment-snap';
 import type { YjsDiagramBridge } from '../features/collaboration/yjs-doc-bridge';
 import type { CollaborativeUndoManager } from '../features/collaboration/undo-manager';
+import { useGroupViewStore } from './group-view-store';
 import { isNodeLocked } from '../features/canvas/utils/node-lock-manager';
 import {
   adjustWaypointsOnNodeMove,
@@ -1637,6 +1638,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
 
   undo: () => {
     clearSpacingBaseline();
+    useGroupViewStore.getState().clearCompactPositions();
     if (activeUndoManager) {
       set({ spacingScale: 1 });
       activeUndoManager.undo();
@@ -1672,6 +1674,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
 
   redo: () => {
     clearSpacingBaseline();
+    useGroupViewStore.getState().clearCompactPositions();
     if (activeUndoManager) {
       set({ spacingScale: 1 });
       activeUndoManager.redo();

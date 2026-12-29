@@ -3,14 +3,18 @@ import {
   COLLAPSED_GROUP_HEIGHT,
   COLLAPSED_GROUP_WIDTH,
   GROUP_HEADER_HEIGHT,
+  GROUP_MIN_HEIGHT,
+  GROUP_MIN_WIDTH,
   GROUP_PADDING_BOTTOM,
   GROUP_PADDING_TOP,
   GROUP_PADDING_X,
+  getDefaultNodeSize,
   type FlowEdge,
   type FlowNode,
 } from '@flowstudio/shared';
 import { resolveCollapsedGroupIds, useGroupViewStore } from '../src/stores/group-view-store';
-import { deriveGroupViewProjection } from '../src/features/canvas/utils/group-view-projection';
+import { deriveGroupViewProjection, syncCompactMovedEdgeWaypoints } from '../src/features/canvas/utils/group-view-projection';
+import { deriveDisplayNodes } from '../src/features/canvas/utils/display-nodes';
 import { buildGroupPipGraph, computePipNodeMoveDelta } from '../src/features/canvas/utils/group-pip-projection';
 import { EdgeRoutingManager } from '../src/features/canvas/custom-edges/edge-routing-manager';
 import {
@@ -272,5 +276,237 @@ describe('group view store, projection, and PiP', () => {
     expect(focusEdge.style?.opacity).toBe(1);
     expect(focusEdge.style?.strokeWidth).toBeGreaterThanOrEqual(3);
     expect(dimEdge.style?.opacity).toBe(0.5);
+  });
+
+  it('enlarges group default and minimum sizes and syncs collapsed style dimensions', () => {
+    expect(COLLAPSED_GROUP_WIDTH).toBe(340);
+    expect(COLLAPSED_GROUP_HEIGHT).toBe(164);
+    expect(GROUP_MIN_WIDTH).toBe(360);
+    expect(GROUP_MIN_HEIGHT).toBe(180);
+    expect(getDefaultNodeSize('group')).toEqual({ width: 480, height: 340 });
+
+    const styledNodes = sampleNodes.map((n) =>
+      n.id === 'grp-1' ? { ...n, style: { width: 520, height: 380, background: '#fff' } } : n,
+    );
+    const compact = deriveGroupViewProjection(styledNodes, sampleEdges, new Set(['grp-1']));
+    const g1 = compact.nodes.find((n) => n.id === 'grp-1')!;
+    expect(g1.width).toBe(COLLAPSED_GROUP_WIDTH);
+    expect(g1.height).toBe(COLLAPSED_GROUP_HEIGHT);
+    expect(g1.style?.width).toBe(COLLAPSED_GROUP_WIDTH);
+    expect(g1.style?.height).toBe(COLLAPSED_GROUP_HEIGHT);
+    expect(g1.style?.background).toBe('#fff');
+  });
+
+  it('keeps standalone nodes and compactOverrides in place without shifting connected layout', () => {
+    const baseline = deriveGroupViewProjection(sampleNodes, sampleEdges, new Set(['grp-1']));
+    const baseEntryPos = baseline.nodes.find((n) => n.id === 'entry')!.position;
+
+    const withStandalone: FlowNode[] = [
+      ...sampleNodes,
+      { id: 'free-proc', type: 'process', position: { x: 920, y: 640 }, width: 160, height: 80, data: { title: '孤立', label: '孤立', type: 'process' } },
+      { id: 'free-grp', type: 'group', position: { x: -400, y: -300 }, width: 480, height: 340, data: { title: '空组', label: '空组', type: 'group', isFrame: true } },
+    ];
+    const withStandaloneProj = deriveGroupViewProjection(withStandalone, sampleEdges, new Set(['grp-1']));
+    expect(withStandaloneProj.nodes.find((n) => n.id === 'free-proc')!.position).toEqual({ x: 920, y: 640 });
+    expect(withStandaloneProj.nodes.find((n) => n.id === 'free-grp')!.position).toEqual({ x: -400, y: -300 });
+    expect(withStandaloneProj.nodes.find((n) => n.id === 'entry')!.position).toEqual(baseEntryPos);
+
+    const mixedEdges: FlowEdge[] = [
+      ...sampleEdges,
+      { id: 'e-b-inner', source: 'b1', target: 'b2', type: 'orthogonal', data: { kind: 'next', waypoints: [{ x: 120, y: 540 }] } },
+    ];
+    const moved = deriveGroupViewProjection(sampleNodes, mixedEdges, new Set(['grp-1']), 'vertical', {
+      'grp-1': { x: 420, y: 260 },
+      'grp-2': { x: 520, y: 580 },
+    });
+    expect(moved.nodes.find((n) => n.id === 'entry')!.position).toEqual(baseEntryPos);
+    expect(moved.nodes.find((n) => n.id === 'grp-1')!.position).toEqual({ x: 420, y: 260 });
+    expect(moved.nodes.find((n) => n.id === 'grp-2')!.position).toEqual({ x: 520, y: 580 });
+    const innerEdge = moved.edges.find((e) => e.id === 'e-b-inner')!;
+    expect(innerEdge.data?.waypoints?.length).toBeGreaterThan(0);
+    for (const wp of innerEdge.data?.waypoints ?? []) {
+      expect(wp.y).toBe(540 + (580 - 470));
+    }
+  });
+
+  it('keeps unlocked top-level nodes draggable in compact overview while respecting readOnly and lockMode', () => {
+    const withLocked = sampleNodes.map((n) =>
+      n.id === 'grp-1' ? { ...n, data: { ...n.data, lockMode: 'position' as const } } : n,
+    );
+    const editable = deriveDisplayNodes(withLocked, {
+      hasSpotlightDim: false,
+      spotlightResult: null,
+      isReadOnly: false,
+      isCompactOverview: true,
+      collapsedGroupIds: new Set(['grp-1']),
+    });
+    expect(editable.find((n) => n.id === 'entry')?.draggable).toBeUndefined();
+    expect(editable.find((n) => n.id === 'grp-2')?.draggable).toBeUndefined();
+    expect(editable.find((n) => n.id === 'grp-1')?.draggable).toBe(false);
+
+    const readonly = deriveDisplayNodes(withLocked, {
+      hasSpotlightDim: false,
+      spotlightResult: null,
+      isReadOnly: true,
+      isCompactOverview: true,
+      collapsedGroupIds: new Set(['grp-1']),
+    });
+    expect(readonly.find((n) => n.id === 'entry')?.draggable).toBe(false);
+  });
+
+  it('manages compactPositions lifecycle across mutations and diagram switches', () => {
+    const store = useGroupViewStore.getState();
+    store.syncDiagram('d-compact-1');
+    store.setCompactPositions({ 'grp-1': { x: 100, y: 200 }, 'free-1': { x: 300, y: 400 } });
+    expect(useGroupViewStore.getState().compactPositions).toEqual({
+      'grp-1': { x: 100, y: 200 },
+      'free-1': { x: 300, y: 400 },
+    });
+
+    store.toggleGroupCollapsed('grp-1', true);
+    expect(useGroupViewStore.getState().compactPositions).toEqual({ 'free-1': { x: 300, y: 400 } });
+
+    store.setCompactPositions({ 'grp-2': { x: 500, y: 600 } });
+    store.setGroupCollapsed('grp-2', true);
+    expect(useGroupViewStore.getState().compactPositions).toEqual({ 'free-1': { x: 300, y: 400 } });
+
+    store.removeCompactPositions(['free-1']);
+    expect(useGroupViewStore.getState().compactPositions).toEqual({});
+
+    store.setCompactPositions({ 'grp-1': { x: 10, y: 20 } });
+    store.expandAllGroups(['grp-1']);
+    expect(useGroupViewStore.getState().compactPositions).toEqual({});
+
+    store.setCompactPositions({ 'grp-1': { x: 30, y: 40 } });
+    store.collapseAllGroups(['grp-1']);
+    expect(useGroupViewStore.getState().compactPositions).toEqual({});
+
+    store.setCompactPositions({ 'grp-1': { x: 50, y: 60 } });
+    store.syncDiagram('d-compact-2');
+    expect(useGroupViewStore.getState().compactPositions).toEqual({});
+  });
+
+  it('locks compactOrigin when dragging entry node and excludes fully overridden template components', () => {
+    const baseline = deriveGroupViewProjection(sampleNodes, sampleEdges, new Set(['grp-1', 'grp-2']));
+    const baseOrigin = baseline.compactOrigin!;
+    const baseG1 = baseline.nodes.find((n) => n.id === 'grp-1')!.position;
+    const baseG2 = baseline.nodes.find((n) => n.id === 'grp-2')!.position;
+
+    const draggingEntry = deriveGroupViewProjection(
+      sampleNodes,
+      sampleEdges,
+      new Set(['grp-1', 'grp-2']),
+      'vertical',
+      { entry: { x: 260, y: 180 } },
+      baseOrigin,
+    );
+    expect(draggingEntry.nodes.find((n) => n.id === 'entry')!.position).toEqual({ x: 260, y: 180 });
+    expect(draggingEntry.nodes.find((n) => n.id === 'grp-1')!.position).toEqual(baseG1);
+    expect(draggingEntry.nodes.find((n) => n.id === 'grp-2')!.position).toEqual(baseG2);
+
+    const movedRawNodes = sampleNodes.map((n) =>
+      n.id === 'entry' ? { ...n, position: { x: 260, y: 180 } } : n,
+    );
+    const releasedEntry = deriveGroupViewProjection(
+      movedRawNodes,
+      sampleEdges,
+      new Set(['grp-1', 'grp-2']),
+      'vertical',
+      { entry: { x: 260, y: 180 } },
+      baseOrigin,
+    );
+    expect(releasedEntry.nodes.find((n) => n.id === 'grp-1')!.position).toEqual(baseG1);
+    expect(releasedEntry.nodes.find((n) => n.id === 'grp-2')!.position).toEqual(baseG2);
+
+    const withTemplateNodes: FlowNode[] = [
+      ...sampleNodes,
+      { id: 'tpl-1', type: 'process', position: { x: 700, y: 200 }, width: 160, height: 80, data: { title: '模板1', label: '模板1', type: 'process' } },
+      { id: 'tpl-2', type: 'process', position: { x: 700, y: 340 }, width: 160, height: 80, data: { title: '模板2', label: '模板2', type: 'process' } },
+    ];
+    const withTemplateEdges: FlowEdge[] = [
+      ...sampleEdges,
+      { id: 'e-tpl', source: 'tpl-1', target: 'tpl-2', type: 'orthogonal', data: { kind: 'next' } },
+    ];
+    const withTemplateProj = deriveGroupViewProjection(
+      withTemplateNodes,
+      withTemplateEdges,
+      new Set(['grp-1', 'grp-2']),
+      'vertical',
+      { 'tpl-1': { x: 700, y: 200 }, 'tpl-2': { x: 700, y: 340 } },
+      baseOrigin,
+    );
+    expect(withTemplateProj.nodes.find((n) => n.id === 'tpl-1')!.position).toEqual({ x: 700, y: 200 });
+    expect(withTemplateProj.nodes.find((n) => n.id === 'tpl-2')!.position).toEqual({ x: 700, y: 340 });
+    expect(withTemplateProj.nodes.find((n) => n.id === 'grp-1')!.position).toEqual(baseG1);
+    expect(withTemplateProj.nodes.find((n) => n.id === 'grp-2')!.position).toEqual(baseG2);
+  });
+
+  it('shifts inner waypoints and clears stale cross/adjacent waypoints on compact node moves', () => {
+    const rawEdges: FlowEdge[] = [
+      { id: 'inner-g1', source: 'a1', target: 'a2', type: 'orthogonal', data: { kind: 'next', waypoints: [{ x: 100, y: 200 }] } },
+      { id: 'cross-entry-g1', source: 'entry', target: 'a1', type: 'orthogonal', data: { kind: 'next', label: '进入', waypoints: [{ x: 50, y: 120 }] } },
+      { id: 'cross-g1-g2', source: 'a2', target: 'b1', type: 'orthogonal', data: { kind: 'branch', waypoints: [{ x: 150, y: 400 }] } },
+      { id: 'unrelated', source: 'x1', target: 'x2', type: 'orthogonal', data: { kind: 'next', waypoints: [{ x: 900, y: 900 }] } },
+    ];
+    const nodesWithUnrelated: FlowNode[] = [
+      ...sampleNodes,
+      { id: 'x1', type: 'process', position: { x: 800, y: 800 }, data: { label: 'X1', type: 'process' } },
+      { id: 'x2', type: 'process', position: { x: 800, y: 950 }, data: { label: 'X2', type: 'process' } },
+    ];
+
+    const updated = syncCompactMovedEdgeWaypoints(
+      nodesWithUnrelated,
+      rawEdges,
+      new Map([['grp-1', { dx: 40, dy: -20 }]]),
+    );
+    expect(updated.find((e) => e.id === 'inner-g1')?.data?.waypoints).toEqual([{ x: 140, y: 180 }]);
+    const crossEntry = updated.find((e) => e.id === 'cross-entry-g1')!;
+    expect(crossEntry.data?.waypoints).toBeUndefined();
+    expect(crossEntry.data?.label).toBe('进入');
+    expect(updated.find((e) => e.id === 'cross-g1-g2')?.data?.waypoints).toBeUndefined();
+    expect(updated.find((e) => e.id === 'unrelated')).toBeUndefined();
+
+    const movedEntry = syncCompactMovedEdgeWaypoints(
+      nodesWithUnrelated,
+      rawEdges,
+      new Map([['entry', { dx: 15, dy: 25 }]]),
+    );
+    expect(movedEntry.map((e) => e.id)).toEqual(['cross-entry-g1']);
+    expect(movedEntry[0].data?.waypoints).toBeUndefined();
+  });
+
+  it('resets compactOrigin whenever compactPositions becomes empty or cleared', () => {
+    const store = useGroupViewStore.getState();
+    store.syncDiagram('d-origin-1');
+    store.setCompactOrigin({ x: 50, y: 50 });
+    store.setCompactPositions({ entry: { x: 120, y: 80 } });
+    expect(useGroupViewStore.getState().compactOrigin).toEqual({ x: 50, y: 50 });
+
+    store.removeCompactPositions(['entry']);
+    expect(useGroupViewStore.getState().compactOrigin).toBeNull();
+
+    store.setCompactOrigin({ x: 50, y: 50 });
+    store.setCompactPositions({ 'grp-1': { x: 120, y: 180 } });
+    store.toggleGroupCollapsed('grp-1', true);
+    expect(useGroupViewStore.getState().compactOrigin).toBeNull();
+
+    store.setCompactOrigin({ x: 50, y: 50 });
+    store.setCompactPositions({ 'grp-1': { x: 120, y: 180 } });
+    store.expandAllGroups(['grp-1']);
+    expect(useGroupViewStore.getState().compactOrigin).toBeNull();
+
+    store.setCompactOrigin({ x: 50, y: 50 });
+    store.setCompactPositions({ 'grp-1': { x: 120, y: 180 } });
+    store.collapseAllGroups(['grp-1']);
+    expect(useGroupViewStore.getState().compactOrigin).toBeNull();
+
+    store.setCompactOrigin({ x: 50, y: 50 });
+    store.setCompactPositions({ 'grp-1': { x: 120, y: 180 } });
+    store.clearCompactPositions();
+    expect(useGroupViewStore.getState().compactOrigin).toBeNull();
+
+    store.setCompactOrigin({ x: 50, y: 50 });
+    store.syncDiagram('d-origin-2');
+    expect(useGroupViewStore.getState().compactOrigin).toBeNull();
   });
 });

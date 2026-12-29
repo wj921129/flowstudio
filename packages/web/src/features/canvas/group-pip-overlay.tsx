@@ -79,7 +79,11 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   isReadOnly,
 }) => {
   const { fitView } = useReactFlow();
+  const activeTool = useFlowStore((s) => s.activeTool);
   const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
+  const effectivePanMode = isSpacePanning || isReadOnly || activeTool === 'pan';
+  const canDragNodes = !isSpacePanning && !isReadOnly && activeTool === 'select';
+  const pipCursorClass = isSpacePanning || activeTool === 'pan' ? 'fs-cursor-pan' : '';
   const containerRef = useRef<HTMLDivElement>(null);
   const [pipPopoverNodeId, setPipPopoverNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -223,6 +227,12 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   }, [routingManager]);
 
   useEffect(() => {
+    if (!canDragNodes) {
+      setDraftPositions((prev) => (Object.keys(prev).length > 0 ? {} : prev));
+    }
+  }, [canDragNodes]);
+
+  useEffect(() => {
     if (!isSpacePanning) return;
     setHoveredNodeId(null);
     clearHoverPopoverTimers();
@@ -245,7 +255,8 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
 
   const handleNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      if (isReadOnly) return;
+      const { activeTool: toolNow, isSpacePanning: spaceNow } = useFlowStore.getState();
+      if (isReadOnly || spaceNow || toolNow !== 'select') return;
       const patch: Record<string, XYPosition> = {};
       let hasChange = false;
       for (const ch of changes) {
@@ -288,7 +299,8 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
       draggedNodes?: Array<{ id: string; position: XYPosition; type?: string }>,
     ) => {
       const targets = draggedNodes && draggedNodes.length > 0 ? draggedNodes : [node];
-      if (isReadOnly) return;
+      const { activeTool: toolNow, isSpacePanning: spaceNow } = useFlowStore.getState();
+      if (isReadOnly || spaceNow || toolNow !== 'select') return;
       setDraftPositions((prev) => {
         let changed = false;
         const next = { ...prev };
@@ -362,6 +374,7 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: { id: string; type?: string; data?: Record<string, unknown> }) => {
+      if (useFlowStore.getState().isSpacePanning) return;
       if (node.type === 'group-portal' && node.data?.targetGroupId) return;
       setSelectedNodeId(node.id);
     },
@@ -369,6 +382,7 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   );
 
   const handlePaneClick = useCallback(() => {
+    if (useFlowStore.getState().isSpacePanning) return;
     clearHoverPopoverTimers();
     isPointerInPopoverRef.current = false;
     setPipPopoverNodeId(null);
@@ -391,7 +405,10 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
           proOptions={{ hideAttribution: true }}
           deleteKeyCode={null}
           multiSelectionKeyCode={null}
-          nodesDraggable={!isReadOnly}
+          nodesDraggable={canDragNodes}
+          panOnDrag={[0, 1, 2]}
+          panOnScroll={effectivePanMode}
+          elementsSelectable={!isSpacePanning}
           nodesConnectable={false}
           edgesReconnectable={false}
           connectionMode={ConnectionMode.Loose}
@@ -406,7 +423,7 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
           fitView
           minZoom={0.15}
           maxZoom={2.5}
-          className="w-full h-full"
+          className={`w-full h-full ${pipCursorClass}`}
         >
           <Background gap={DEFAULT_SNAP_GRID[0]} size={1} color="var(--fs-canvas-dot)" />
         </ReactFlow>

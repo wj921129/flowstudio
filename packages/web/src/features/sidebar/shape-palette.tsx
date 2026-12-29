@@ -26,6 +26,7 @@ import {
   type FlowNodeType,
   type NodeRegistryEntry,
 } from '@flowstudio/shared';
+import { CONTAINER_NODE_DRAG_MIME } from './tabs/elements-panel';
 
 /** 图标解析字典：将注册表中的图标字符串映射到对应的 Lucide 图标组件 */
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -69,6 +70,9 @@ export const ShapePalette: React.FC<ShapePaletteProps> = ({
    */
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, type: FlowNodeType) => {
     e.dataTransfer.setData('application/flowstudio-node-type', type);
+    if (type === 'pool' || type === 'lane' || type === 'group') {
+      e.dataTransfer.setData(CONTAINER_NODE_DRAG_MIME, '1');
+    }
     e.dataTransfer.effectAllowed = 'move';
   };
 

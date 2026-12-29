@@ -13,6 +13,7 @@ import { resolveNodeStyle } from '../styles/style-resolver';
 import { useFlowStore } from '../../../stores/flow-store';
 
 export const EDGE_LABEL_DRAG_MIME = 'application/flowstudio-edge-label';
+export const CONTAINER_NODE_DRAG_MIME = 'application/flowstudio-container-drag';
 
 const EDGE_LABEL_KEYWORDS = ['连线标签', '标签', 'label', '连线文字'];
 
@@ -218,6 +219,9 @@ export const ElementsPanel: React.FC = () => {
     orientation?: 'horizontal' | 'vertical'
   ) => {
     e.dataTransfer.setData('application/flowstudio-node-type', type);
+    if (type === 'pool' || type === 'lane' || type === 'group') {
+      e.dataTransfer.setData(CONTAINER_NODE_DRAG_MIME, '1');
+    }
     if (role) {
       e.dataTransfer.setData('application/flowstudio-node-role', role);
     }

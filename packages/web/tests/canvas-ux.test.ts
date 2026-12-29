@@ -15,6 +15,7 @@ import {
   GROUP_Z_INDEX,
   type DisplayNodeCacheEntry,
 } from '../src/features/canvas/utils/display-nodes';
+import { useGroupViewStore } from '../src/stores/group-view-store';
 import {
   CANVAS_BASE_EXTENT,
   computeCanvasTranslateExtent,
@@ -937,5 +938,61 @@ describe('画布交互体验与视觉改造回归测试', () => {
       'utf-8'
     );
     expect(pipCode).toContain('isSpacePanning');
+  });
+
+  it('画中画同步工具模式禁用平移拖拽，主画布紧凑态支持拖拽与统一断键阈值，undo/redo 清理紧凑坐标', () => {
+    const pipCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/group-pip-overlay.tsx'),
+      'utf-8'
+    );
+    expect(pipCode).toContain('const activeTool = useFlowStore((s) => s.activeTool);');
+    expect(pipCode).toContain("const canDragNodes = !isSpacePanning && !isReadOnly && activeTool === 'select';");
+    expect(pipCode).toContain('nodesDraggable={canDragNodes}');
+    expect(pipCode.match(/toolNow !== 'select'/g)?.length).toBeGreaterThanOrEqual(2);
+
+    const canvasCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/flow-canvas.tsx'),
+      'utf-8'
+    );
+    expect(canvasCode).toContain('onNodesChange={handleMainNodesChange}');
+    expect(canvasCode).toContain('function resolveDropNodeSize(');
+    expect(canvasCode).toContain('!groupProjection.isCompactOverview && !CONTAINER_NODE_TYPE_SET.has(rawType)');
+    expect(canvasCode).toContain('findEdgeAtPosition(currentEdges, currentNodes, flowPosition, 20)');
+    expect(canvasCode).not.toContain('findEdgeAtPosition(currentEdges, currentNodes, flowPosition, 24)');
+    expect(canvasCode).toContain('setCompactPositions');
+    expect(canvasCode).toContain('setCompactOrigin');
+    expect(canvasCode).toContain('syncCompactMovedEdgeWaypoints');
+    expect(canvasCode).toContain('CONTAINER_NODE_DRAG_MIME');
+
+    const elementsPanelCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/sidebar/tabs/elements-panel.tsx'),
+      'utf-8'
+    );
+    expect(elementsPanelCode).toContain('CONTAINER_NODE_DRAG_MIME');
+
+    const paletteCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/sidebar/shape-palette.tsx'),
+      'utf-8'
+    );
+    expect(paletteCode).toContain('CONTAINER_NODE_DRAG_MIME');
+
+    useFlowStore.setState({
+      nodes: [],
+      edges: [],
+      historyPast: [],
+      historyFuture: [],
+      canUndo: false,
+      canRedo: false,
+      activeTool: 'select',
+      isSpacePanning: false,
+    });
+    useGroupViewStore.getState().syncDiagram('d-undo-test');
+    useFlowStore.getState().addNode('process', { x: 100, y: 100 });
+    useGroupViewStore.getState().setCompactPositions({ temp: { x: 120, y: 140 } });
+    useFlowStore.getState().undo();
+    expect(useGroupViewStore.getState().compactPositions).toEqual({});
+    useGroupViewStore.getState().setCompactPositions({ temp: { x: 220, y: 240 } });
+    useFlowStore.getState().redo();
+    expect(useGroupViewStore.getState().compactPositions).toEqual({});
   });
 });

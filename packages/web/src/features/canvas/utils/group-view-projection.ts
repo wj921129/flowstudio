@@ -6,6 +6,7 @@ import {
   layoutCircuitFlowGraph,
   type FlowEdge,
   type FlowNode,
+  type XYPosition,
 } from '@flowstudio/shared';
 
 export interface GroupStats {
@@ -22,6 +23,7 @@ export interface GroupViewProjection {
   groupStatsMap: Map<string, GroupStats>;
   proxyHandlesByGroupId: Map<string, string[]>;
   isCompactOverview: boolean;
+  compactOrigin: XYPosition | null;
 }
 
 export function computeGroupStats(
@@ -65,11 +67,48 @@ const edgeKindPriority: Record<string, number> = {
   next: 1,
 };
 
+export function syncCompactMovedEdgeWaypoints(
+  rawNodes: readonly FlowNode[],
+  rawEdges: readonly FlowEdge[],
+  movedTopLevelDeltas: ReadonlyMap<string, { dx: number; dy: number }>,
+): FlowEdge[] {
+  if (movedTopLevelDeltas.size === 0) return [];
+  const rawNodeById = new Map(rawNodes.map((n) => [n.id, n]));
+  const putEdges: FlowEdge[] = [];
+  for (const edge of rawEdges) {
+    if (!edge.data?.waypoints || edge.data.waypoints.length === 0) continue;
+    const sp = rawNodeById.get(edge.source)?.parentId;
+    const tp = rawNodeById.get(edge.target)?.parentId;
+    const srcInGroup = Boolean(sp && rawNodeById.get(sp)?.type === 'group');
+    const tgtInGroup = Boolean(tp && rawNodeById.get(tp)?.type === 'group');
+    if (srcInGroup && sp === tp && movedTopLevelDeltas.has(sp!)) {
+      const d = movedTopLevelDeltas.get(sp!)!;
+      putEdges.push({
+        ...edge,
+        data: {
+          ...edge.data,
+          waypoints: edge.data.waypoints.map((pt) => ({ x: pt.x + d.dx, y: pt.y + d.dy })),
+        },
+      });
+      continue;
+    }
+    const srcOwner = srcInGroup ? sp! : edge.source;
+    const tgtOwner = tgtInGroup ? tp! : edge.target;
+    if (movedTopLevelDeltas.has(srcOwner) || movedTopLevelDeltas.has(tgtOwner)) {
+      const { waypoints: _drop, ...restData } = edge.data;
+      putEdges.push({ ...edge, data: restData });
+    }
+  }
+  return putEdges;
+}
+
 export function deriveGroupViewProjection(
   nodes: FlowNode[],
   edges: FlowEdge[],
   collapsedGroupIds: ReadonlySet<string>,
   orientation: 'vertical' | 'horizontal' = 'vertical',
+  compactPositions?: Readonly<Record<string, XYPosition>>,
+  compactOrigin?: XYPosition | null,
 ): GroupViewProjection {
   const groupStatsMap = computeGroupStats(nodes, edges);
   if (collapsedGroupIds.size === 0) {
@@ -79,6 +118,7 @@ export function deriveGroupViewProjection(
       groupStatsMap,
       proxyHandlesByGroupId: new Map(),
       isCompactOverview: false,
+      compactOrigin: null,
     };
   }
 
@@ -100,6 +140,7 @@ export function deriveGroupViewProjection(
         ...n,
         width: COLLAPSED_GROUP_WIDTH,
         height: COLLAPSED_GROUP_HEIGHT,
+        ...(n.style ? { style: { ...n.style, width: COLLAPSED_GROUP_WIDTH, height: COLLAPSED_GROUP_HEIGHT } } : {}),
         data: {
           ...n.data,
           isCollapsed: true,
@@ -120,24 +161,19 @@ export function deriveGroupViewProjection(
 
   const topLevelNodes = visibleNodesBase.filter((n) => !n.parentId);
   const topLevelIds = new Set(topLevelNodes.map((n) => n.id));
-  let originX = Infinity;
-  let originY = Infinity;
-  for (const n of topLevelNodes) {
-    originX = Math.min(originX, n.position.x);
-    originY = Math.min(originY, n.position.y);
-  }
-  const origin = Number.isFinite(originX) ? { x: originX, y: originY } : { x: 50, y: 50 };
-
   const parentOfAll = new Map<string, string | undefined>();
   for (const n of nodes) parentOfAll.set(n.id, n.parentId);
 
   const superEdgeMap = new Map<string, { from: string; to: string; kind: string; label?: string }>();
+  const connectedTopLevelIds = new Set<string>();
   for (const e of edges) {
     const fg = parentOfAll.get(e.source);
     const tg = parentOfAll.get(e.target);
     const sf = fg && groupIdSet.has(fg) ? fg : e.source;
     const st = tg && groupIdSet.has(tg) ? tg : e.target;
     if (sf === st || !topLevelIds.has(sf) || !topLevelIds.has(st)) continue;
+    connectedTopLevelIds.add(sf);
+    connectedTopLevelIds.add(st);
     const kind = typeof e.data?.kind === 'string' ? e.data.kind : 'next';
     const key = `${sf}|${st}|${kind}`;
     if (!superEdgeMap.has(key)) {
@@ -149,10 +185,86 @@ export function deriveGroupViewProjection(
       });
     }
   }
+  for (const n of topLevelNodes) {
+    const attachTo = typeof n.data?.attachTo === 'string' ? n.data.attachTo : undefined;
+    if (attachTo && topLevelIds.has(attachTo)) {
+      connectedTopLevelIds.add(n.id);
+      connectedTopLevelIds.add(attachTo);
+    }
+  }
+
+  const layoutCandidateNodes = topLevelNodes.filter(
+    (n) => connectedTopLevelIds.has(n.id) || (n.type === 'group' && (groupStatsMap.get(n.id)?.childCount ?? 0) > 0),
+  );
+  const candidateById = new Map(layoutCandidateNodes.map((n) => [n.id, n]));
+  const excludedComponentIds = new Set<string>();
+  if (compactPositions && Object.keys(compactPositions).length > 0) {
+    const adj = new Map<string, Set<string>>();
+    for (const n of layoutCandidateNodes) adj.set(n.id, new Set());
+    for (const e of superEdgeMap.values()) {
+      if (adj.has(e.from) && adj.has(e.to)) {
+        adj.get(e.from)!.add(e.to);
+        adj.get(e.to)!.add(e.from);
+      }
+    }
+    for (const n of layoutCandidateNodes) {
+      const attachTo = typeof n.data?.attachTo === 'string' ? n.data.attachTo : undefined;
+      if (attachTo && adj.has(attachTo)) {
+        adj.get(n.id)!.add(attachTo);
+        adj.get(attachTo)!.add(n.id);
+      }
+    }
+    const visited = new Set<string>();
+    for (const n of layoutCandidateNodes) {
+      if (visited.has(n.id)) continue;
+      const comp: string[] = [];
+      const queue = [n.id];
+      visited.add(n.id);
+      while (queue.length > 0) {
+        const cur = queue.pop()!;
+        comp.push(cur);
+        for (const nb of adj.get(cur) ?? []) {
+          if (!visited.has(nb)) {
+            visited.add(nb);
+            queue.push(nb);
+          }
+        }
+      }
+      const allOverridden = comp.every((id) => Object.prototype.hasOwnProperty.call(compactPositions, id));
+      const hasNonEmptyGroup = comp.some((id) => {
+        const cn = candidateById.get(id);
+        return cn?.type === 'group' && (groupStatsMap.get(id)?.childCount ?? 0) > 0;
+      });
+      if (allOverridden && !hasNonEmptyGroup) {
+        for (const id of comp) excludedComponentIds.add(id);
+      }
+    }
+  }
+  const layoutTopLevelNodes =
+    excludedComponentIds.size > 0
+      ? layoutCandidateNodes.filter((n) => !excludedComponentIds.has(n.id))
+      : layoutCandidateNodes;
+  const layoutSuperEdges =
+    excludedComponentIds.size > 0
+      ? [...superEdgeMap.values()].filter((e) => !excludedComponentIds.has(e.from) && !excludedComponentIds.has(e.to))
+      : [...superEdgeMap.values()];
+
+  let origin: XYPosition;
+  if (compactOrigin) {
+    origin = { x: compactOrigin.x, y: compactOrigin.y };
+  } else {
+    let originX = Infinity;
+    let originY = Infinity;
+    for (const n of layoutTopLevelNodes) {
+      originX = Math.min(originX, n.position.x);
+      originY = Math.min(originY, n.position.y);
+    }
+    origin = Number.isFinite(originX) ? { x: originX, y: originY } : { x: 50, y: 50 };
+  }
 
   const direction = orientation === 'horizontal' ? 'RIGHT' : 'DOWN';
   const layout = layoutCircuitFlowGraph(
-    topLevelNodes.map((n) => ({
+    layoutTopLevelNodes.map((n) => ({
       id: n.id,
       width: n.width ?? 160,
       height: n.height ?? 60,
@@ -162,19 +274,21 @@ export function deriveGroupViewProjection(
       attachTo: typeof n.data?.attachTo === 'string' ? n.data.attachTo : undefined,
       earlyExit: n.data?.earlyExit === true ? true : undefined,
     })),
-    [...superEdgeMap.values()],
+    layoutSuperEdges,
     { direction, origin },
   );
 
   const projectedNodes = visibleNodesBase.map((n) => {
     if (n.parentId) return n;
+    const override = compactPositions && Object.prototype.hasOwnProperty.call(compactPositions, n.id)
+      ? compactPositions[n.id]
+      : undefined;
     const p = layout.positions.get(n.id);
-    if (!p) return n;
+    if (!override && !p) return n;
     return {
       ...n,
-      position: { x: p.x, y: p.y },
-      width: p.width,
-      height: p.height,
+      position: override ? { x: override.x, y: override.y } : { x: p!.x, y: p!.y },
+      ...(p ? { width: p.width, height: p.height } : {}),
     };
   });
 
@@ -295,5 +409,6 @@ export function deriveGroupViewProjection(
     groupStatsMap,
     proxyHandlesByGroupId,
     isCompactOverview: true,
+    compactOrigin: origin,
   };
 }
