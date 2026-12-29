@@ -13,6 +13,12 @@ import { resolveCollapsedGroupIds, useGroupViewStore } from '../src/stores/group
 import { deriveGroupViewProjection } from '../src/features/canvas/utils/group-view-projection';
 import { buildGroupPipGraph, computePipNodeMoveDelta } from '../src/features/canvas/utils/group-pip-projection';
 import { EdgeRoutingManager } from '../src/features/canvas/custom-edges/edge-routing-manager';
+import {
+  computeHoverFocus,
+  computeSelectedChainFocus,
+  decorateFocusEdges,
+  resolveActiveFocus,
+} from '../src/features/canvas/utils/canvas-focus';
 
 const sampleNodes: FlowNode[] = [
   { id: 'entry', type: 'start-end', position: { x: 50, y: 50 }, width: 160, height: 60, data: { title: '入口', label: '入口', type: 'start-end' } },
@@ -209,5 +215,62 @@ describe('group view store, projection, and PiP', () => {
     const proxy = compact.edges.find((e) => e.id === '__proxy__grp-1__grp-2__branch')!;
     expect(proxy.data?.labelRatio).toBeUndefined();
     expect(proxy.data?.autoSourceHandle).not.toBe('bottom@0.2');
+  });
+
+  it('supports hover/click focus on collapsed/expanded groups and PiP portals', () => {
+    const expandedNodes = sampleNodes.map((n) =>
+      n.id === 'grp-1' ? { ...n, data: { ...n.data, isCollapsed: false } } : n,
+    );
+    const expandedHover = computeHoverFocus(expandedNodes, sampleEdges, 'grp-1');
+    expect(expandedHover).not.toBeNull();
+    expect(expandedHover!.nodeIds.has('grp-1')).toBe(true);
+    expect(expandedHover!.nodeIds.has('a1')).toBe(true);
+    expect(expandedHover!.nodeIds.has('a2')).toBe(true);
+    expect(expandedHover!.nodeIds.has('entry')).toBe(true);
+    expect(expandedHover!.nodeIds.has('b1')).toBe(true);
+    expect(expandedHover!.edgeIds.has('e1')).toBe(true);
+    expect(expandedHover!.edgeIds.has('e2')).toBe(true);
+    expect(expandedHover!.edgeIds.has('e3')).toBe(true);
+
+    const locallyExpandedHover = computeHoverFocus(sampleNodes, sampleEdges, 'grp-1', new Set());
+    expect(locallyExpandedHover!.nodeIds.has('a1')).toBe(true);
+    expect(locallyExpandedHover!.nodeIds.has('a2')).toBe(true);
+    expect(locallyExpandedHover!.edgeIds.has('e1')).toBe(true);
+    const manager = new EdgeRoutingManager();
+    manager.updateNodes(sampleNodes, new Set());
+    expect(manager.getObstacles().find((o) => o.id === 'grp-1')?.isLane).toBe(true);
+
+    const expandedChain = computeSelectedChainFocus(expandedNodes, sampleEdges, 'grp-1');
+    expect(expandedChain).not.toBeNull();
+    expect(expandedChain!.nodeIds.has('entry')).toBe(true);
+    expect(expandedChain!.nodeIds.has('b1')).toBe(true);
+    expect(expandedChain!.nodeIds.has('b2')).toBe(true);
+
+    const compact = deriveGroupViewProjection(sampleNodes, sampleEdges, new Set(['grp-1', 'grp-2']));
+    const collapsedHover = computeHoverFocus(compact.nodes, compact.edges, 'grp-1');
+    expect(collapsedHover!.nodeIds.has('entry')).toBe(true);
+    expect(collapsedHover!.nodeIds.has('grp-2')).toBe(true);
+    expect(collapsedHover!.edgeIds.has('__proxy__grp-1__grp-2__branch')).toBe(true);
+
+    const pip = buildGroupPipGraph('grp-1', sampleNodes, sampleEdges)!;
+    const pipHover = computeHoverFocus(pip.nodes, pip.edges, 'a1');
+    expect(pipHover!.nodeIds.has('__portal_in__entry')).toBe(true);
+    expect(pipHover!.nodeIds.has('a2')).toBe(true);
+    expect(pipHover!.nodeIds.has('__portal_out__grp-2')).toBe(false);
+
+    const pipChain = computeSelectedChainFocus(pip.nodes, pip.edges, 'a1');
+    expect(pipChain!.nodeIds.has('__portal_in__entry')).toBe(true);
+    expect(pipChain!.nodeIds.has('a2')).toBe(true);
+    expect(pipChain!.nodeIds.has('__portal_out__grp-2')).toBe(true);
+
+    expect(resolveActiveFocus(pipHover, pipChain, 'a1', 'a1')).toBe(pipChain);
+    expect(resolveActiveFocus(pipHover, pipChain, 'a1', 'a2')).toBe(pipHover);
+
+    const decorated = decorateFocusEdges(pip.edges, pipHover);
+    const focusEdge = decorated.find((e) => e.id === 'e2')!;
+    const dimEdge = decorated.find((e) => e.source === 'a2')!;
+    expect(focusEdge.style?.opacity).toBe(1);
+    expect(focusEdge.style?.strokeWidth).toBeGreaterThanOrEqual(3);
+    expect(dimEdge.style?.opacity).toBe(0.5);
   });
 });

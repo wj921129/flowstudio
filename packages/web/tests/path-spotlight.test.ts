@@ -83,4 +83,40 @@ describe('path-spotlight: 因果链路双向 BFS 与分支过滤', () => {
     expect(res.laneIds.has('lane-1')).toBe(true);
     expect(res.laneIds.has('lane-2')).toBe(true);
   });
+
+  it('展开态与折叠态 group 均支持双向链路追踪且将含高亮子节点的 group 计入容器集合', () => {
+    const grpNodes: FlowNode[] = [
+      { id: 'entry', type: 'start-end', position: { x: 0, y: 0 }, data: { label: '入口', type: 'start-end' } },
+      { id: 'g1', type: 'group', position: { x: 100, y: 0 }, data: { label: '分组1', type: 'group', isFrame: true, isCollapsed: false } },
+      { id: 'g1-a', type: 'process', parentId: 'g1', position: { x: 20, y: 60 }, data: { label: '子A', type: 'process' } },
+      { id: 'g1-b', type: 'process', parentId: 'g1', position: { x: 20, y: 140 }, data: { label: '子B', type: 'process' } },
+      { id: 'tail', type: 'start-end', position: { x: 400, y: 0 }, data: { label: '出口', type: 'start-end' } },
+      { id: 'other', type: 'process', position: { x: 800, y: 0 }, data: { label: '无关', type: 'process' } },
+    ];
+    const grpEdges: FlowEdge[] = [
+      { id: 'e-in', source: 'entry', target: 'g1-a' },
+      { id: 'e-mid', source: 'g1-a', target: 'g1-b' },
+      { id: 'e-out', source: 'g1-b', target: 'tail' },
+    ];
+    const expandedRes = computePathSpotlight(grpNodes, grpEdges, 'g1');
+    expect([...expandedRes.nodeIds].sort()).toEqual(['entry', 'g1', 'g1-a', 'g1-b', 'tail']);
+    expect([...expandedRes.edgeIds].sort()).toEqual(['e-in', 'e-mid', 'e-out']);
+    expect(expandedRes.laneIds.has('g1')).toBe(true);
+
+    const childRes = computePathSpotlight(grpNodes, grpEdges, 'g1-a');
+    expect(childRes.laneIds.has('g1')).toBe(true);
+
+    const collapsedNodes: FlowNode[] = [
+      { id: 'entry', type: 'start-end', position: { x: 0, y: 0 }, data: { label: '入口', type: 'start-end' } },
+      { id: 'g1', type: 'group', position: { x: 100, y: 0 }, data: { label: '分组1', type: 'group', isFrame: true, isCollapsed: true } },
+      { id: 'tail', type: 'start-end', position: { x: 400, y: 0 }, data: { label: '出口', type: 'start-end' } },
+    ];
+    const proxyEdges: FlowEdge[] = [
+      { id: '__proxy__entry__g1__next', source: 'entry', target: 'g1', data: { isProxyEdge: true } },
+      { id: '__proxy__g1__tail__next', source: 'g1', target: 'tail', data: { isProxyEdge: true } },
+    ];
+    const collapsedRes = computePathSpotlight(collapsedNodes, proxyEdges, 'g1');
+    expect([...collapsedRes.nodeIds].sort()).toEqual(['entry', 'g1', 'tail']);
+    expect([...collapsedRes.edgeIds].sort()).toEqual(['__proxy__entry__g1__next', '__proxy__g1__tail__next']);
+  });
 });

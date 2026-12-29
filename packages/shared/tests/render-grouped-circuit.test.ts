@@ -212,4 +212,111 @@ describe('circuit-flow single-layer groups', () => {
     expect(plain.nodes.every((n) => n.type !== 'group' && !n.parentId)).toBe(true);
     expect(plain.warnings).toEqual([]);
   });
+
+  it('keeps coaxial jump edges in local side corridor inside group box without crossing early exits', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      groups: [{ id: 'g-route', title: '路由组' }],
+      nodes: [
+        { id: 'd1', title: '白名单？', type: 'decision', groupId: 'g-route' },
+        { id: 'd2', title: '标签？', type: 'decision', groupId: 'g-route' },
+        { id: 'e2', title: '缺标签转人工', type: 'start-end', earlyExit: true, groupId: 'g-route' },
+        { id: 'd3', title: '风控？', type: 'decision', groupId: 'g-route' },
+        { id: 'e3', title: '命中风控转人工', type: 'start-end', earlyExit: true, groupId: 'g-route' },
+        { id: 'd4', title: '主体初筛', type: 'decision', groupId: 'g-route' },
+        { id: 'b1', title: '候选1', groupId: 'g-route' },
+        { id: 'b2', title: '候选2', groupId: 'g-route' },
+        { id: 'b3', title: '候选3', groupId: 'g-route' },
+        { id: 'b4', title: '候选4', groupId: 'g-route' },
+        { id: 'b5', title: '候选5', groupId: 'g-route' },
+        { id: 'b6', title: '候选6', groupId: 'g-route' },
+        { id: 'm', title: '汇合', groupId: 'g-route' },
+      ],
+      edges: [
+        { from: 'd1', to: 'd2', label: '非白名单' },
+        { from: 'd1', to: 'd4', kind: 'jump', label: '命中白名单直通路由' },
+        { from: 'd2', to: 'e2', kind: 'branch', label: '缺失' },
+        { from: 'd2', to: 'd3', label: '已打标' },
+        { from: 'd3', to: 'e3', kind: 'branch', label: '命中' },
+        { from: 'd3', to: 'd4', label: '通过' },
+        { from: 'd4', to: 'b1', kind: 'branch' },
+        { from: 'd4', to: 'b2', kind: 'branch' },
+        { from: 'd4', to: 'b3', kind: 'branch' },
+        { from: 'd4', to: 'b4', kind: 'branch' },
+        { from: 'd4', to: 'b5', kind: 'branch' },
+        { from: 'd4', to: 'b6', kind: 'branch' },
+        { from: 'b1', to: 'm' },
+        { from: 'b2', to: 'm' },
+        { from: 'b3', to: 'm' },
+        { from: 'b4', to: 'm' },
+        { from: 'b5', to: 'm' },
+        { from: 'b6', to: 'm' },
+      ],
+    };
+    const res = renderSpec(spec);
+    const boxes = resolveNodeWorldBoxes(res.nodes);
+    const gBox = boxes.get('g-route')!;
+    const d1Box = boxes.get('d1')!;
+    const e2Box = boxes.get('e2')!;
+    const jump = res.edges.find((e) => e.source === 'd1' && e.target === 'd4')!;
+    expect(jump.sourceHandle).toMatch(/^left(@|$)/);
+    expect(jump.targetHandle).toMatch(/^left(@|$)/);
+    expect(jump.data?.waypoints?.length).toBeGreaterThanOrEqual(2);
+    const maxFanRight = Math.max(...['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].map((id) => boxes.get(id)!.x + boxes.get(id)!.width));
+    const corridorX = jump.data!.waypoints![0].x;
+    expect(Math.abs(corridorX - d1Box.x)).toBeLessThan(Math.abs(maxFanRight - (d1Box.x + d1Box.width)));
+    expect(corridorX).toBeLessThan(d1Box.x);
+    expect(corridorX).not.toBeGreaterThan(e2Box.x);
+    for (const edge of res.edges) {
+      if (!edge.data?.waypoints) continue;
+      for (const pt of edge.data.waypoints) {
+        expect(pt.x).toBeGreaterThanOrEqual(gBox.x);
+        expect(pt.x).toBeLessThanOrEqual(gBox.x + gBox.width);
+        expect(pt.y).toBeGreaterThanOrEqual(gBox.y);
+        expect(pt.y).toBeLessThanOrEqual(gBox.y + gBox.height);
+      }
+    }
+  });
+
+  it('classifies cross-group exits as normal terminals so inner early exits stay inline side wings', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      groups: [
+        { id: 'g-inner', title: '渠道组' },
+        { id: 'g-next', title: '下游组' },
+      ],
+      nodes: [
+        { id: 'd-lock', title: '获取锁？', type: 'decision', groupId: 'g-inner' },
+        { id: 'e-locked', title: '并发拒绝', type: 'start-end', earlyExit: true, groupId: 'g-inner' },
+        { id: 'd-final', title: '终态？', type: 'decision', groupId: 'g-inner' },
+        { id: 'p-retry', title: '查单重试', groupId: 'g-inner' },
+        { id: 'e-fail', title: '置失败告警', type: 'start-end', earlyExit: true, groupId: 'g-inner' },
+        { id: 'next-entry', title: '下游捞单', type: 'decision', groupId: 'g-next' },
+      ],
+      edges: [
+        { from: 'd-lock', to: 'e-locked', kind: 'branch', label: '失败' },
+        { from: 'd-lock', to: 'd-final', label: '通过' },
+        { from: 'd-final', to: 'p-retry', kind: 'branch', label: '处理中' },
+        { from: 'p-retry', to: 'd-final', kind: 'loop', label: '重试' },
+        { from: 'd-final', to: 'e-fail', kind: 'branch', label: '失败' },
+        { from: 'd-final', to: 'next-entry', label: '成功' },
+      ],
+    };
+    const res = renderSpec(spec);
+    const boxes = resolveNodeWorldBoxes(res.nodes);
+    const gInner = boxes.get('g-inner')!;
+    const dLock = boxes.get('d-lock')!;
+    const eLocked = boxes.get('e-locked')!;
+    expect(eLocked.y + eLocked.height / 2).toBeCloseTo(dLock.y + dLock.height / 2, 1);
+    expect(eLocked.x - (dLock.x + dLock.width)).toBeLessThan(120);
+    for (const edge of res.edges) {
+      if (edge.source === 'p-retry' && edge.target === 'd-final') {
+        for (const pt of edge.data?.waypoints ?? []) {
+          expect(pt.x).toBeLessThanOrEqual(gInner.x + gInner.width);
+          expect(pt.y).toBeGreaterThanOrEqual(gInner.y);
+          expect(pt.y).toBeLessThanOrEqual(gInner.y + gInner.height);
+        }
+      }
+    }
+  });
 });

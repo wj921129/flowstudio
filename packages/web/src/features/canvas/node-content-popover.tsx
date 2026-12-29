@@ -129,7 +129,8 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
   const dismissContentPopover = onDismissOverride ?? storeDismissContentPopover;
 
   useViewport();
-  const { flowToScreenPosition } = useReactFlow();
+  const rf = useReactFlow();
+  const { flowToScreenPosition } = rf;
   const cardRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cardHeight, setCardHeight] = useState(140);
@@ -205,8 +206,13 @@ export const NodeContentPopover: React.FC<NodeContentPopoverProps> = ({
   const preferredWidth = detail.detailItems.length > 0 || detail.keyRules.length > 0 ? RICH_CARD_WIDTH : BASE_CARD_WIDTH;
   const cardWidth = Math.min(preferredWidth, Math.max(240, cw - EDGE_MARGIN * 2));
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const worldPos = getNodeWorldPosition(targetNode, nodeMap);
-  const dims = getNodeDimensions(targetNode);
+  const internalNode = typeof rf.getInternalNode === 'function' ? rf.getInternalNode(targetNode.id) : undefined;
+  const worldPos = internalNode?.internals?.positionAbsolute ?? getNodeWorldPosition(targetNode, nodeMap);
+  const fallbackDims = getNodeDimensions(targetNode);
+  const dims = {
+    width: internalNode?.measured?.width && internalNode.measured.width > 0 ? internalNode.measured.width : fallbackDims.width,
+    height: internalNode?.measured?.height && internalNode.measured.height > 0 ? internalNode.measured.height : fallbackDims.height,
+  };
   const tl = flowToScreenPosition({ x: worldPos.x, y: worldPos.y });
   const br = flowToScreenPosition({ x: worldPos.x + dims.width, y: worldPos.y + dims.height });
   const relLeft = tl.x - (containerRect?.left ?? 0);

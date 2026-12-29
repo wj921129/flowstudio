@@ -21,10 +21,12 @@ import { useGroupViewStore } from '../../stores/group-view-store';
 import { usePresentationStore } from '../presentation';
 import { nodeTypes } from './custom-nodes';
 import { GroupPortalNode } from './custom-nodes/group-portal-node';
-import { edgeTypes, EdgeRoutingManager, EdgeRoutingManagerContext } from './custom-edges';
+import { edgeTypes, EdgeRoutingManager, EdgeRoutingManagerContext, FlowDotEdgeIdsContext } from './custom-edges';
 import { NodeContentPopover } from './node-content-popover';
 import { buildGroupPipGraph, computePipNodeMoveDelta } from './utils/group-pip-projection';
 import { computeGroupStats } from './utils/group-view-projection';
+import { deriveDisplayNodes, type DisplayNodeCacheEntry } from './utils/display-nodes';
+import { computeHoverFocus, computeSelectedChainFocus, decorateFocusEdges, resolveActiveFocus } from './utils/canvas-focus';
 
 const pipNodeTypes = {
   ...nodeTypes,
@@ -77,23 +79,142 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   isReadOnly,
 }) => {
   const { fitView } = useReactFlow();
+  const isSpacePanning = useFlowStore((s) => s.isSpacePanning);
   const containerRef = useRef<HTMLDivElement>(null);
   const [pipPopoverNodeId, setPipPopoverNodeId] = useState<string | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [draftPositions, setDraftPositions] = useState<Record<string, XYPosition>>({});
   const routingManager = useMemo(() => new EdgeRoutingManager(), []);
+  const displayNodeCacheRef = useRef<Map<string, DisplayNodeCacheEntry>>(new Map());
+  const hoverPopoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverPopoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPointerInPopoverRef = useRef(false);
+  const pipPopoverNodeIdRef = useRef<string | null>(null);
+  pipPopoverNodeIdRef.current = pipPopoverNodeId;
+
+  const clearHoverPopoverTimers = useCallback(() => {
+    if (hoverPopoverOpenTimerRef.current) {
+      clearTimeout(hoverPopoverOpenTimerRef.current);
+      hoverPopoverOpenTimerRef.current = null;
+    }
+    if (hoverPopoverCloseTimerRef.current) {
+      clearTimeout(hoverPopoverCloseTimerRef.current);
+      hoverPopoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearHoverPopoverTimers(), [clearHoverPopoverTimers]);
+
+  const scheduleClosePipPopover = useCallback(() => {
+    if (hoverPopoverOpenTimerRef.current) {
+      clearTimeout(hoverPopoverOpenTimerRef.current);
+      hoverPopoverOpenTimerRef.current = null;
+    }
+    if (hoverPopoverCloseTimerRef.current) {
+      clearTimeout(hoverPopoverCloseTimerRef.current);
+    }
+    hoverPopoverCloseTimerRef.current = setTimeout(() => {
+      hoverPopoverCloseTimerRef.current = null;
+      if (!isPointerInPopoverRef.current) {
+        setPipPopoverNodeId(null);
+      }
+    }, 180);
+  }, []);
 
   const renderedNodes = useMemo(
     () =>
       pipNodes.map((n) => {
         const draft = draftPositions[n.id];
-        return draft ? { ...n, position: draft } : n;
+        const selected = n.id === selectedNodeId;
+        return draft || n.selected !== selected ? { ...n, ...(draft ? { position: draft } : {}), selected } : n;
       }),
-    [pipNodes, draftPositions],
+    [pipNodes, draftPositions, selectedNodeId],
+  );
+
+  const renderedNodesRef = useRef<FlowNode[]>(renderedNodes);
+  renderedNodesRef.current = renderedNodes;
+
+  const scheduleOpenPipPopover = useCallback(
+    (nodeId: string) => {
+      clearHoverPopoverTimers();
+      if (useFlowStore.getState().isSpacePanning) {
+        setPipPopoverNodeId(null);
+        return;
+      }
+      const target = renderedNodesRef.current.find((n) => n.id === nodeId);
+      if (!target || (target.type as string) === 'group-portal' || !hasNodeDetail(target.data)) {
+        setPipPopoverNodeId(null);
+        return;
+      }
+      if (pipPopoverNodeIdRef.current === nodeId) return;
+      setPipPopoverNodeId(null);
+      hoverPopoverOpenTimerRef.current = setTimeout(() => {
+        hoverPopoverOpenTimerRef.current = null;
+        if (useFlowStore.getState().isSpacePanning) return;
+        setPipPopoverNodeId(nodeId);
+      }, 500);
+    },
+    [clearHoverPopoverTimers],
+  );
+
+  const handlePopoverMouseEnter = useCallback(() => {
+    isPointerInPopoverRef.current = true;
+    if (hoverPopoverCloseTimerRef.current) {
+      clearTimeout(hoverPopoverCloseTimerRef.current);
+      hoverPopoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const handlePopoverMouseLeave = useCallback(() => {
+    isPointerInPopoverRef.current = false;
+    scheduleClosePipPopover();
+  }, [scheduleClosePipPopover]);
+
+  const handleDismissPopover = useCallback(() => {
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    setPipPopoverNodeId(null);
+  }, [clearHoverPopoverTimers]);
+
+  const hoverFocus = useMemo(
+    () => computeHoverFocus(renderedNodes, pipEdges, hoveredNodeId),
+    [renderedNodes, pipEdges, hoveredNodeId],
+  );
+
+  const selectedChainFocus = useMemo(
+    () => computeSelectedChainFocus(renderedNodes, pipEdges, selectedNodeId),
+    [renderedNodes, pipEdges, selectedNodeId],
+  );
+
+  const activeFocus = useMemo(
+    () => resolveActiveFocus(hoverFocus, selectedChainFocus, hoveredNodeId, selectedNodeId),
+    [hoverFocus, selectedChainFocus, hoveredNodeId, selectedNodeId],
+  );
+
+  const displayPipNodes = useMemo(
+    () =>
+      deriveDisplayNodes(
+        renderedNodes,
+        {
+          hasSpotlightDim: false,
+          spotlightResult: null,
+          isReadOnly,
+          hoverFocusNodeIds: activeFocus?.nodeIds ?? null,
+        },
+        displayNodeCacheRef.current,
+      ),
+    [renderedNodes, isReadOnly, activeFocus],
+  );
+
+  const displayPipEdges = useMemo(
+    () => decorateFocusEdges(pipEdges, activeFocus),
+    [pipEdges, activeFocus],
   );
 
   useEffect(() => {
-    routingManager.updateNodes(renderedNodes);
-  }, [routingManager, renderedNodes]);
+    routingManager.updateNodes(displayPipNodes);
+  }, [routingManager, displayPipNodes]);
 
   useEffect(() => {
     return () => {
@@ -102,13 +223,25 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
   }, [routingManager]);
 
   useEffect(() => {
+    if (!isSpacePanning) return;
+    setHoveredNodeId(null);
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    setPipPopoverNodeId(null);
+  }, [isSpacePanning, clearHoverPopoverTimers]);
+
+  useEffect(() => {
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
     setDraftPositions({});
     setPipPopoverNodeId(null);
+    setHoveredNodeId(null);
+    setSelectedNodeId(null);
     const raf = requestAnimationFrame(() => {
       fitView({ padding: 0.16, duration: 200 });
     });
     return () => cancelAnimationFrame(raf);
-  }, [groupId, fitView]);
+  }, [groupId, fitView, clearHoverPopoverTimers]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange[]) => {
@@ -186,25 +319,73 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
     [groupId, isReadOnly],
   );
 
-  const handleNodeClick = useCallback(
+  const handleNodeMouseEnter = useCallback(
     (_event: React.MouseEvent, node: { id: string; type?: string }) => {
-      if (node.type === 'group-portal') return;
-      const target = renderedNodes.find((n) => n.id === node.id);
-      if (!target || !hasNodeDetail(target.data)) {
-        setPipPopoverNodeId(null);
+      if (useFlowStore.getState().isSpacePanning) return;
+      setHoveredNodeId(node.id);
+      if (node.type === 'group-portal') {
+        scheduleClosePipPopover();
         return;
       }
-      setPipPopoverNodeId((prev) => (prev === node.id ? null : node.id));
+      scheduleOpenPipPopover(node.id);
     },
-    [renderedNodes],
+    [scheduleOpenPipPopover, scheduleClosePipPopover],
   );
+
+  const handleNodeMouseLeave = useCallback(
+    (_event: React.MouseEvent, node: { id: string }) => {
+      setHoveredNodeId((prev) => (prev === node.id ? null : prev));
+      scheduleClosePipPopover();
+    },
+    [scheduleClosePipPopover],
+  );
+
+  const handleNodeDragStart = useCallback(() => {
+    setHoveredNodeId(null);
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    setPipPopoverNodeId(null);
+  }, [clearHoverPopoverTimers]);
+
+  const handleMoveStart = useCallback(() => {
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    setPipPopoverNodeId(null);
+  }, [clearHoverPopoverTimers]);
+
+  const handleContainerMouseLeave = useCallback(() => {
+    setHoveredNodeId(null);
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    setPipPopoverNodeId(null);
+  }, [clearHoverPopoverTimers]);
+
+  const handleNodeClick = useCallback(
+    (_event: React.MouseEvent, node: { id: string; type?: string; data?: Record<string, unknown> }) => {
+      if (node.type === 'group-portal' && node.data?.targetGroupId) return;
+      setSelectedNodeId(node.id);
+    },
+    [],
+  );
+
+  const handlePaneClick = useCallback(() => {
+    clearHoverPopoverTimers();
+    isPointerInPopoverRef.current = false;
+    setPipPopoverNodeId(null);
+    setSelectedNodeId(null);
+  }, [clearHoverPopoverTimers]);
 
   return (
     <EdgeRoutingManagerContext.Provider value={routingManager}>
-      <div ref={containerRef} className="relative flex-1 min-h-0 w-full bg-[var(--fs-canvas-bg)]">
+      <FlowDotEdgeIdsContext.Provider value={activeFocus?.edgeIds ?? null}>
+      <div
+        ref={containerRef}
+        onMouseLeave={handleContainerMouseLeave}
+        className="relative flex-1 min-h-0 w-full bg-[var(--fs-canvas-bg)]"
+      >
         <ReactFlow
-          nodes={renderedNodes}
-          edges={pipEdges}
+          nodes={displayPipNodes}
+          edges={displayPipEdges}
           nodeTypes={pipNodeTypes}
           edgeTypes={edgeTypes}
           proOptions={{ hideAttribution: true }}
@@ -215,9 +396,13 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
           edgesReconnectable={false}
           connectionMode={ConnectionMode.Loose}
           onNodesChange={handleNodesChange}
+          onNodeDragStart={handleNodeDragStart}
           onNodeDragStop={handleNodeDragStop}
+          onNodeMouseEnter={handleNodeMouseEnter}
+          onNodeMouseLeave={handleNodeMouseLeave}
+          onMoveStart={handleMoveStart}
           onNodeClick={handleNodeClick}
-          onPaneClick={() => setPipPopoverNodeId(null)}
+          onPaneClick={handlePaneClick}
           fitView
           minZoom={0.15}
           maxZoom={2.5}
@@ -228,11 +413,14 @@ const GroupPipCanvasInner: React.FC<GroupPipCanvasInnerProps> = ({
         <PipZoomControls />
         <NodeContentPopover
           containerRef={containerRef}
-          nodesOverride={renderedNodes}
+          nodesOverride={displayPipNodes}
           activeNodeIdOverride={pipPopoverNodeId}
-          onDismissOverride={() => setPipPopoverNodeId(null)}
+          onMouseEnter={handlePopoverMouseEnter}
+          onMouseLeave={handlePopoverMouseLeave}
+          onDismissOverride={handleDismissPopover}
         />
       </div>
+      </FlowDotEdgeIdsContext.Provider>
     </EdgeRoutingManagerContext.Provider>
   );
 };

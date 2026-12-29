@@ -4,7 +4,7 @@ import { isNodeLocked } from './node-lock-manager';
 
 export const POOL_Z_INDEX = -2000;
 export const LANE_Z_INDEX = -1500;
-export const GROUP_Z_INDEX = -1000;
+export const GROUP_Z_INDEX = -1200;
 
 export function getSwimlaneBaseZIndex(type: FlowNode['type']): number | undefined {
   if (type === 'pool') return POOL_Z_INDEX;
@@ -12,9 +12,13 @@ export function getSwimlaneBaseZIndex(type: FlowNode['type']): number | undefine
   return undefined;
 }
 
-function getBaseContainerZIndex(node: FlowNode): number | undefined {
+function getBaseContainerZIndex(
+  node: FlowNode,
+  collapsedGroupIds?: ReadonlySet<string>
+): number | undefined {
   if (node.type === 'group') {
-    return node.data?.isCollapsed ? undefined : GROUP_Z_INDEX;
+    const isCollapsed = collapsedGroupIds ? collapsedGroupIds.has(node.id) : Boolean(node.data?.isCollapsed);
+    return isCollapsed ? undefined : GROUP_Z_INDEX;
   }
   return getSwimlaneBaseZIndex(node.type);
 }
@@ -37,6 +41,7 @@ export interface DeriveDisplayNodesOptions {
   isReadOnly: boolean;
   hoverFocusNodeIds?: ReadonlySet<string> | null;
   isCompactOverview?: boolean;
+  collapsedGroupIds?: ReadonlySet<string>;
 }
 
 function appendNodeClassName(base: string | undefined, extra: string): string {
@@ -72,7 +77,7 @@ export function deriveDisplayNodes(
   options: DeriveDisplayNodesOptions,
   cache?: Map<string, DisplayNodeCacheEntry>
 ): FlowNode[] {
-  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds, isCompactOverview } = options;
+  const { hasSpotlightDim, spotlightResult, isReadOnly, hoverFocusNodeIds, isCompactOverview, collapsedGroupIds } = options;
   const hasHoverFocus = Boolean(!hasSpotlightDim && hoverFocusNodeIds && hoverFocusNodeIds.size > 0);
 
   const nodeById = new Map<string, FlowNode>();
@@ -88,7 +93,7 @@ export function deriveDisplayNodes(
     if (n.parentId && !nodeById.has(n.parentId)) {
       unresolvedParentIds.push(n.parentId);
     }
-    const baseZ = getBaseContainerZIndex(n);
+    const baseZ = getBaseContainerZIndex(n, collapsedGroupIds);
     if (baseZ !== undefined && (n.zIndex !== baseZ || n.style?.zIndex !== undefined)) {
       hasSwimlaneZAdjust = true;
     }
@@ -139,7 +144,7 @@ export function deriveDisplayNodes(
       lockedContainers.has(node.id) ||
       Boolean(isCompactOverview && !node.parentId);
     const draggable: false | undefined = isLockedFromDrag ? false : undefined;
-    const baseZ = getBaseContainerZIndex(node);
+    const baseZ = getBaseContainerZIndex(node, collapsedGroupIds);
     const targetZ = baseZ ?? node.zIndex;
     const hasStyleZOverride = baseZ !== undefined && node.style?.zIndex !== undefined;
     const isHighlighted =

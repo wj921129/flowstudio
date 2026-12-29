@@ -56,11 +56,13 @@ import { NodeContentPopover } from './node-content-popover';
 import { GroupPipOverlay } from './group-pip-overlay';
 import { GroupViewContext } from './context/group-view-context';
 import { deriveGroupViewProjection } from './utils/group-view-projection';
+import { computeHoverFocus, computeSelectedChainFocus, decorateFocusEdges, resolveActiveFocus } from './utils/canvas-focus';
 import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-view-store';
 
 
 const CURSOR_BROADCAST_INTERVAL_MS = 40;
 const CONTAINER_NODE_TYPE_SET = new Set(['pool', 'lane', 'group']);
+const SWIMLANE_CONTAINER_TYPE_SET = new Set(['pool', 'lane']);
 
 export const FlowCanvas: React.FC = () => {
   const nodes = useFlowStore((s) => s.nodes);
@@ -290,19 +292,10 @@ export const FlowCanvas: React.FC = () => {
       ? null
       : hoveredNodeId;
 
-  const hoverFocus = useMemo(() => {
-    if (!activeHoveredNodeId) return null;
-    const nodeIds = new Set<string>([activeHoveredNodeId]);
-    const edgeIds = new Set<string>();
-    for (const e of edges) {
-      if (e.source === activeHoveredNodeId || e.target === activeHoveredNodeId) {
-        edgeIds.add(e.id);
-        nodeIds.add(e.source);
-        nodeIds.add(e.target);
-      }
-    }
-    return { nodeIds, edgeIds };
-  }, [activeHoveredNodeId, edges]);
+  const hoverFocus = useMemo(
+    () => computeHoverFocus(groupProjection.nodes, groupProjection.edges, activeHoveredNodeId, collapsedGroupIds),
+    [groupProjection.nodes, groupProjection.edges, activeHoveredNodeId, collapsedGroupIds]
+  );
 
   const selectedChainFocus = useMemo(() => {
     if (
@@ -314,32 +307,26 @@ export const FlowCanvas: React.FC = () => {
     ) {
       return null;
     }
-    const selectedNode = nodes.find((n) => n.id === selectedNodeIds[0]);
-    if (!selectedNode || CONTAINER_NODE_TYPE_SET.has(selectedNode.type ?? '')) {
-      return null;
-    }
-    const res = computePathSpotlight(nodes, edges, selectedNode.id);
-    return { nodeIds: res.nodeIds, edgeIds: res.edgeIds };
+    return computeSelectedChainFocus(groupProjection.nodes, groupProjection.edges, selectedNodeIds[0]);
   }, [
     spotlightActive,
     isReconnectingEdge,
     isConnectingEdge,
     selectedEdgeId,
     selectedNodeIds,
-    nodes,
-    edges,
+    groupProjection.nodes,
+    groupProjection.edges,
   ]);
 
   const activeFocus = useMemo(() => {
     if (spotlightActive) return null;
-    if (
-      hoverFocus &&
-      (selectedNodeIds.length !== 1 || activeHoveredNodeId !== selectedNodeIds[0])
-    ) {
-      return hoverFocus;
-    }
-    return selectedChainFocus;
-  }, [spotlightActive, hoverFocus, selectedNodeIds, activeHoveredNodeId, selectedChainFocus]);
+    return resolveActiveFocus(
+      hoverFocus,
+      selectedChainFocus,
+      activeHoveredNodeId,
+      selectedNodeIds.length === 1 ? selectedNodeIds[0] : null
+    );
+  }, [spotlightActive, hoverFocus, selectedChainFocus, activeHoveredNodeId, selectedNodeIds]);
 
   const autoSpotlightTargetId = useMemo(() => {
     if (selectedNodeIds.length === 1 && !selectedEdgeId) return selectedNodeIds[0];
@@ -377,14 +364,15 @@ export const FlowCanvas: React.FC = () => {
         isReadOnly,
         hoverFocusNodeIds: hasSpotlightDim ? null : activeFocus?.nodeIds ?? null,
         isCompactOverview: groupProjection.isCompactOverview,
+        collapsedGroupIds,
       },
       displayNodeCacheRef.current
     );
-  }, [groupProjection.nodes, groupProjection.isCompactOverview, spotlightActive, spotlightResult, isReadOnly, activeFocus]);
+  }, [groupProjection.nodes, groupProjection.isCompactOverview, spotlightActive, spotlightResult, isReadOnly, activeFocus, collapsedGroupIds]);
 
   useEffect(() => {
-    EdgeRoutingManager.getInstance().updateNodes(displayNodes);
-  }, [displayNodes]);
+    EdgeRoutingManager.getInstance().updateNodes(displayNodes, collapsedGroupIds);
+  }, [displayNodes, collapsedGroupIds]);
 
   const displayEdges = useMemo(() => {
     const baseEdges = groupProjection.edges;
@@ -398,6 +386,9 @@ export const FlowCanvas: React.FC = () => {
     const focusStroke = 'var(--fs-edge-focus-stroke, #475569)';
     const hasSelected = Boolean(selectedEdgeId) || baseEdges.some((e) => e.selected);
     if (!spotlightResult && !hoveredEdgeForInsert && !hasSelected && !activeFocus) return baseEdges;
+    if (!spotlightResult && !hoveredEdgeForInsert && activeFocus) {
+      return decorateFocusEdges(baseEdges, activeFocus, selectedEdgeId);
+    }
     const edgeIds = spotlightResult?.edgeIds;
 
     return baseEdges.map((edge) => {
@@ -532,11 +523,15 @@ export const FlowCanvas: React.FC = () => {
 
   const handleNodeMouseEnter = useCallback(
     (_event: React.MouseEvent, node: { id: string; type?: string }) => {
-      if (CONTAINER_NODE_TYPE_SET.has(node.type ?? '')) return;
+      if (SWIMLANE_CONTAINER_TYPE_SET.has(node.type ?? '')) return;
       setHoveredNodeId(node.id);
+      if (node.type === 'group') {
+        scheduleCloseContentPopover();
+        return;
+      }
       scheduleOpenContentPopover(node.id);
     },
-    [scheduleOpenContentPopover]
+    [scheduleOpenContentPopover, scheduleCloseContentPopover]
   );
 
   const handleNodeMouseLeave = useCallback(
@@ -1538,6 +1533,7 @@ export const FlowCanvas: React.FC = () => {
         containerRef={canvasContainerRef}
         onMouseEnter={handlePopoverMouseEnter}
         onMouseLeave={handlePopoverMouseLeave}
+        nodesOverride={displayNodes}
         suppress={Boolean(activePipGroupId)}
       />
 

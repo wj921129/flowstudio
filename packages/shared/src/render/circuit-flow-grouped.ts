@@ -71,10 +71,19 @@ export function renderGroupedCircuitFlow(n: NormalizedSpec, ctx: RenderContext):
       };
     });
 
+    const externalExitIds = new Set<string>();
+    for (const e of n.edges) {
+      if (memberIds.has(e.from) && !memberIds.has(e.to)) {
+        const src = members.find((m) => m.id === e.from);
+        if (src && src.earlyExit !== true) externalExitIds.add(e.from);
+      }
+    }
+
     const innerLayout = layoutCircuitFlowGraph(innerNodes, innerEdges, {
       direction,
       edgeRouting: n.edgeRouting,
       origin: { x: 0, y: 0 },
+      externalExitIds,
     });
     warnings.push(...innerLayout.warnings);
 
@@ -87,6 +96,14 @@ export function renderGroupedCircuitFlow(n: NormalizedSpec, ctx: RenderContext):
       minY = Math.min(minY, box.y);
       maxX = Math.max(maxX, box.x + box.width);
       maxY = Math.max(maxY, box.y + box.height);
+    }
+    for (const plan of innerLayout.edgePlans.values()) {
+      for (const pt of plan.waypoints ?? []) {
+        minX = Math.min(minX, pt.x);
+        minY = Math.min(minY, pt.y);
+        maxX = Math.max(maxX, pt.x);
+        maxY = Math.max(maxY, pt.y);
+      }
     }
     if (!Number.isFinite(minX)) {
       minX = 0;

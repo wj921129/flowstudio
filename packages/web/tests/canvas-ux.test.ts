@@ -12,6 +12,7 @@ import {
   deriveDisplayNodes,
   POOL_Z_INDEX,
   LANE_Z_INDEX,
+  GROUP_Z_INDEX,
   type DisplayNodeCacheEntry,
 } from '../src/features/canvas/utils/display-nodes';
 import {
@@ -889,5 +890,52 @@ describe('画布交互体验与视觉改造回归测试', () => {
     useFlowStore.setState({ activeTool: 'select', isSpacePanning: false });
     useFlowStore.getState().onNodesChange([{ id: 'n2', type: 'select', selected: false }]);
     expect(useFlowStore.getState().selectedNodeIds).toEqual([]);
+  });
+
+  it('展开态 group 层级低于连线与标签且选中抬升后仍为负，静态边标签具备显式正 z-index', () => {
+    expect(POOL_Z_INDEX).toBeLessThan(LANE_Z_INDEX);
+    expect(LANE_Z_INDEX).toBeLessThan(GROUP_Z_INDEX);
+    expect(GROUP_Z_INDEX + 1000).toBeLessThan(0);
+
+    const expandedGroup = {
+      id: 'g-open',
+      type: 'group' as const,
+      position: { x: 0, y: 0 },
+      selected: true,
+      style: { width: 400, height: 300, zIndex: 50 },
+      data: { label: '展开组', type: 'group' as const, isFrame: true, isCollapsed: false },
+    };
+    const collapsedGroup = {
+      id: 'g-closed',
+      type: 'group' as const,
+      position: { x: 500, y: 0 },
+      data: { label: '折叠组', type: 'group' as const, isFrame: true, isCollapsed: true },
+    };
+    const derived = deriveDisplayNodes(
+      [expandedGroup, collapsedGroup],
+      { hasSpotlightDim: false, spotlightResult: null, isReadOnly: false }
+    );
+    expect(derived[0].zIndex).toBe(GROUP_Z_INDEX);
+    expect((derived[0].style as Record<string, unknown> | undefined)?.zIndex).toBeUndefined();
+    expect(derived[1].zIndex).toBeUndefined();
+
+    const locallyExpanded = deriveDisplayNodes(
+      [collapsedGroup],
+      { hasSpotlightDim: false, spotlightResult: null, isReadOnly: false, collapsedGroupIds: new Set() }
+    );
+    expect(locallyExpanded[0].zIndex).toBe(GROUP_Z_INDEX);
+
+    const edgeCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/custom-edges/orthogonal-edge.tsx'),
+      'utf-8'
+    );
+    expect(edgeCode).toMatch(/fs-edge-label[\s\S]{0,600}z-20/);
+    expect(edgeCode).toMatch(/fs-edge-label[\s\S]{0,600}z-10/);
+
+    const pipCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/group-pip-overlay.tsx'),
+      'utf-8'
+    );
+    expect(pipCode).toContain('isSpacePanning');
   });
 });

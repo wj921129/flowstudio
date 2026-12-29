@@ -58,6 +58,15 @@ export function computePathSpotlight(
   } else {
     startNodeIds.push(targetId);
     highlightedNodeIds.add(targetId);
+    const targetNode = nodeMap.get(targetId);
+    if (targetNode?.type === 'group') {
+      for (const n of nodes) {
+        if (n.parentId === targetId) {
+          startNodeIds.push(n.id);
+          highlightedNodeIds.add(n.id);
+        }
+      }
+    }
   }
 
   const branchFilter = options?.decisionBranchFilter;
@@ -113,7 +122,7 @@ export function computePathSpotlight(
     const node = nodeMap.get(nodeId);
     if (node?.parentId) {
       const parent = nodeMap.get(node.parentId);
-      if (parent?.type === 'lane') {
+      if (parent?.type === 'lane' || parent?.type === 'group') {
         highlightedLaneIds.add(parent.id);
       }
     }
@@ -148,7 +157,7 @@ export function computeGlobalPathSpotlight(
     const node = nodeMap.get(nodeId);
     if (node?.parentId) {
       const parent = nodeMap.get(node.parentId);
-      if (parent?.type === 'lane') {
+      if (parent?.type === 'lane' || parent?.type === 'group') {
         highlightedLaneIds.add(parent.id);
       }
     }

@@ -89,11 +89,25 @@ describe('真实案例闭环：SVN 时间线 15 步 + 25 附注', () => {
     expect(jumps.map((e) => `${e.source}->${e.target}`).sort()).toEqual(['d4->d8', 'd9->d11']);
     const maxRight = Math.max(...nodes.map((n) => n.position.x + n.width!));
     for (const j of jumps) {
-      expect(j.sourceHandle).toMatch(/^right(@|$)/);
-      expect(j.targetHandle).toMatch(/^right(@|$)/);
+      const srcSide = j.sourceHandle?.split('@')[0];
+      const tgtSide = j.targetHandle?.split('@')[0];
+      expect(j.sourceHandle).toMatch(/^(left|right)(@|$)/);
+      expect(j.targetHandle).toMatch(/^(left|right)(@|$)/);
+      expect(srcSide).toBe(tgtSide);
       const waypoints = j.data!.waypoints!;
       expect(waypoints.length).toBe(2);
-      expect(waypoints.every((p) => p.x > maxRight)).toBe(true);
+      expect(waypoints[0].x).toBe(waypoints[1].x);
+      const src = nodes.find((n) => n.id === j.source)!;
+      const tgt = nodes.find((n) => n.id === j.target)!;
+      const yMin = Math.min(src.position.y, tgt.position.y) - 20;
+      const yMax = Math.max(src.position.y + src.height!, tgt.position.y + tgt.height!) + 20;
+      const bandNodes = nodes.filter((n) => n.position.y + n.height! >= yMin && n.position.y <= yMax);
+      const localMinLeft = Math.min(...bandNodes.map((n) => n.position.x));
+      const localMaxRight = Math.max(...bandNodes.map((n) => n.position.x + n.width!));
+      const corridorX = waypoints[0].x;
+      if (srcSide === 'left') expect(corridorX).toBeLessThan(localMinLeft);
+      else expect(corridorX).toBeGreaterThan(localMaxRight);
+      expect(corridorX).toBeLessThanOrEqual(maxRight);
     }
 
     await callTool(server, 'scaffold_diagram', { diagramId: id, spec: buildYeepaySpec() });

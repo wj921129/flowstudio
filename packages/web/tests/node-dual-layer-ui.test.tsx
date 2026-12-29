@@ -16,6 +16,8 @@ vi.mock('zustand', async (importOriginal) => {
   return { ...actual, create };
 });
 
+const mockGetInternalNode = vi.fn<(...args: any[]) => any>(() => undefined);
+
 vi.mock('@xyflow/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@xyflow/react')>();
   return {
@@ -23,6 +25,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
     useReactFlow: () => ({
       flowToScreenPosition: ({ x, y }: { x: number; y: number }) => ({ x, y }),
       getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+      getInternalNode: mockGetInternalNode,
     }),
     useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
     NodeResizer: () => null,
@@ -30,6 +33,9 @@ vi.mock('@xyflow/react', async (importOriginal) => {
     Handle: () => null,
   };
 });
+
+import fs from 'node:fs';
+import path from 'node:path';
 
 import type { FlowNode } from '@flowstudio/shared';
 import { useFlowStore } from '../src/stores/flow-store';
@@ -70,6 +76,8 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
   });
 
   afterEach(() => {
+    mockGetInternalNode.mockReset();
+    mockGetInternalNode.mockReturnValue(undefined);
     useFlowStore.setState(originalFlowState, true);
   });
 
@@ -412,5 +420,28 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     expect(multiHtml).not.toContain('删除选中');
     expect(multiHtml).not.toContain('未锁定');
     expect(multiHtml).not.toContain('应用强调色');
+  });
+
+  it('NodeContentPopover 优先按渲染坐标 getInternalNode 与 FlowCanvas displayNodes 定位', () => {
+    const rawNode = makeNode('p1', { title: '投影节点', content: '详情内容' });
+    const projectedNode: FlowNode = { ...rawNode, position: { x: 420, y: 260 }, width: 180, height: 90 };
+    const containerRef = { current: null };
+    useFlowStore.setState({ nodes: [rawNode] });
+    useFlowStore.getState().openContentPopover('p1');
+    mockGetInternalNode.mockReturnValue({
+      internals: { positionAbsolute: { x: 420, y: 260 } },
+      measured: { width: 180, height: 90 },
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(NodeContentPopover, { containerRef, nodesOverride: [projectedNode] })
+    );
+    expect(html).toContain('left:612px');
+    expect(html).toContain('top:260px');
+
+    const flowCanvasCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/flow-canvas.tsx'),
+      'utf-8'
+    );
+    expect(flowCanvasCode).toMatch(/<NodeContentPopover[\s\S]*?nodesOverride=\{displayNodes\}/);
   });
 });

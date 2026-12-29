@@ -219,6 +219,7 @@ export function layoutCircuitFlowGraph(
     mainGap?: number;
     sideGap?: number;
     annotGap?: number;
+    externalExitIds?: ReadonlySet<string>;
   },
 ): CircuitLayoutResult {
   const isRight = opts?.direction === 'RIGHT';
@@ -329,9 +330,13 @@ export function layoutCircuitFlowGraph(
     }
     const nonLoopLeaves = leaves.filter((id) => !loopTails.has(id));
     const trunkFallbackLeaves = nonLoopLeaves.filter((id) => nonBranchReachable.has(id) && nodeById.get(id)?.earlyExit !== true);
+    const externalExits = comp.nodeIds.filter(
+      (id) => opts?.externalExitIds?.has(id) && !earlyExits.has(id) && nodeById.get(id)?.earlyExit !== true,
+    );
+    const effectiveNormalTerminals = [...new Set([...normalTerminals, ...externalExits])];
     const effectiveExits =
-      normalTerminals.length > 0
-        ? normalTerminals
+      effectiveNormalTerminals.length > 0
+        ? effectiveNormalTerminals
         : trunkFallbackLeaves.length > 0
         ? trunkFallbackLeaves
         : nonLoopLeaves.length > 0
@@ -849,10 +854,11 @@ export function layoutCircuitFlowGraph(
 
   const edgePlans = new Map<string, CircuitEdgePlan>();
   const allPos = [...positions.values()];
-  const globalMaxRight = allPos.length > 0 ? Math.max(...allPos.map((p) => p.x + p.width)) : origin.x;
   let loopIdx = 0;
-  let leftJumpIdx = 0;
-  let rightJumpIdx = 0;
+  const leftCorridors: Array<{ yMin: number; yMax: number }> = [];
+  const rightCorridors: Array<{ yMin: number; yMax: number }> = [];
+  const countCorridorOverlaps = (corridors: Array<{ yMin: number; yMax: number }>, yMin: number, yMax: number) =>
+    corridors.filter((c) => c.yMin <= yMax && yMin <= c.yMax).length;
 
   const hasObstacleBetween = (a: CircuitLayoutBox, b: CircuitLayoutBox, sourceId: string, targetId: string): boolean => {
     const cx = a.x + a.width / 2;
@@ -976,18 +982,8 @@ export function layoutCircuitFlowGraph(
       const blockedStraight = Math.abs(scx - tcx) < 24 && hasObstacleBetween(a, b, e.from, e.to);
       if ((routingMode === 'straight' || routingMode === 'brace') && !blockedStraight) {
         plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: routingMode };
-      } else if (Math.abs(tcx - scx) <= 16) {
-        const corridorX = globalMaxRight + LOOP_SIDE + rightJumpIdx++ * REG_LANE_STEP;
-        plan = {
-          sourceHandle: 'right',
-          targetHandle: 'right',
-          routingType: 'orthogonal',
-          waypoints: [
-            { x: corridorX, y: scy },
-            { x: corridorX, y: tcy },
-          ],
-        };
       } else {
+        const isCoaxial = Math.abs(tcx - scx) <= 16;
         const yMin = Math.min(a.y, b.y) - 20;
         const yMax = Math.max(a.y + a.height, b.y + b.height) + 20;
         let localMinLeft = Math.min(a.x, b.x);
@@ -998,8 +994,10 @@ export function layoutCircuitFlowGraph(
             localMaxRight = Math.max(localMaxRight, p.x + p.width);
           }
         }
-        const leftX = localMinLeft - LOOP_SIDE - leftJumpIdx * REG_LANE_STEP;
-        const rightX = localMaxRight + LOOP_SIDE + rightJumpIdx * REG_LANE_STEP;
+        const leftLaneIdx = countCorridorOverlaps(leftCorridors, yMin, yMax);
+        const rightLaneIdx = countCorridorOverlaps(rightCorridors, yMin, yMax);
+        const leftX = localMinLeft - LOOP_SIDE - leftLaneIdx * REG_LANE_STEP;
+        const rightX = localMaxRight + LOOP_SIDE + rightLaneIdx * REG_LANE_STEP;
         const makeCandidate = (side: 'left' | 'right', cx: number) => {
           const anchorAx = side === 'left' ? a.x : a.x + a.width;
           const anchorBx = side === 'left' ? b.x : b.x + b.width;
@@ -1007,14 +1005,15 @@ export function layoutCircuitFlowGraph(
             countHorizObstacles(anchorAx, cx, scy, e.from, e.to) +
             countHorizObstacles(anchorBx, cx, tcy, e.from, e.to);
           const dist = Math.abs(anchorAx - cx) + Math.abs(scy - tcy) + Math.abs(cx - anchorBx);
-          const sideBias =
-            tcx < scx - 16 ? (side === 'left' ? 0 : 120) : side === 'right' ? 0 : 120;
+          const sideBias = isCoaxial
+            ? 0
+            : tcx < scx - 16 ? (side === 'left' ? 0 : 120) : side === 'right' ? 0 : 120;
           return { side, cx, crossings, score: crossings * 10000 + dist + sideBias };
         };
         const leftCand = makeCandidate('left', leftX);
         const rightCand = makeCandidate('right', rightX);
         const chosen = leftCand.score <= rightCand.score ? leftCand : rightCand;
-        if (chosen.crossings > 0 && b.y >= a.y + a.height) {
+        if (!isCoaxial && chosen.crossings > 0 && b.y >= a.y + a.height) {
           const directSide: 'left' | 'right' = tcx < scx ? 'left' : 'right';
           const directAx = directSide === 'left' ? a.x : a.x + a.width;
           const approachY = b.y - Math.min(28, Math.round(mainGap * 0.45));
@@ -1032,8 +1031,8 @@ export function layoutCircuitFlowGraph(
               ],
             };
           } else {
-            if (chosen.side === 'left') leftJumpIdx++;
-            else rightJumpIdx++;
+            if (chosen.side === 'left') leftCorridors.push({ yMin, yMax });
+            else rightCorridors.push({ yMin, yMax });
             plan = {
               sourceHandle: chosen.side,
               targetHandle: chosen.side,
@@ -1045,8 +1044,8 @@ export function layoutCircuitFlowGraph(
             };
           }
         } else {
-          if (chosen.side === 'left') leftJumpIdx++;
-          else rightJumpIdx++;
+          if (chosen.side === 'left') leftCorridors.push({ yMin, yMax });
+          else rightCorridors.push({ yMin, yMax });
           plan = {
             sourceHandle: chosen.side,
             targetHandle: chosen.side,

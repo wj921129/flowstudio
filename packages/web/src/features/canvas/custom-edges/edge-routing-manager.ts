@@ -83,7 +83,7 @@ export class EdgeRoutingManager {
     return keys;
   }
 
-  updateNodes(nodes: FlowNode[]): void {
+  updateNodes(nodes: FlowNode[], collapsedGroupIds?: ReadonlySet<string>): void {
     const nodeMap = new Map<string, FlowNode>();
     for (const n of nodes) nodeMap.set(n.id, n);
 
@@ -107,7 +107,9 @@ export class EdgeRoutingManager {
 
       const w = node.width ?? 120;
       const h = node.height ?? 60;
-      const isCollapsedGroup = node.type === 'group' && Boolean(node.data?.isCollapsed);
+      const isCollapsedGroup =
+        node.type === 'group' &&
+        (collapsedGroupIds ? collapsedGroupIds.has(node.id) : Boolean(node.data?.isCollapsed));
       const posKey = `${wx},${wy},${w},${h},${node.parentId ?? ''},${isCollapsedGroup ? '1' : '0'}`;
 
       if (this.nodePositions.get(node.id) === posKey) continue;

@@ -652,10 +652,10 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = ({
             }}
             className={`fs-edge-label ${isPanOrLocked ? '' : 'nodrag nopan '}relative whitespace-pre-wrap text-center px-1.5 py-0.5 rounded text-xs bg-[var(--fs-surface)] border text-[var(--fs-text)] shadow-xs select-none touch-none ${
               dragLabelRatio !== null || (isLabelSelected && !isPanOrLocked)
-                ? 'border-[var(--fs-selection-ring)] ring-2 ring-[var(--fs-selection-ring)] shadow-md'
+                ? 'z-20 border-[var(--fs-selection-ring)] ring-2 ring-[var(--fs-selection-ring)] shadow-md'
                 : isPanOrLocked
-                ? 'border-[var(--fs-border)]'
-                : 'border-[var(--fs-border)] hover:border-[var(--fs-selection-ring)]'
+                ? 'z-10 border-[var(--fs-border)]'
+                : 'z-10 border-[var(--fs-border)] hover:border-[var(--fs-selection-ring)]'
             }`}
           >
             {data.label}
