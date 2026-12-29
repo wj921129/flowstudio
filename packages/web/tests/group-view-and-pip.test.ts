@@ -239,29 +239,24 @@ describe('group view store, projection, and PiP', () => {
       n.id === 'grp-1' ? { ...n, data: { ...n.data, isCollapsed: false } } : n,
     );
     const expandedHover = computeHoverFocus(expandedNodes, sampleEdges, 'grp-1');
-    expect(expandedHover).not.toBeNull();
-    expect(expandedHover!.nodeIds.has('grp-1')).toBe(true);
-    expect(expandedHover!.nodeIds.has('a1')).toBe(true);
-    expect(expandedHover!.nodeIds.has('a2')).toBe(true);
-    expect(expandedHover!.nodeIds.has('entry')).toBe(true);
-    expect(expandedHover!.nodeIds.has('b1')).toBe(true);
-    expect(expandedHover!.edgeIds.has('e1')).toBe(true);
-    expect(expandedHover!.edgeIds.has('e2')).toBe(true);
-    expect(expandedHover!.edgeIds.has('e3')).toBe(true);
+    expect(expandedHover).toBeNull();
 
     const locallyExpandedHover = computeHoverFocus(sampleNodes, sampleEdges, 'grp-1', new Set());
-    expect(locallyExpandedHover!.nodeIds.has('a1')).toBe(true);
-    expect(locallyExpandedHover!.nodeIds.has('a2')).toBe(true);
-    expect(locallyExpandedHover!.edgeIds.has('e1')).toBe(true);
+    expect(locallyExpandedHover).toBeNull();
     const manager = new EdgeRoutingManager();
     manager.updateNodes(sampleNodes, new Set());
     expect(manager.getObstacles().find((o) => o.id === 'grp-1')?.isLane).toBe(true);
 
     const expandedChain = computeSelectedChainFocus(expandedNodes, sampleEdges, 'grp-1');
-    expect(expandedChain).not.toBeNull();
-    expect(expandedChain!.nodeIds.has('entry')).toBe(true);
-    expect(expandedChain!.nodeIds.has('b1')).toBe(true);
-    expect(expandedChain!.nodeIds.has('b2')).toBe(true);
+    expect(expandedChain).toBeNull();
+
+    const childChain = computeSelectedChainFocus(expandedNodes, sampleEdges, 'a1');
+    expect(childChain).not.toBeNull();
+    expect(childChain!.nodeIds.has('entry')).toBe(true);
+    expect(childChain!.nodeIds.has('a1')).toBe(true);
+    expect(childChain!.nodeIds.has('a2')).toBe(true);
+    expect(childChain!.nodeIds.has('b1')).toBe(true);
+    expect(childChain!.nodeIds.has('b2')).toBe(true);
 
     const compact = deriveGroupViewProjection(sampleNodes, sampleEdges, new Set(['grp-1', 'grp-2']));
     const collapsedHover = computeHoverFocus(compact.nodes, compact.edges, 'grp-1');
@@ -581,7 +576,7 @@ describe('group view store, projection, and PiP', () => {
     expect(stabilizeGroupStatsMap(new Map(base.groupStatsMap), base.groupStatsMap)).toBe(base.groupStatsMap);
   });
 
-  it('debounces hover focus, downgrades large edge sets to dash animation, keeps parents un-dimmed, and tracks hasObstacles', () => {
+  it('debounces hover focus, keeps full-chain smil flow animation on large edge sets, keeps parents un-dimmed, and tracks hasObstacles', () => {
     const manager = new EdgeRoutingManager();
     expect(manager.hasObstacles()).toBe(false);
     manager.updateNodes([sampleNodes[0]]);
@@ -620,7 +615,8 @@ describe('group view store, projection, and PiP', () => {
       }
       focusStore.getState().syncGraph(largeNodes, largeEdges);
       focusStore.getState().scheduleHover('hub', 0);
-      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'le-0')).toBe('focus-clean');
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), 'le-0')).toBe('focus-smil');
+      expect(selectCanvasEdgeFocusState(focusStore.getState(), `le-${FLOW_DOT_SMIL_EDGE_LIMIT}`)).toBe('focus-smil');
 
       focusStore.getState().setSuppressed(true);
       expect(focusStore.getState().activeFocus).toBeNull();

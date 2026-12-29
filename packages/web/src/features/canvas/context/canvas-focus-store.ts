@@ -2,13 +2,19 @@ import React from 'react';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { FlowEdge, FlowNode } from '@flowstudio/shared';
-import { computeHoverFocus, resolveActiveFocus, type CanvasFocusSet } from '../utils/canvas-focus';
+import {
+  computeHoverFocus,
+  resolveActiveFocus,
+  type ActiveGroupOverlapResult,
+  type CanvasFocusSet,
+} from '../utils/canvas-focus';
 
 export const FLOW_DOT_SMIL_EDGE_LIMIT = 12;
 export const HOVER_FOCUS_DEBOUNCE_MS = 50;
 
 export type NodeFocusState = 'none' | 'focus' | 'dim';
 export type EdgeFocusState = 'none' | 'dim' | 'focus-smil' | 'focus-clean';
+export type EdgeGroupOverlapState = 'none' | 'own' | 'blur';
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
@@ -16,6 +22,7 @@ export interface CanvasFocusStoreState {
   markerId: string;
   activeFocus: CanvasFocusSet | null;
   ancestorNodeIds: ReadonlySet<string>;
+  groupOverlap: ActiveGroupOverlapResult | null;
   suppressed: boolean;
   syncGraph: (
     nodes: readonly FlowNode[],
@@ -24,6 +31,7 @@ export interface CanvasFocusStoreState {
   ) => void;
   setSuppressed: (suppressed: boolean) => void;
   setSelectedChainFocus: (focus: CanvasFocusSet | null, selectedNodeId: string | null) => void;
+  setGroupOverlap: (overlap: ActiveGroupOverlapResult | null) => void;
   scheduleHover: (nodeId: string, delayMs?: number) => void;
   clearHoverIfMatch: (nodeId: string) => void;
   clearHoverImmediate: () => void;
@@ -86,6 +94,7 @@ export function createCanvasFocusStore(markerId = 'fs-edge-focus-arrow'): Canvas
       markerId,
       activeFocus: null,
       ancestorNodeIds: EMPTY_SET,
+      groupOverlap: null,
       suppressed: false,
       syncGraph: (nextNodes, nextEdges, nextCollapsedGroupIds) => {
         nodes = nextNodes;
@@ -112,6 +121,10 @@ export function createCanvasFocusStore(markerId = 'fs-edge-focus-arrow'): Canvas
         selectedChainFocus = focus;
         selectedNodeId = nextSelectedNodeId;
         recomputeActiveFocus();
+      },
+      setGroupOverlap: (overlap) => {
+        if (get().groupOverlap === overlap) return;
+        set({ groupOverlap: overlap });
       },
       scheduleHover: (nodeId, delayMs = HOVER_FOCUS_DEBOUNCE_MS) => {
         clearTimer();
@@ -179,7 +192,24 @@ export function selectCanvasEdgeFocusState(
 ): EdgeFocusState {
   if (state.suppressed || !state.activeFocus) return 'none';
   if (!state.activeFocus.edgeIds.has(edgeId)) return 'dim';
-  return state.activeFocus.edgeIds.size <= FLOW_DOT_SMIL_EDGE_LIMIT ? 'focus-smil' : 'focus-clean';
+  return 'focus-smil';
+}
+
+export function selectCanvasIsActiveGroup(
+  state: CanvasFocusStoreState,
+  nodeId: string,
+): boolean {
+  return !state.suppressed && state.groupOverlap?.activeGroupId === nodeId;
+}
+
+export function selectCanvasEdgeGroupOverlapState(
+  state: CanvasFocusStoreState,
+  edgeId: string,
+): EdgeGroupOverlapState {
+  if (state.suppressed || !state.groupOverlap) return 'none';
+  if (state.groupOverlap.blurredEdgeIds.has(edgeId)) return 'blur';
+  if (state.groupOverlap.ownEdgeIds.has(edgeId)) return 'own';
+  return 'none';
 }
 
 export const CanvasFocusStoreContext = React.createContext<CanvasFocusStoreApi | null>(null);
@@ -194,6 +224,16 @@ export function useCanvasNodeFocusState(nodeId: string): NodeFocusState {
 export function useCanvasEdgeFocusState(edgeId: string): EdgeFocusState {
   const store = React.useContext(CanvasFocusStoreContext) ?? EMPTY_FOCUS_STORE;
   return useStore(store, (s) => selectCanvasEdgeFocusState(s, edgeId));
+}
+
+export function useCanvasIsActiveGroup(nodeId: string): boolean {
+  const store = React.useContext(CanvasFocusStoreContext) ?? EMPTY_FOCUS_STORE;
+  return useStore(store, (s) => selectCanvasIsActiveGroup(s, nodeId));
+}
+
+export function useCanvasEdgeGroupOverlapState(edgeId: string): EdgeGroupOverlapState {
+  const store = React.useContext(CanvasFocusStoreContext) ?? EMPTY_FOCUS_STORE;
+  return useStore(store, (s) => selectCanvasEdgeGroupOverlapState(s, edgeId));
 }
 
 export function useCanvasFocusMarkerId(): string {

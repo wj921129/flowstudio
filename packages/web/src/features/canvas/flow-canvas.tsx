@@ -48,9 +48,13 @@ import { projectPointOntoPolyline } from './custom-edges/waypoint-path-utils';
 import { CONTAINER_NODE_DRAG_MIME, EDGE_LABEL_DRAG_MIME } from '../sidebar/tabs/elements-panel';
 import { computePathSpotlight, computeGlobalPathSpotlight, getDecisionBranches } from './utils/path-spotlight';
 import { isNodeLocked } from './utils/node-lock-manager';
-import { deriveDisplayNodes, type DisplayNodeCacheEntry } from './utils/display-nodes';
+import { computeActiveGroupEdgeZIndex, deriveDisplayNodes, type DisplayNodeCacheEntry } from './utils/display-nodes';
 import { computeDragAlignment, resolveSnapThreshold, type AlignGuide } from './utils/alignment-snap';
-import { computeCanvasTranslateExtent } from './utils/canvas-bounds';
+import {
+  computeCanvasTranslateExtent,
+  computeNodesBounds,
+  shouldEnableCanvasPerfMode,
+} from './utils/canvas-bounds';
 import { TEMPLATES_REGISTRY, instantiateTemplate } from '../sidebar/templates';
 import { useSidebarStore } from '../sidebar/sidebar-store';
 import { getThemePreset } from '../sidebar/styles/theme-presets';
@@ -77,7 +81,11 @@ import {
   type CompactOverlayCacheEntry,
   type GroupStats,
 } from './utils/group-view-projection';
-import { computeSelectedChainFocus } from './utils/canvas-focus';
+import {
+  computeActiveGroupOverlap,
+  computeSelectedChainFocus,
+  resolveActiveExpandedGroupId,
+} from './utils/canvas-focus';
 import { resolveCollapsedGroupIds, useGroupViewStore } from '../../stores/group-view-store';
 
 
@@ -157,7 +165,7 @@ export const FlowCanvas: React.FC = () => {
   const [isConnectingEdge, setIsConnectingEdge] = useState(false);
   const effectivePanMode = isSpacePanning || isReadOnly || activeTool === 'pan';
 
-  const { screenToFlowPosition, setViewport } = useReactFlow();
+  const { screenToFlowPosition, setViewport, getZoom } = useReactFlow();
   const collab = useCollaboration();
   const setAlignmentSnapEnabled = useFlowStore((s) => s.setAlignmentSnapEnabled);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
@@ -418,7 +426,12 @@ export const FlowCanvas: React.FC = () => {
     ) {
       return null;
     }
-    return computeSelectedChainFocus(groupProjection.nodes, groupProjection.edges, selectedNodeIds[0]);
+    return computeSelectedChainFocus(
+      groupProjection.nodes,
+      groupProjection.edges,
+      selectedNodeIds[0],
+      collapsedGroupIds,
+    );
   }, [
     spotlightActive,
     isReconnectingEdge,
@@ -427,7 +440,49 @@ export const FlowCanvas: React.FC = () => {
     selectedNodeIds,
     groupProjection.nodes,
     groupProjection.edges,
+    collapsedGroupIds,
   ]);
+
+  const activeGroupId = useMemo(() => {
+    if (spotlightActive || isReconnectingEdge || isConnectingEdge) return null;
+    return resolveActiveExpandedGroupId(
+      groupProjection.nodes,
+      selectedNodeIds,
+      selectedEdgeId,
+      collapsedGroupIds,
+    );
+  }, [
+    spotlightActive,
+    isReconnectingEdge,
+    isConnectingEdge,
+    groupProjection.nodes,
+    selectedNodeIds,
+    selectedEdgeId,
+    collapsedGroupIds,
+  ]);
+
+  const groupOverlap = useMemo(() => {
+    if (!activeGroupId) return null;
+    const manager = EdgeRoutingManager.getInstance();
+    return computeActiveGroupOverlap(
+      groupProjection.nodes,
+      groupProjection.edges,
+      activeGroupId,
+      collapsedGroupIds,
+      selectedChainFocus?.edgeIds ?? null,
+      (eid) => manager.getEdgeSegments(eid),
+    );
+  }, [
+    activeGroupId,
+    groupProjection.nodes,
+    groupProjection.edges,
+    collapsedGroupIds,
+    selectedChainFocus,
+  ]);
+
+  useEffect(() => {
+    focusStore.getState().setGroupOverlap(groupOverlap);
+  }, [focusStore, groupOverlap]);
 
   useEffect(() => {
     focusStore
@@ -462,9 +517,61 @@ export const FlowCanvas: React.FC = () => {
     return getDecisionBranches(effectiveSpotlightTargetId, edges);
   }, [effectiveSpotlightTargetId, edges]);
 
-  const isOverviewZoom = useFlowStore((s) => s.viewportZoom < 0.35);
+  const contentHeight = useMemo(
+    () => computeNodesBounds(groupProjection.nodes)?.height ?? 0,
+    [groupProjection.nodes],
+  );
+  const containerHeightRef = useRef(0);
+  const isCanvasPerfModeRef = useRef(false);
+  const [isCanvasPerfMode, setIsCanvasPerfMode] = useState(false);
+  const perfInputsRef = useRef({ nodeCount: 0, contentHeight: 0 });
+  perfInputsRef.current = { nodeCount: groupProjection.nodes.length, contentHeight };
+
+  const syncCanvasPerfMode = useCallback((zoom: number) => {
+    const container = canvasContainerRef.current;
+    const heightPx = containerHeightRef.current || container?.clientHeight || 0;
+    const { nodeCount, contentHeight: ch } = perfInputsRef.current;
+    const next = shouldEnableCanvasPerfMode(heightPx, zoom, nodeCount, ch);
+    if (container) {
+      container.classList.toggle('fs-canvas-perf-mode', next);
+    }
+    if (isCanvasPerfModeRef.current !== next) {
+      isCanvasPerfModeRef.current = next;
+      setIsCanvasPerfMode(next);
+    }
+  }, []);
+
+  const readLiveZoom = useCallback(() => {
+    try {
+      const z = getZoom();
+      if (Number.isFinite(z) && z > 0) return z;
+    } catch {}
+    return getViewportZoom();
+  }, [getZoom]);
+
+  useLayoutEffect(() => {
+    const container = canvasContainerRef.current;
+    if (!container) return;
+    containerHeightRef.current = container.clientHeight;
+    syncCanvasPerfMode(readLiveZoom());
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) {
+        containerHeightRef.current = rect.height;
+        syncCanvasPerfMode(readLiveZoom());
+      }
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [syncCanvasPerfMode, readLiveZoom]);
+
+  useEffect(() => {
+    syncCanvasPerfMode(readLiveZoom());
+  }, [groupProjection.nodes.length, contentHeight, syncCanvasPerfMode, readLiveZoom]);
+
   const shouldPrecomputeHandles = groupProjection.nodes.length > 30;
-  const shouldVirtualize = shouldPrecomputeHandles && !isOverviewZoom;
+  const shouldVirtualize = shouldPrecomputeHandles && !isCanvasPerfMode;
   const displayNodeCacheRef = useRef<Map<string, DisplayNodeCacheEntry>>(new Map());
 
   const displayNodes = useMemo(() => {
@@ -477,6 +584,8 @@ export const FlowCanvas: React.FC = () => {
         isReadOnly,
         isCompactOverview: groupProjection.isCompactOverview,
         collapsedGroupIds,
+        activeGroupId,
+        groupOverlapBlurredNodeIds: groupOverlap?.blurredNodeIds ?? null,
         precomputeHandles: shouldPrecomputeHandles,
         edges: groupProjection.edges,
         proxyHandlesByGroupId: groupProjection.proxyHandlesByGroupId,
@@ -493,6 +602,8 @@ export const FlowCanvas: React.FC = () => {
     spotlightResult,
     isReadOnly,
     collapsedGroupIds,
+    activeGroupId,
+    groupOverlap,
   ]);
 
   const displayNodesRef = useRef<FlowNode[]>(displayNodes);
@@ -514,8 +625,10 @@ export const FlowCanvas: React.FC = () => {
 
     const selectionRing = 'var(--fs-selection-ring, #2563eb)';
     const hasSelected = Boolean(selectedEdgeId) || baseEdges.some((e) => e.selected);
-    if (!spotlightResult && !hoveredEdgeForInsert && !hasSelected) return baseEdges;
+    if (!spotlightResult && !hoveredEdgeForInsert && !hasSelected && !groupOverlap) return baseEdges;
     const edgeIds = spotlightResult?.edgeIds;
+    const ownEdgeNodeById = groupOverlap ? new Map(displayNodes.map((n) => [n.id, n])) : null;
+    const selectedNodeIdSet = groupOverlap ? new Set(selectedNodeIds) : null;
 
     return baseEdges.map((edge) => {
       const isHovered = hoveredEdgeForInsert?.edgeId === edge.id;
@@ -566,10 +679,40 @@ export const FlowCanvas: React.FC = () => {
         };
       }
 
+      const isBlurredByGroup = Boolean(!spotlightResult && groupOverlap?.blurredEdgeIds.has(edge.id));
+      const isOwnGroupEdge = Boolean(!spotlightResult && groupOverlap?.ownEdgeIds.has(edge.id));
+
+      if (isBlurredByGroup) {
+        return {
+          ...edge,
+          className: edge.className
+            ? edge.className.includes('fs-edge-group-overlap-blur')
+              ? edge.className
+              : `${edge.className} fs-edge-group-overlap-blur`
+            : 'fs-edge-group-overlap-blur',
+          interactionWidth: 0,
+          style: {
+            ...edge.style,
+            pointerEvents: 'none' as const,
+          },
+        };
+      }
+
       if (selectedPatch) {
         return {
           ...edge,
           ...selectedPatch,
+          ...(isOwnGroupEdge && groupOverlap && ownEdgeNodeById && selectedNodeIdSet
+            ? {
+                zIndex: computeActiveGroupEdgeZIndex(
+                  edge,
+                  groupOverlap.activeGroupId,
+                  groupOverlap.ownNodeIds,
+                  selectedNodeIdSet,
+                  ownEdgeNodeById,
+                ),
+              }
+            : {}),
           style: {
             ...edge.style,
             stroke: selectionRing,
@@ -578,9 +721,22 @@ export const FlowCanvas: React.FC = () => {
         };
       }
 
+      if (isOwnGroupEdge && groupOverlap && ownEdgeNodeById && selectedNodeIdSet) {
+        return {
+          ...edge,
+          zIndex: computeActiveGroupEdgeZIndex(
+            edge,
+            groupOverlap.activeGroupId,
+            groupOverlap.ownNodeIds,
+            selectedNodeIdSet,
+            ownEdgeNodeById,
+          ),
+        };
+      }
+
       return edge;
     });
-  }, [groupProjection.edges, spotlightResult, spotlightActive, hoveredEdgeForInsert, selectedEdgeId]);
+  }, [groupProjection.edges, spotlightResult, spotlightActive, hoveredEdgeForInsert, selectedEdgeId, groupOverlap, displayNodes, selectedNodeIds]);
 
   useEffect(() => {
     EdgeRoutingManager.getInstance().syncActiveEdges(new Set(displayEdges.map((e) => e.id)));
@@ -657,16 +813,18 @@ export const FlowCanvas: React.FC = () => {
   const handleViewportMove = useCallback(
     (_event: unknown, viewport: { x: number; y: number; zoom: number }) => {
       useFlowStore.getState().setViewportZoom(viewport.zoom);
+      syncCanvasPerfMode(viewport.zoom);
       collab?.broadcastViewport?.(viewport);
     },
-    [collab]
+    [collab, syncCanvasPerfMode]
   );
 
   const handleViewportMoveEnd = useCallback(
     (_event: unknown, viewport: { x: number; y: number; zoom: number }) => {
       useFlowStore.getState().commitViewportZoom(viewport.zoom);
+      syncCanvasPerfMode(viewport.zoom);
     },
-    []
+    [syncCanvasPerfMode]
   );
 
   /** 用户主动平移/拖动画布时自动退出主讲人视角跟随 */
@@ -1666,7 +1824,7 @@ export const FlowCanvas: React.FC = () => {
       ref={canvasContainerRef}
       tabIndex={-1}
       onPointerDownCapture={handleCanvasPointerDownCapture}
-      className={`w-full h-full relative overflow-hidden outline-none bg-[var(--fs-canvas-bg)] ${cursorClass}`}
+      className={`w-full h-full relative overflow-hidden outline-none bg-[var(--fs-canvas-bg)] ${cursorClass}${isCanvasPerfMode ? ' fs-canvas-perf-mode' : ''}`}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       onMouseMove={handleMouseMove}
@@ -1778,6 +1936,7 @@ export const FlowCanvas: React.FC = () => {
         edges={displayEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        onInit={(instance) => syncCanvasPerfMode(instance.getViewport().zoom)}
         onlyRenderVisibleElements={shouldVirtualize}
         proOptions={PRO_OPTIONS}
         deleteKeyCode={null}

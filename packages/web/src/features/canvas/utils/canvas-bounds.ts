@@ -10,6 +10,23 @@ export const CANVAS_BASE_EXTENT: CanvasTranslateExtent = [
 ];
 
 export const CANVAS_EXTENT_PADDING = 2000;
+export const CANVAS_PERF_HEIGHT_THRESHOLD = 2600;
+export const CANVAS_PERF_MIN_NODE_COUNT = 25;
+
+export function shouldEnableCanvasPerfMode(
+  containerHeightPx: number,
+  zoom: number,
+  nodeCount: number,
+  contentHeight?: number
+): boolean {
+  if (nodeCount <= CANVAS_PERF_MIN_NODE_COUNT) return false;
+  if (!Number.isFinite(containerHeightPx) || containerHeightPx <= 0) return false;
+  if (!Number.isFinite(zoom) || zoom <= 0) return false;
+  if (typeof contentHeight === 'number' && Number.isFinite(contentHeight) && contentHeight <= CANVAS_PERF_HEIGHT_THRESHOLD) {
+    return false;
+  }
+  return containerHeightPx / zoom > CANVAS_PERF_HEIGHT_THRESHOLD;
+}
 
 export interface MiniMapRectLike {
   left: number;

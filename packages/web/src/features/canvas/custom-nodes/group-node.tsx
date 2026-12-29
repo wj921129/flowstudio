@@ -9,6 +9,7 @@ import { useFlowStore } from '../../../stores/flow-store';
 import { useGroupViewStore } from '../../../stores/group-view-store';
 import { usePresentationStore } from '../../presentation';
 import { useGroupNodeView } from '../context/group-view-context';
+import { useCanvasIsActiveGroup } from '../context/canvas-focus-store';
 
 const COLLAPSED_GROUP_HANDLES: HandlePosition[] = ['top', 'right', 'bottom', 'left'];
 
@@ -24,6 +25,7 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((pr
     onOpenPip,
   } = useGroupNodeView(props.id);
   const isPipActive = useGroupViewStore((s) => s.activePipGroupId === props.id);
+  const isActiveGroup = useCanvasIsActiveGroup(props.id);
   const extraHandleIds = useMemo(
     () => (extraHandleKey ? extraHandleKey.split(',') : undefined),
     [extraHandleKey],
@@ -148,7 +150,11 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((pr
       <BaseNodeWrapper
         {...props}
         customContent
-        className={`rounded-xl border border-[var(--fs-border)] !bg-[var(--fs-surface)]/25 flex flex-col justify-start items-stretch ${
+        className={`rounded-xl border flex flex-col justify-start items-stretch ${
+          isActiveGroup
+            ? 'border-[var(--fs-selection-ring)]/70 !bg-[var(--fs-surface)]/92 shadow-xl'
+            : 'border-[var(--fs-border)] !bg-[var(--fs-surface)]/25'
+        } ${
           isPipActive
             ? 'ring-2 ring-[var(--fs-primary)]'
             : props.selected
@@ -233,6 +239,8 @@ export const GroupNode: React.FC<NodeProps<Node<FlowNodeData>>> = React.memo((pr
       className={`rounded-lg border-2 border-dashed ${
         isPipActive
           ? 'border-[var(--fs-primary)] !bg-[var(--fs-primary)]/5'
+          : isActiveGroup
+          ? 'border-[var(--fs-selection-ring)] !bg-[var(--fs-surface)]/85 shadow-lg'
           : props.selected
           ? 'border-[var(--fs-selection-ring)] !bg-[var(--fs-selection-ring)]/5'
           : 'border-[var(--fs-border)]/50 !bg-transparent'

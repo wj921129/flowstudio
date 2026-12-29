@@ -43,7 +43,7 @@ const AlignmentGuidesInner: React.FC<{ guides: AlignGuide[] }> = ({ guides }) =>
           key={`${guide.axis}-${guide.position}-${index}`}
           aria-hidden
           className="pointer-events-none absolute rounded-full bg-fs-align-guide shadow-[0_0_2px_rgba(244,63,94,0.6)]"
-          style={{ ...guideStyle(guide, thickness), zIndex: 1001 }}
+          style={{ ...guideStyle(guide, thickness), zIndex: 4000 }}
         />
       ))}
     </ViewportPortal>

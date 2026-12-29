@@ -14,6 +14,34 @@ import { isNodeLocked } from './node-lock-manager';
 export const POOL_Z_INDEX = -2000;
 export const LANE_Z_INDEX = -1500;
 export const GROUP_Z_INDEX = -1200;
+export const ACTIVE_GROUP_Z_INDEX = 1200;
+export const ACTIVE_GROUP_EDGE_Z_INDEX = 2250;
+export const ACTIVE_GROUP_CHILD_Z_INDEX = 2300;
+
+export function computeActiveGroupEdgeZIndex(
+  edge: Pick<FlowEdge, 'source' | 'target'>,
+  activeGroupId: string,
+  ownNodeIds: ReadonlySet<string>,
+  selectedNodeIds: ReadonlySet<string>,
+  nodeById: ReadonlyMap<string, FlowNode>
+): number {
+  const resolveEndpointNodeZ = (nodeId: string): number => {
+    const n = nodeById.get(nodeId);
+    if (!n || !n.parentId) return 0;
+    const isSelected = selectedNodeIds.has(nodeId) || Boolean(n.selected);
+    const baseZ =
+      nodeId === activeGroupId
+        ? ACTIVE_GROUP_Z_INDEX
+        : ownNodeIds.has(nodeId)
+        ? ACTIVE_GROUP_CHILD_Z_INDEX
+        : typeof n.zIndex === 'number'
+        ? n.zIndex
+        : 0;
+    return baseZ + (isSelected ? 1000 : 0);
+  };
+  const nodeZ = Math.max(resolveEndpointNodeZ(edge.source), resolveEndpointNodeZ(edge.target));
+  return ACTIVE_GROUP_EDGE_Z_INDEX - nodeZ;
+}
 
 export function getSwimlaneBaseZIndex(type: FlowNode['type']): number | undefined {
   if (type === 'pool') return POOL_Z_INDEX;
@@ -41,6 +69,7 @@ export interface DisplayNodeCacheEntry {
   hasSpotlightDim: boolean;
   isHighlighted: boolean;
   hoverState: NodeHoverFocusState;
+  isGroupOverlapBlurred?: boolean;
   handlesSig?: string;
   precomputeW?: number;
   precomputeH?: number;
@@ -54,6 +83,8 @@ export interface DeriveDisplayNodesOptions {
   hoverFocusNodeIds?: ReadonlySet<string> | null;
   isCompactOverview?: boolean;
   collapsedGroupIds?: ReadonlySet<string>;
+  activeGroupId?: string | null;
+  groupOverlapBlurredNodeIds?: ReadonlySet<string> | null;
   precomputeHandles?: boolean;
   edges?: readonly FlowEdge[];
   proxyHandlesByGroupId?: ReadonlyMap<string, readonly string[]>;
@@ -198,11 +229,15 @@ export function deriveDisplayNodes(
     isReadOnly,
     hoverFocusNodeIds,
     collapsedGroupIds,
+    activeGroupId,
+    groupOverlapBlurredNodeIds,
     precomputeHandles,
     edges,
     proxyHandlesByGroupId,
   } = options;
   const hasHoverFocus = Boolean(!hasSpotlightDim && hoverFocusNodeIds && hoverFocusNodeIds.size > 0);
+  const hasActiveGroup = Boolean(activeGroupId);
+  const hasGroupOverlapBlur = Boolean(groupOverlapBlurredNodeIds && groupOverlapBlurredNodeIds.size > 0);
   const edgeHandlesMap = precomputeHandles ? getEdgeBorderHandlesMap(edges) : null;
 
   const nodeById = new Map<string, FlowNode>();
@@ -254,8 +289,27 @@ export function deriveDisplayNodes(
     }
   }
 
+  const activeGroupMemberIds = new Set<string>();
+  if (hasActiveGroup && activeGroupId) {
+    for (const n of nodes) {
+      if (n.id === activeGroupId || activeGroupMemberIds.has(n.id)) continue;
+      const chain: string[] = [n.id];
+      const visited: Set<string> = new Set([n.id]);
+      let curr: string | undefined = n.parentId;
+      while (curr && !visited.has(curr)) {
+        if (curr === activeGroupId || activeGroupMemberIds.has(curr)) {
+          for (const cid of chain) activeGroupMemberIds.add(cid);
+          break;
+        }
+        visited.add(curr);
+        chain.push(curr);
+        curr = nodeById.get(curr)?.parentId;
+      }
+    }
+  }
+
   const hasAnyLocked = lockedNodeIds.size > 0 || lockedContainers.size > 0;
-  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !hasSwimlaneZAdjust && !needsTopologicalSort && !precomputeHandles) {
+  if (!hasSpotlightDim && !hasHoverFocus && !hasAnyLocked && !isReadOnly && !hasSwimlaneZAdjust && !needsTopologicalSort && !precomputeHandles && !hasActiveGroup && !hasGroupOverlapBlur) {
     cache?.clear();
     return nodes;
   }
@@ -269,8 +323,14 @@ export function deriveDisplayNodes(
       lockedContainers.has(node.id);
     const draggable: false | undefined = isLockedFromDrag ? false : undefined;
     const baseZ = getBaseContainerZIndex(node, collapsedGroupIds);
-    const targetZ = baseZ ?? node.zIndex;
-    const hasStyleZOverride = baseZ !== undefined && node.style?.zIndex !== undefined;
+    const isElevatedGroup = Boolean(hasActiveGroup && node.id === activeGroupId);
+    const isElevatedChild = hasActiveGroup && activeGroupMemberIds.has(node.id);
+    const targetZ = isElevatedGroup
+      ? ACTIVE_GROUP_Z_INDEX
+      : isElevatedChild
+      ? ACTIVE_GROUP_CHILD_Z_INDEX
+      : baseZ ?? node.zIndex;
+    const hasStyleZOverride = (baseZ !== undefined || isElevatedGroup || isElevatedChild) && node.style?.zIndex !== undefined;
     const isHighlighted =
       hasSpotlightDim && spotlightResult
         ? spotlightResult.nodeIds.has(node.id) || spotlightResult.laneIds.has(node.id)
@@ -282,6 +342,7 @@ export function deriveDisplayNodes(
       : hoverFocusedAncestors.has(node.id)
       ? 'none'
       : 'dim';
+    const isGroupOverlapBlurred = Boolean(hasGroupOverlapBlur && groupOverlapBlurredNodeIds!.has(node.id));
 
     const isCollapsedGroup =
       node.type === 'group' &&
@@ -294,7 +355,7 @@ export function deriveDisplayNodes(
       : null;
     const handlesSig = precomputeHandles ? (handleIds ? handleIds.join(',') : '') : undefined;
 
-    if (!precomputeHandles && !hasSpotlightDim && hoverState === 'none' && draggable === node.draggable && targetZ === node.zIndex && !hasStyleZOverride) {
+    if (!precomputeHandles && !hasSpotlightDim && hoverState === 'none' && !isGroupOverlapBlurred && draggable === node.draggable && targetZ === node.zIndex && !hasStyleZOverride) {
       return node;
     }
 
@@ -307,6 +368,7 @@ export function deriveDisplayNodes(
       cached.hasSpotlightDim === hasSpotlightDim &&
       cached.isHighlighted === isHighlighted &&
       cached.hoverState === hoverState &&
+      Boolean(cached.isGroupOverlapBlurred) === isGroupOverlapBlurred &&
       cached.handlesSig === handlesSig &&
       cached.precomputeW === precomputeW &&
       cached.precomputeH === precomputeH
@@ -329,12 +391,15 @@ export function deriveDisplayNodes(
       };
     }
 
-    const nextClassName =
+    let nextClassName =
       hoverState === 'focus'
         ? appendNodeClassName(node.className, 'fs-node-hover-focus')
         : hoverState === 'dim'
         ? appendNodeClassName(node.className, 'fs-node-hover-dim')
         : node.className;
+    if (isGroupOverlapBlurred) {
+      nextClassName = appendNodeClassName(nextClassName, 'fs-node-group-overlap-blur');
+    }
 
     const precomputedHandles =
       precomputeHandles && handleIds && precomputeW !== undefined && precomputeH !== undefined
@@ -363,6 +428,7 @@ export function deriveDisplayNodes(
       hasSpotlightDim,
       isHighlighted,
       hoverState,
+      isGroupOverlapBlurred,
       handlesSig,
       precomputeW,
       precomputeH,

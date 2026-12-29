@@ -14,13 +14,24 @@ import {
   POOL_Z_INDEX,
   LANE_Z_INDEX,
   GROUP_Z_INDEX,
+  ACTIVE_GROUP_Z_INDEX,
+  ACTIVE_GROUP_EDGE_Z_INDEX,
+  ACTIVE_GROUP_CHILD_Z_INDEX,
+  computeActiveGroupEdgeZIndex,
   type DisplayNodeCacheEntry,
 } from '../src/features/canvas/utils/display-nodes';
+import {
+  computeActiveGroupOverlap,
+  resolveActiveExpandedGroupId,
+} from '../src/features/canvas/utils/canvas-focus';
 import { useGroupViewStore } from '../src/stores/group-view-store';
 import {
   CANVAS_BASE_EXTENT,
+  CANVAS_PERF_HEIGHT_THRESHOLD,
+  CANVAS_PERF_MIN_NODE_COUNT,
   computeCanvasTranslateExtent,
   resolveMiniMapFlowPosition,
+  shouldEnableCanvasPerfMode,
 } from '../src/features/canvas/utils/canvas-bounds';
 import {
   resolveNodeSemanticRole,
@@ -30,7 +41,10 @@ import {
   getPointAtPolylineRatio,
   projectPointOntoPolyline,
 } from '../src/features/canvas/custom-edges/waypoint-path-utils';
-import { computeFlowDotAnimationSpec } from '../src/features/canvas/custom-edges/orthogonal-edge';
+import {
+  computeFlowDotAnimationSpec,
+  FLOW_DOT_RENDER_MAX_DOTS,
+} from '../src/features/canvas/custom-edges/orthogonal-edge';
 import {
   parseBorderAnchorHandle,
   formatBorderAnchorHandle,
@@ -1040,8 +1054,13 @@ describe('画布交互体验与视觉改造回归测试', () => {
       'utf-8'
     );
     expect(tokensCss).not.toContain('fs-edge-flow-dash');
-    expect(tokensCss).toContain('will-change: transform');
+    expect(tokensCss).not.toMatch(/^\.react-flow__viewport\s*\{\s*will-change:\s*transform;/m);
+    expect(tokensCss).toMatch(/\.fs-canvas-perf-mode\s+\.react-flow__viewport\s*\{[^}]*will-change:\s*transform/);
+    expect(tokensCss).toContain('.fs-node-group-overlap-blur');
+    expect(tokensCss).toMatch(/\.react-flow__edge\.fs-edge-group-overlap-blur\s*\{(?![^}]*filter:\s*blur)[^}]*opacity:/);
+    expect(tokensCss).toMatch(/\.fs-edge-label\.fs-edge-group-overlap-blur\s*\{[^}]*filter:\s*blur/);
     expect(tokensCss).toContain('fs-node-container');
+    expect(FLOW_DOT_RENDER_MAX_DOTS).toBe(12);
 
     useFlowStore.getState().commitViewportZoom(1);
     let notified = 0;
@@ -1060,5 +1079,138 @@ describe('画布交互体验与视觉改造回归测试', () => {
       unsub();
       useFlowStore.getState().commitViewportZoom(1);
     }
+  });
+
+  it('高度阈值控制纯函数精准判定大图省性能模式与即时恢复清晰', () => {
+    expect(shouldEnableCanvasPerfMode(900, 0.2, CANVAS_PERF_MIN_NODE_COUNT, 5000)).toBe(false);
+    expect(shouldEnableCanvasPerfMode(900, 0.2, 40, CANVAS_PERF_HEIGHT_THRESHOLD)).toBe(false);
+    expect(shouldEnableCanvasPerfMode(0, 0.2, 40, 5000)).toBe(false);
+    expect(shouldEnableCanvasPerfMode(900, 0, 40, 5000)).toBe(false);
+    expect(shouldEnableCanvasPerfMode(900, Number.NaN, 40, 5000)).toBe(false);
+    expect(shouldEnableCanvasPerfMode(900, 900 / (CANVAS_PERF_HEIGHT_THRESHOLD + 1), 40, 5000)).toBe(true);
+    expect(shouldEnableCanvasPerfMode(900, 900 / CANVAS_PERF_HEIGHT_THRESHOLD, 40, 5000)).toBe(false);
+    expect(shouldEnableCanvasPerfMode(900, 0.5, 40, 5000)).toBe(false);
+  });
+
+  it('激活展开态 group 时整体层级置顶防倒挂并仅模糊重叠非本组元素', () => {
+    expect(GROUP_Z_INDEX).toBeLessThan(0);
+    expect(ACTIVE_GROUP_Z_INDEX + 1000).toBeLessThan(ACTIVE_GROUP_EDGE_Z_INDEX);
+    expect(ACTIVE_GROUP_EDGE_Z_INDEX).toBeLessThan(ACTIVE_GROUP_CHILD_Z_INDEX);
+
+    const nodes = [
+      { id: 'pool-1', type: 'pool' as const, position: { x: 0, y: 0 }, width: 1200, height: 800, data: { label: '泳池', type: 'pool' as const } },
+      { id: 'g1', type: 'group' as const, parentId: 'pool-1', position: { x: 100, y: 100 }, width: 400, height: 300, style: { zIndex: 50 }, data: { label: '组1', type: 'group' as const, isFrame: true, isCollapsed: false } },
+      { id: 'g1-a', type: 'process' as const, parentId: 'g1', position: { x: 40, y: 80 }, width: 140, height: 60, data: { label: '组内A', type: 'process' as const } },
+      { id: 'g1-b', type: 'process' as const, parentId: 'g1', position: { x: 220, y: 80 }, width: 140, height: 60, data: { label: '组内B', type: 'process' as const } },
+      { id: 'g2', type: 'group' as const, parentId: 'pool-1', position: { x: 350, y: 200 }, width: 300, height: 220, data: { label: '重叠组2', type: 'group' as const, isFrame: true, isCollapsed: false } },
+      { id: 'out-overlap', type: 'process' as const, parentId: 'pool-1', position: { x: 420, y: 160 }, width: 140, height: 60, data: { label: '重叠节点', type: 'process' as const } },
+      { id: 'out-far', type: 'process' as const, parentId: 'pool-1', position: { x: 900, y: 500 }, width: 140, height: 60, data: { label: '远处节点', type: 'process' as const } },
+    ];
+    const edges = [
+      { id: 'e-own', source: 'g1-a', target: 'g1-b', type: 'orthogonal' as const },
+      { id: 'e-cross', source: 'g1-b', target: 'out-far', type: 'orthogonal' as const },
+      { id: 'e-hit', source: 'out-overlap', target: 'out-far', type: 'straight' as const },
+      { id: 'e-bypass', source: 'out-overlap', target: 'out-far', type: 'orthogonal' as const },
+      { id: 'e-focus-keep', source: 'out-overlap', target: 'out-far', type: 'straight' as const },
+    ];
+
+    expect(resolveActiveExpandedGroupId(nodes, ['g1'], null)).toBe('g1');
+    expect(resolveActiveExpandedGroupId(nodes, ['g1-a'], null)).toBe('g1');
+    expect(resolveActiveExpandedGroupId(nodes, ['g1-a', 'g1-b'], null)).toBe('g1');
+    expect(resolveActiveExpandedGroupId(nodes, ['g1-a', 'out-far'], null)).toBeNull();
+    expect(resolveActiveExpandedGroupId(nodes, ['g1'], 'e-own')).toBeNull();
+    expect(resolveActiveExpandedGroupId(nodes, ['out-far'], null)).toBeNull();
+    expect(resolveActiveExpandedGroupId(nodes, ['g1'], null, new Set(['g1']))).toBeNull();
+
+    const overlap = computeActiveGroupOverlap(
+      nodes,
+      edges,
+      'g1',
+      undefined,
+      new Set(['e-focus-keep']),
+      (eid) => {
+        if (eid === 'e-hit') {
+          return [{ start: { x: 0, y: 250 }, end: { x: 800, y: 250 } }];
+        }
+        if (eid === 'e-bypass') {
+          return [
+            { start: { x: 600, y: 50 }, end: { x: 600, y: 550 } },
+            { start: { x: 600, y: 550 }, end: { x: 950, y: 550 } },
+          ];
+        }
+        return undefined;
+      },
+    )!;
+    expect(overlap.ownNodeIds.has('g1')).toBe(true);
+    expect(overlap.ownNodeIds.has('g1-a')).toBe(true);
+    expect(overlap.blurredNodeIds.has('pool-1')).toBe(false);
+    expect(overlap.blurredNodeIds.has('g2')).toBe(true);
+    expect(overlap.blurredNodeIds.has('out-overlap')).toBe(true);
+    expect(overlap.blurredNodeIds.has('out-far')).toBe(false);
+    expect(overlap.ownEdgeIds.has('e-own')).toBe(true);
+    expect(overlap.ownEdgeIds.has('e-cross')).toBe(true);
+    expect(overlap.blurredEdgeIds.has('e-hit')).toBe(true);
+    expect(overlap.blurredEdgeIds.has('e-bypass')).toBe(false);
+    expect(overlap.blurredEdgeIds.has('e-focus-keep')).toBe(false);
+
+    const cache = new Map<string, DisplayNodeCacheEntry>();
+    const first = deriveDisplayNodes(
+      nodes,
+      {
+        hasSpotlightDim: false,
+        spotlightResult: null,
+        isReadOnly: false,
+        activeGroupId: 'g1',
+        groupOverlapBlurredNodeIds: overlap.blurredNodeIds,
+      },
+      cache,
+    );
+    const derivedG1 = first.find((n) => n.id === 'g1')!;
+    const derivedChild = first.find((n) => n.id === 'g1-a')!;
+    const derivedOverlap = first.find((n) => n.id === 'out-overlap')!;
+    const derivedFar = first.find((n) => n.id === 'out-far')!;
+    expect(derivedG1.zIndex).toBe(ACTIVE_GROUP_Z_INDEX);
+    expect((derivedG1.style as Record<string, unknown> | undefined)?.zIndex).toBeUndefined();
+    expect(derivedChild.zIndex).toBe(ACTIVE_GROUP_CHILD_Z_INDEX);
+    expect(derivedOverlap.className).toContain('fs-node-group-overlap-blur');
+    expect(derivedFar.className ?? '').not.toContain('fs-node-group-overlap-blur');
+
+    const second = deriveDisplayNodes(
+      nodes,
+      {
+        hasSpotlightDim: false,
+        spotlightResult: null,
+        isReadOnly: false,
+        activeGroupId: 'g1',
+        groupOverlapBlurredNodeIds: overlap.blurredNodeIds,
+      },
+      cache,
+    );
+    expect(second.find((n) => n.id === 'out-far')).toBe(derivedFar);
+
+    const nodeById = new Map(first.map((n) => [n.id, n]));
+    const ownEdgeOffsetUnselected = computeActiveGroupEdgeZIndex(
+      { source: 'g1-a', target: 'g1-b' },
+      'g1',
+      overlap.ownNodeIds,
+      new Set(['g1']),
+      nodeById,
+    );
+    expect(ownEdgeOffsetUnselected).toBe(-50);
+    expect(ownEdgeOffsetUnselected + ACTIVE_GROUP_CHILD_Z_INDEX).toBe(ACTIVE_GROUP_EDGE_Z_INDEX);
+    expect(ACTIVE_GROUP_Z_INDEX + 1000).toBeLessThan(ACTIVE_GROUP_EDGE_Z_INDEX);
+    expect(ACTIVE_GROUP_EDGE_Z_INDEX).toBeLessThan(ACTIVE_GROUP_CHILD_Z_INDEX);
+
+    const ownEdgeOffsetSelectedChild = computeActiveGroupEdgeZIndex(
+      { source: 'g1-a', target: 'g1-b' },
+      'g1',
+      overlap.ownNodeIds,
+      new Set(['g1-a']),
+      nodeById,
+    );
+    expect(ownEdgeOffsetSelectedChild).toBe(-1050);
+    expect(ownEdgeOffsetSelectedChild + ACTIVE_GROUP_CHILD_Z_INDEX + 1000).toBe(ACTIVE_GROUP_EDGE_Z_INDEX);
+    expect(ACTIVE_GROUP_Z_INDEX).toBeLessThan(ACTIVE_GROUP_EDGE_Z_INDEX);
+    expect(ACTIVE_GROUP_EDGE_Z_INDEX).toBeLessThan(ACTIVE_GROUP_CHILD_Z_INDEX + 1000);
   });
 });

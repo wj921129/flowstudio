@@ -419,6 +419,10 @@ export class EdgeRoutingManager {
     return this.overlapVersion;
   }
 
+  getEdgeSegments(edgeId: string): readonly PathSegment[] | undefined {
+    return this.edgeSegmentsMap.get(edgeId);
+  }
+
   subscribeOverlaps(listener: () => void): () => void {
     this.overlapListeners.add(listener);
     return () => {

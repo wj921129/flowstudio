@@ -32,13 +32,17 @@ import {
 import { useFlowStore, getViewportZoom } from '../../../stores/flow-store';
 import { usePresentationStore } from '../../presentation';
 import { useEdgeRoutingManager, type ComputedEdgeRoute } from './edge-routing-manager';
-import { useCanvasEdgeFocusState, useCanvasFocusMarkerId } from '../context/canvas-focus-store';
+import {
+  useCanvasEdgeFocusState,
+  useCanvasEdgeGroupOverlapState,
+  useCanvasFocusMarkerId,
+} from '../context/canvas-focus-store';
 import { InlineTextEditor } from '../custom-nodes/inline-text-editor';
 
 export const FLOW_DOT_SPEED_PX_PER_SEC = 160;
 export const FLOW_DOT_INTERVAL_SEC = 0.5;
 export const FLOW_DOT_MAX_COUNT = 20;
-export const FLOW_DOT_RENDER_MAX_DOTS = 3;
+export const FLOW_DOT_RENDER_MAX_DOTS = 12;
 export const FlowDotEdgeIdsContext = React.createContext<ReadonlySet<string> | null>(null);
 
 export interface FlowDotAnimationSpec {
@@ -195,14 +199,18 @@ function useEdgeChromeState(
     useFlowStore.getState().setSelectedEdgeLabelId(nextId);
   }, []);
   const edgeFocusState = useCanvasEdgeFocusState(id);
+  const groupOverlapState = useCanvasEdgeGroupOverlapState(id);
+  const isGroupOverlapBlurred = groupOverlapState === 'blur';
+  const isActiveGroupOwnEdge = groupOverlapState === 'own';
   const focusMarkerId = useCanvasFocusMarkerId();
   const flowDotEdgeIds = React.useContext(FlowDotEdgeIdsContext);
   const isFocusEdge = edgeFocusState === 'focus-smil' || edgeFocusState === 'focus-clean';
   const isDimmedByFocus = edgeFocusState === 'dim';
-  const flowDotMode: 'none' | 'smil' =
-    edgeFocusState === 'focus-smil' || (edgeFocusState === 'none' && Boolean(flowDotEdgeIds?.has(id)))
-      ? 'smil'
-      : 'none';
+  const flowDotMode: 'none' | 'smil' = isGroupOverlapBlurred
+    ? 'none'
+    : edgeFocusState === 'focus-smil' || (edgeFocusState === 'none' && Boolean(flowDotEdgeIds?.has(id)))
+    ? 'smil'
+    : 'none';
   const isReadOnly = usePresentationStore((s) => s.isReadOnly);
   const isPanOrLocked = isSpacePanning || isReadOnly || isPanTool;
   const [labelDraft, setLabelDraft] = useState(data?.label || '');
@@ -235,20 +243,22 @@ function useEdgeChromeState(
       ? String(edgeStyleData.strokeColor)
       : incomingStroke || 'var(--fs-edge-stroke)';
   const strokeWidth = isFocusEdge
-    ? Math.max(incomingWidth + 0.8, 2.3)
+    ? Math.max(incomingWidth + 1.2, 2.8)
     : selected
     ? Math.max(baseStrokeWidth, 2)
     : baseStrokeWidth;
   const strokeDasharray = getEdgeDashArray(edgeStyleData?.strokeStyle);
   const isHoverFocusedEdge =
-    isFocusEdge || incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 2.3);
+    isFocusEdge || incomingStroke === 'var(--fs-edge-focus-stroke)' || (!selected && strokeWidth >= 2.8);
 
   const mergedStyle: React.CSSProperties = {
     ...style,
     stroke: strokeColor,
     strokeWidth,
     strokeDasharray,
-    ...(isFocusEdge
+    ...(isGroupOverlapBlurred
+      ? { opacity: 0.3, pointerEvents: 'none' as const }
+      : isFocusEdge
       ? { opacity: 1 }
       : isDimmedByFocus
       ? { opacity: style.opacity ?? 0.45 }
@@ -415,6 +425,8 @@ function useEdgeChromeState(
     strokeDasharray,
     mergedStyle,
     isHoverFocusedEdge,
+    isGroupOverlapBlurred,
+    isActiveGroupOwnEdge,
     handleEndpointPointerDown,
   };
 }
@@ -468,6 +480,8 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
     strokeWidth,
     strokeDasharray,
     mergedStyle,
+    isGroupOverlapBlurred,
+    isActiveGroupOwnEdge,
     handleEndpointPointerDown,
   } = chrome;
 
@@ -568,6 +582,16 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
 
   return (
     <>
+      {isGroupOverlapBlurred && (
+        <path
+          d={edgePath}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth + 5}
+          strokeLinecap="round"
+          style={{ opacity: 0.14, pointerEvents: 'none' }}
+        />
+      )}
       <BaseEdge
         id={id}
         path={edgePath}
@@ -667,6 +691,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               pointerEvents: 'all',
+              ...(isActiveGroupOwnEdge ? { zIndex: 3370 } : {}),
             }}
             className="nodrag nopan z-30"
           >
@@ -695,9 +720,12 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-              pointerEvents: 'all',
+              pointerEvents: isGroupOverlapBlurred ? 'none' : 'all',
+              ...(isActiveGroupOwnEdge
+                ? { zIndex: dragLabelRatio !== null || (isLabelSelected && !isPanOrLocked) ? 3360 : 3350 }
+                : {}),
             }}
-            className={`fs-edge-label ${isPanOrLocked ? '' : 'nodrag nopan '}relative whitespace-pre-wrap text-center px-1.5 py-0.5 rounded text-xs bg-[var(--fs-surface)] border text-[var(--fs-text)] shadow-xs select-none touch-none ${
+            className={`fs-edge-label ${isGroupOverlapBlurred ? 'fs-edge-group-overlap-blur ' : ''}${isPanOrLocked ? '' : 'nodrag nopan '}relative whitespace-pre-wrap text-center px-1.5 py-0.5 rounded text-xs bg-[var(--fs-surface)] border text-[var(--fs-text)] shadow-xs select-none touch-none ${
               dragLabelRatio !== null || (isLabelSelected && !isPanOrLocked)
                 ? 'z-20 border-[var(--fs-selection-ring)] ring-2 ring-[var(--fs-selection-ring)] shadow-md'
                 : isPanOrLocked
@@ -738,6 +766,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
                 height: 22,
                 transform: `translate(-50%, -50%) translate(${activeSourcePos.x}px,${activeSourcePos.y}px)`,
                 pointerEvents: 'all',
+                ...(isActiveGroupOwnEdge ? { zIndex: 3365 } : {}),
               }}
               className="nodrag nopan touch-none flex items-center justify-center cursor-crosshair select-none z-40 group/end"
             >
@@ -761,6 +790,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
                 height: 22,
                 transform: `translate(-50%, -50%) translate(${activeTargetPos.x}px,${activeTargetPos.y}px)`,
                 pointerEvents: 'all',
+                ...(isActiveGroupOwnEdge ? { zIndex: 3365 } : {}),
               }}
               className="nodrag nopan touch-none flex items-center justify-center cursor-crosshair select-none z-40 group/end"
             >
@@ -789,6 +819,7 @@ const EdgeChromeView: React.FC<EdgeChromeViewProps> = React.memo(({
                       height: seg.axis === 'h' ? 14 : 26,
                       transform: `translate(-50%, -50%) translate(${hx}px,${hy}px)`,
                       pointerEvents: 'all',
+                      ...(isActiveGroupOwnEdge ? { zIndex: 3365 } : {}),
                     }}
                     className={`nodrag nopan touch-none flex items-center justify-center select-none z-20 ${
                       seg.axis === 'h' ? 'cursor-ns-resize' : 'cursor-ew-resize'
