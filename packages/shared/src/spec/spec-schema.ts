@@ -18,12 +18,12 @@ const specNodeTypeSchema = z.enum(
 );
 
 export const specGroupSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1).optional(),
-  label: z.string().min(1).optional(),
-  summary: z.string().max(500).optional(),
-  collapsed: z.boolean().optional(),
-  headerColor: z.string().max(32).optional(),
+  id: z.string().min(1).describe('分组唯一 ID（不可与节点 ID 冲突）'),
+  title: z.string().min(1).optional().describe('分组业务短标题（如独立子通道/子域名称）'),
+  label: z.string().min(1).optional().describe('兼容标题字段（推荐优先使用 title）'),
+  summary: z.string().max(500).optional().describe('分组纯业务摘要（折叠卡片展示）'),
+  collapsed: z.boolean().optional().describe('是否默认折叠为全景卡片（默认 false 展开分区；仅全图 ≥35 节点或含多个高密度并行子通道时按需设 true，避免整图主干全折成盲盒）'),
+  headerColor: z.string().max(32).optional().describe('可选分组标题栏色标'),
 }).refine((g) => Boolean(g.title?.trim() || g.label?.trim()), {
   message: '分组必须提供非空 title 或 label',
 });
@@ -35,7 +35,7 @@ export const specNodeSchema = z.object({
   type: specNodeTypeSchema.optional(),
   role: z.enum(['main', 'branch', 'annotation']).optional().describe('语义角色：main 主干 / branch 分支 / annotation 附注（circuit-flow 可省略）'),
   laneId: z.string().min(1).optional().describe('swimlane 所属泳道 ID'),
-  groupId: z.string().min(1).optional().describe('circuit-flow 所属单层分组 ID'),
+  groupId: z.string().min(1).optional().describe('可选，circuit-flow 所属单层分组 ID；入口、主干核心步骤、顶层路由 decision、关键汇合与出口应留空保持在画布顶层，仅将高内聚复杂支线/独立子域节点放入分组'),
   attachTo: z.string().min(1).optional().describe('附注宿主业务节点 ID'),
   content: z.string().max(10000).optional().describe('面向产品、运营与开发的纯业务说明（讲清业务总述与结果，不夹代码变量和文件路径/行号）'),
   description: z.string().optional().describe('兼容详述字段（推荐优先使用 content）'),
@@ -66,7 +66,7 @@ export const diagramSpecSchema = z.object({
   edgeRouting: z.enum(['orthogonal', 'straight', 'brace']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线 / brace 弧线'),
   title: z.string().optional(),
   lanes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional().describe('swimlane 泳道有序定义列表'),
-  groups: z.array(specGroupSchema).optional().describe('circuit-flow 单层平级分组容器定义列表'),
+  groups: z.array(specGroupSchema).optional().describe('可选，circuit-flow 单层平级分组容器定义列表（仅建议全图 ≥25 业务节点且含高内聚复杂子通道/独立子域时按需使用，每组宜 4~15 节点；中小图与线性阶段直接平铺，严禁全图装箱或单组套壳）'),
   nodes: z.array(specNodeSchema).describe('节点集合'),
   edges: z.array(specEdgeSchema).describe('连线集合'),
 }).refine((s) => s.paradigm !== 'swimlane' || Boolean(s.lanes && s.lanes.length > 0), {

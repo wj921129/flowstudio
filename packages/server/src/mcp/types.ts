@@ -62,6 +62,17 @@ export interface CompactDiagram {
   edgeRouting?: SpecEdgeRouting;
   mainOrder?: string[];
   lanes: Array<{ id: string; label: string }>;
+  groups: Array<{
+    id: string;
+    title: string;
+    label: string;
+    summary?: string;
+    collapsed?: boolean;
+    headerColor?: string;
+    position: { x: number; y: number };
+    width?: number;
+    height?: number;
+  }>;
   nodes: Array<{
     id: string;
     type: string;
@@ -74,6 +85,7 @@ export interface CompactDiagram {
     sourceLocation?: string;
     implLocation?: string;
     laneId?: string;
+    groupId?: string;
     role?: 'main' | 'branch' | 'annotation';
     attachTo?: string;
     earlyExit?: boolean;

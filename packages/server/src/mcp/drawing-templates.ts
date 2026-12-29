@@ -48,7 +48,7 @@ const TYPE_TO_PARADIGM: Record<DrawingTemplateType, Paradigm> = {
 
 const COMMON_RULES = [
   '节点详情分层：title 写 4~14 字短标题，content 写纯业务总述；关键状态/判断/阈值放 keyRules（默认可见）；detailItems 仅放同一原子步骤内不改走向的同构校验明细并逐项绑 sourceLocation/implLocation（右下角一键复制，公共位置支持“业务标签|文件名:行号”）；方法/SQL 放 techDetail（默认折叠）。',
-  '原子节点与单图分组分层：凡改变流程走向、路由到不同主体或产生独立早退的判断必须拆为画布独立 decision 与分支节点，严禁折叠进单节点 detailItems；多通道/多层嵌套大流程可在 circuit-flow 使用单层 groups（配合 collapsed:true + 画中画展开）装入一张全景图，或按 L1 总图 + L2 子图拆分。',
+  '原子节点与分层铁律：凡改变流程走向、路由到不同主体或产生独立早退的判断必须拆为画布独立 decision 与分支节点，严禁折叠进单节点 detailItems；跨业务域超大体系可按 L1 全景总图 + L2 子图拆分并挂载链接。',
   '整图初始化必须一次调用 scaffold_diagram，禁止用 apply_ops 逐点拼装整图；局部微调再用 apply_ops。',
 ];
 
@@ -78,7 +78,8 @@ function buildRules(type: DrawingTemplateType, routing: SpecEdgeRouting, orienta
       return [
         dirRule,
         '唯一入口与出口共主轴；单边守卫/throw/return 节点标 earlyExit:true（主流程直下、早退与判断同行向左右直线延伸）。',
-        '平级多路分叉标 kind:"branch" 自动居中对称横展并在汇合点回归主轴（同级支线 ≥ 4 条时自动拉长纵距并优先以 brace 弧线分流/汇合）；循环回退标 kind:"loop"；跨段跳过标 kind:"jump"（自动按目标相对方位选最短无障碍侧廊）；附注用 type:"comment" + attachTo + kind:"annotate"；大流程可声明单层 groups（id/title/summary/collapsed/headerColor）并在节点写 groupId，支持默认折叠全景卡片与画中画独立查看。',
+        '平级多路分叉标 kind:"branch" 自动居中对称横展并在汇合点回归主轴（同级支线 ≥ 4 条时自动拉长纵距并优先以 brace 弧线分流/汇合）；循环回退标 kind:"loop"；跨段跳过标 kind:"jump"（自动按目标相对方位选最短无障碍侧廊）；附注用 type:"comment" + attachTo + kind:"annotate"。',
+        '单层 groups 克制原则（四不原则）：仅在 ≥25 业务节点且含高内聚复杂支线/独立子域时按需声明 groups（id/title/summary/collapsed/headerColor，每组宜 4~15 节点、跨组边少）；① 中小图（<25 节点）直接平铺不用 groups；② 入口、主干核心步骤、顶层路由 decision、关键汇合与出口必须留在画布顶层（不填 groupId），严禁全图装箱或单组套壳；③ 纯线性阶段不切盒；④ collapsed 默认 false 展开分区，仅 ≥35 节点或含多个高密度并行子通道时按需设 collapsed:true 配合画中画展开。',
         ...COMMON_RULES,
       ];
     case 'swimlane':

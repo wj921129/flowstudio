@@ -200,7 +200,12 @@ export function inspectDiagramSemantics(
   }
   const groupNodes = flowNodes
     .filter((n) => n.type === 'group')
-    .map((n) => ({ id: n.id, label: labelById.get(n.id) ?? n.id, box: boxes.get(n.id)! }))
+    .map((n) => ({
+      id: n.id,
+      label: labelById.get(n.id) ?? n.id,
+      isCollapsed: Boolean(n.data?.isCollapsed),
+      box: boxes.get(n.id)!,
+    }))
     .filter((item) => Boolean(item.box));
   const groupOverlapPairs: string[] = [];
   for (let i = 0; i < groupNodes.length; i++) {
@@ -283,6 +288,77 @@ export function inspectDiagramSemantics(
   }
   if (coarseGranularityNodes.length > 0) {
     warnings.push(`检测到执行节点业务粒度过粗: ${coarseGranularityNodes.slice(0, 5).join('、')}${coarseGranularityNodes.length > 5 ? ` 等 ${coarseGranularityNodes.length} 个` : ''}，建议拆分为多个原子流程节点或 L2 子图`);
+  }
+
+  if (groupNodes.length > 0) {
+    const groupIdSet = new Set(groupNodes.map((g) => g.id));
+    const membersByGroup = new Map<string, typeof businessNodes>();
+    let groupedBizCount = 0;
+    let topLevelCoreCount = 0;
+    for (const bn of businessNodes) {
+      if (bn.parentId && groupIdSet.has(bn.parentId)) {
+        groupedBizCount++;
+        const list = membersByGroup.get(bn.parentId) ?? [];
+        list.push(bn);
+        membersByGroup.set(bn.parentId, list);
+      } else if (bn.type !== 'start-end') {
+        topLevelCoreCount++;
+      }
+    }
+    const hasCollapsedGroup = groupNodes.some((g) => g.isCollapsed);
+    if (businessNodes.length < 18) {
+      warnings.push(`当前图仅 ${businessNodes.length} 个业务节点却使用了 ${groupNodes.length} 个分组，中小规模流程建议直接平铺展示以保持全景直观，无需使用 groups 分组`);
+    }
+    if (businessNodes.length >= 10) {
+      const oversizedGroups: string[] = [];
+      for (const g of groupNodes) {
+        const count = membersByGroup.get(g.id)?.length ?? 0;
+        if (count / businessNodes.length > 0.65) {
+          oversizedGroups.push(`${g.label}(${g.id})[${count}/${businessNodes.length}, ${Math.round((count / businessNodes.length) * 100)}%]`);
+        }
+      }
+      if (oversizedGroups.length > 0) {
+        warnings.push(`检测到分组过度集中: ${oversizedGroups.slice(0, 3).join('、')} 单个分组吞噬全图过半业务节点，疑似将整图主干套壳进单一分组，建议将核心主干与顶层路由留在画布顶层，仅对高内聚子通道分组`);
+      }
+    }
+    if (businessNodes.length >= 6 && groupedBizCount / businessNodes.length >= 0.85 && topLevelCoreCount === 0) {
+      const pct = Math.round((groupedBizCount / businessNodes.length) * 100);
+      warnings.push(
+        hasCollapsedGroup
+          ? `画布 ${pct}% 业务节点被装箱进分组（含折叠分组）且顶层缺少主干与决策节点，首屏易沦为黑盒卡片串，建议将入口后的核心主干与顶层路由 decision 移出分组外露在画布顶层`
+          : `画布 ${pct}% 业务节点集中在分组内且顶层缺少核心主干/路由节点，建议保留主干骨架与顶层 decision 在画布顶层，仅对独立复杂子域分组`,
+      );
+    }
+    const tinyGroups: string[] = [];
+    const lowCohesionGroups: string[] = [];
+    for (const g of groupNodes) {
+      const members = membersByGroup.get(g.id) ?? [];
+      if (members.length >= 1 && members.length <= 2) {
+        tinyGroups.push(`${g.label}(${g.id})[${members.length}节点]`);
+      }
+      if (members.length >= 2) {
+        const memberSet = new Set(members.map((m) => m.id));
+        let innerCount = 0;
+        let crossCount = 0;
+        for (const e of flowEdges) {
+          if (e.data?.kind === 'annotate') continue;
+          if (!bizSet.has(e.source) || !bizSet.has(e.target)) continue;
+          const inSrc = memberSet.has(e.source);
+          const inTgt = memberSet.has(e.target);
+          if (inSrc && inTgt) innerCount++;
+          else if (inSrc || inTgt) crossCount++;
+        }
+        if (crossCount >= 4 && crossCount > innerCount) {
+          lowCohesionGroups.push(`${g.label}(${g.id})[跨组${crossCount}边/组内${innerCount}边]`);
+        }
+      }
+    }
+    if (tinyGroups.length > 0) {
+      warnings.push(`检测到碎片化分组: ${tinyGroups.slice(0, 5).join('、')}${tinyGroups.length > 5 ? ` 等 ${tinyGroups.length} 个` : ''} 仅含 1~2 个业务节点，分组粒度过细，建议取消分组改为顶层节点`);
+    }
+    if (lowCohesionGroups.length > 0) {
+      warnings.push(`检测到低内聚分组: ${lowCohesionGroups.slice(0, 3).join('、')}${lowCohesionGroups.length > 3 ? ` 等 ${lowCohesionGroups.length} 个` : ''} 跨组连线多于组内连线，建议按独立子通道边界重新划分或取消分组`);
+    }
   }
 
   return warnings;

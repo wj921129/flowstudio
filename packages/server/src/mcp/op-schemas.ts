@@ -211,6 +211,7 @@ export const searchNodesInputSchema = z.object({
   diagramId: z.string().min(1),
   query: z.string().optional(),
   laneId: z.string().min(1).optional(),
+  groupId: z.string().min(1).optional(),
   type: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(200).optional(),
 });

@@ -88,8 +88,17 @@ export class AiCollaborator {
     const edgesMap = doc.getMap<Y.Map<unknown>>('edges');
 
     const lanes: Array<{ id: string; label: string }> = [];
+    const groups: CompactDiagram['groups'] = [];
     const nodes: CompactDiagram['nodes'] = [];
     const edges: CompactDiagram['edges'] = [];
+    const laneIdSet = new Set<string>();
+    const groupIdSet = new Set<string>();
+
+    nodesMap.forEach((nodeMap, id) => {
+      const type = (nodeMap.get('type') as string) || 'process';
+      if (type === 'lane') laneIdSet.add(id);
+      else if (type === 'group') groupIdSet.add(id);
+    });
 
     let orientation: 'horizontal' | 'vertical' | undefined;
     nodesMap.forEach((nodeMap, id) => {
@@ -111,6 +120,21 @@ export class AiCollaborator {
         }
       } else if (type === 'lane') {
         lanes.push({ id, label: resolvedTitle });
+      } else if (type === 'group') {
+        const width = nodeMap.get('width');
+        const height = nodeMap.get('height');
+        const headerColor = typeof data.headerColor === 'string' ? data.headerColor.trim() : '';
+        groups.push({
+          id,
+          title: resolvedTitle,
+          label: resolvedTitle,
+          ...(resolvedContent ? { summary: resolvedContent } : {}),
+          ...(typeof data.isCollapsed === 'boolean' ? { collapsed: data.isCollapsed } : {}),
+          ...(headerColor ? { headerColor } : {}),
+          position: pos,
+          ...(typeof width === 'number' ? { width } : {}),
+          ...(typeof height === 'number' ? { height } : {}),
+        });
       } else {
         nodes.push({
           id,
@@ -123,7 +147,8 @@ export class AiCollaborator {
           ...(resolvedTechDetail ? { techDetail: resolvedTechDetail } : {}),
           ...(resolvedSourceLocation ? { sourceLocation: resolvedSourceLocation } : {}),
           ...(resolvedImplLocation ? { implLocation: resolvedImplLocation } : {}),
-          laneId: parentId,
+          ...(parentId && laneIdSet.has(parentId) ? { laneId: parentId } : {}),
+          ...(parentId && groupIdSet.has(parentId) ? { groupId: parentId } : {}),
           role: data.role as CompactDiagram['nodes'][number]['role'],
           attachTo: data.attachTo as string | undefined,
           ...(typeof data.earlyExit === 'boolean' ? { earlyExit: data.earlyExit } : {}),
@@ -178,6 +203,7 @@ export class AiCollaborator {
       ...(resolvedRouting ? { edgeRouting: resolvedRouting } : {}),
       mainOrder: meta.get('mainOrder') as string[] | undefined,
       lanes,
+      groups,
       nodes,
       edges,
     };
@@ -353,6 +379,7 @@ export class AiCollaborator {
     diagramId: string;
     query?: string;
     laneId?: string;
+    groupId?: string;
     type?: string;
     limit?: number;
   }) {
@@ -365,6 +392,7 @@ export class AiCollaborator {
     const matched = compact.nodes
       .filter((n) => {
         if (input.laneId && n.laneId !== input.laneId) return false;
+        if (input.groupId && n.groupId !== input.groupId) return false;
         if (input.type && n.type !== input.type) return false;
         if (
           q &&
