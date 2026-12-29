@@ -52,7 +52,7 @@ describe('grouped circuit-flow MCP integration', () => {
     expect(res1.success).toBe(true);
     expect(res1.warnings.some((w) => w.includes('物理重叠') || w.includes('越界') || w.includes('断链'))).toBe(false);
     expect(res1.warnings.some((w) => w.includes('中小规模流程'))).toBe(true);
-    expect(res1.warnings.some((w) => w.includes('碎片化分组'))).toBe(true);
+    expect(res1.warnings.some((w) => w.includes('碎片化或空分组'))).toBe(true);
 
     const snap1 = await writer.readDocument(diagram.id, (doc) => {
       const nodes = doc.getMap<Y.Map<unknown>>('nodes');
@@ -386,8 +386,75 @@ describe('grouped circuit-flow MCP integration', () => {
       addE(`ec-${i}`, i < 2 ? 't1' : 't2', `ext-${i}`);
     }
     const w45 = inspectDiagramSemantics(n45, e45);
-    expect(w45.some((w) => w.includes('碎片化分组'))).toBe(true);
+    expect(w45.some((w) => w.includes('碎片化或空分组'))).toBe(true);
     expect(w45.some((w) => w.includes('低内聚分组'))).toBe(true);
+
+    const docEmpty = new Y.Doc();
+    const nEmpty = docEmpty.getMap<Y.Map<unknown>>('nodes');
+    const eEmpty = docEmpty.getMap<Y.Map<unknown>>('edges');
+    const addEmptyNode = (id: string, type: string, x: number, y: number, parentId?: string) => {
+      const m = new Y.Map<unknown>();
+      m.set('id', id);
+      m.set('type', type);
+      m.set('position', { x, y });
+      m.set('width', type === 'group' ? 360 : 120);
+      m.set('height', type === 'group' ? 200 : 48);
+      m.set('data', { label: id, title: id, type });
+      if (parentId) m.set('parentId', parentId);
+      nEmpty.set(id, m);
+    };
+    addEmptyNode('g-empty', 'group', 20, 20);
+    addEmptyNode('g-comment', 'group', 440, 20);
+    addEmptyNode('c-only', 'comment', 40, 60, 'g-comment');
+    const wEmpty = inspectDiagramSemantics(nEmpty, eEmpty);
+    expect(wEmpty.some((w) => w.includes('g-empty') && w.includes('[空分组]'))).toBe(true);
+    expect(wEmpty.some((w) => w.includes('g-comment') && w.includes('[空分组]'))).toBe(true);
+
+    const buildThresholdDiagram = async (groupSize: number) => {
+      const d = repo.createDiagram({ title: `Threshold-${groupSize}` });
+      const mk = (prefix: string, gid: string, len: number) => ({
+        nodes: Array.from({ length: len }, (_, i) => ({ id: `${prefix}-${i + 1}`, title: `${prefix}步${i + 1}`, groupId: gid })),
+        edges: Array.from({ length: len - 1 }, (_, i) => ({ from: `${prefix}-${i + 1}`, to: `${prefix}-${i + 2}` })),
+      });
+      const g1 = mk('p', 'g-p', groupSize);
+      const g2 = mk('q', 'g-q', 7);
+      return executeScaffoldDiagram(ctx, {
+        diagramId: d.id,
+        spec: {
+          paradigm: 'circuit-flow',
+          groups: [
+            { id: 'g-p', title: '子通道P' },
+            { id: 'g-q', title: '子通道Q' },
+          ],
+          nodes: [
+            { id: 'start', title: '请求入口', type: 'start-end' },
+            { id: 'init', title: '参数核验' },
+            { id: 'route', title: '路由判断', type: 'decision' },
+            ...g1.nodes,
+            ...g2.nodes,
+            { id: 'merge', title: '汇总落库', type: 'database' },
+            { id: 'audit', title: '审计留痕' },
+            { id: 'end', title: '响应返回', type: 'start-end' },
+          ],
+          edges: [
+            { from: 'start', to: 'init' },
+            { from: 'init', to: 'route' },
+            { from: 'route', to: 'p-1', kind: 'branch', label: 'P' },
+            { from: 'route', to: 'q-1', kind: 'branch', label: 'Q' },
+            ...g1.edges,
+            ...g2.edges,
+            { from: `p-${groupSize}`, to: 'merge' },
+            { from: 'q-7', to: 'merge' },
+            { from: 'merge', to: 'audit' },
+            { from: 'audit', to: 'end' },
+          ],
+        },
+      });
+    };
+    const res19 = await buildThresholdDiagram(6);
+    expect(res19.warnings.some((w) => w.includes('中小规模流程'))).toBe(true);
+    const res20 = await buildThresholdDiagram(7);
+    expect(res20.warnings).toEqual([]);
   });
 
   it('separates groups and groupId in get_diagram and supports search_nodes groupId filter', async () => {
@@ -420,11 +487,19 @@ describe('grouped circuit-flow MCP integration', () => {
       summary: '独立处理',
       collapsed: true,
       headerColor: '#0ea5e9',
+      lockMode: 'none',
     });
     expect(compact?.nodes.some((n) => n.type === 'group')).toBe(false);
     expect(compact?.nodes.find((n) => n.id === 'n1')?.groupId).toBe('grp-1');
     expect(compact?.nodes.find((n) => n.id === 'n1')?.laneId).toBeUndefined();
     expect(compact?.nodes.find((n) => n.id === 'start')?.groupId).toBeUndefined();
+
+    await writer.mutate(diagram.id, 'lock-group', (doc) => {
+      const g = doc.getMap<Y.Map<unknown>>('nodes').get('grp-1')!;
+      g.set('data', { ...(g.get('data') as Record<string, unknown>), lockMode: 'full' });
+    });
+    const compactLocked = await collaborator.getDiagram(diagram.id);
+    expect(compactLocked?.groups[0]?.lockMode).toBe('full');
 
     const filtered = await collaborator.searchNodes({ diagramId: diagram.id, groupId: 'grp-1' });
     expect(filtered.totalMatched).toBe(2);
@@ -542,5 +617,118 @@ describe('grouped circuit-flow MCP integration', () => {
       };
     });
     expect(g2After).toEqual(g2Before);
+
+    await writer.mutate(diagram.id, 'add-empty-group', (doc) => {
+      const m = new Y.Map<unknown>();
+      m.set('id', 'g-empty');
+      m.set('type', 'group');
+      m.set('position', { x: 900, y: 100 });
+      m.set('width', 200);
+      m.set('height', 120);
+      m.set('data', { label: '空分组', title: '空分组', type: 'group', isFrame: true });
+      doc.getMap<Y.Map<unknown>>('nodes').set('g-empty', m);
+    });
+    const emptyLayoutRes = await executeAutoLayout(layoutCtx, { diagramId: diagram.id, mode: 'circuit' });
+    expect(emptyLayoutRes.success).toBe(true);
+    const hasEmptyGroup = await writer.readDocument(diagram.id, (doc) => doc.getMap('nodes').has('g-empty'));
+    expect(hasEmptyGroup).toBe(true);
+  });
+
+  it('supports insert_between inside groups with parent preservation and auto-expansion', async () => {
+    const { repo, writer, ctx } = createHarness();
+    const diagram = repo.createDiagram({ title: 'Insert Between Group' });
+    await executeScaffoldDiagram(ctx, {
+      diagramId: diagram.id,
+      spec: {
+        paradigm: 'circuit-flow',
+        groups: [{ id: 'g1', title: '分组一' }],
+        nodes: [
+          { id: 'a1', title: '步骤1', groupId: 'g1' },
+          { id: 'a2', title: '步骤2', groupId: 'g1' },
+        ],
+        edges: [{ from: 'a1', to: 'a2' }],
+      },
+    });
+
+    await expect(
+      executeApplyOps(ctx, {
+        diagramId: diagram.id,
+        atomic: true,
+        ops: [{ op: 'insert_between', source: 'a1', target: 'a2', node: { id: 'bad-g', type: 'group', title: '非法组' } }],
+      }),
+    ).rejects.toThrow(/不支持插入容器节点/);
+
+    await expect(
+      executeApplyOps(ctx, {
+        diagramId: diagram.id,
+        atomic: true,
+        ops: [{ op: 'insert_between', source: 'a1', target: 'a2', node: { id: 'bad-both', title: '冲突', laneId: 'l1', groupId: 'g1' } }],
+      }),
+    ).rejects.toThrow(/同时指定/);
+
+    const insertRes = await executeApplyOps(ctx, {
+      diagramId: diagram.id,
+      atomic: true,
+      ops: [{ op: 'insert_between', source: 'a1', target: 'a2', node: { id: 'mid', title: '中间步骤' } }],
+    });
+    expect(insertRes.appliedCount).toBe(1);
+    expect(insertRes.warnings.some((w) => w.includes('目标泳道'))).toBe(false);
+
+    const state = await writer.readDocument(diagram.id, (doc) => {
+      const nodes = doc.getMap<Y.Map<unknown>>('nodes');
+      const edges = doc.getMap<Y.Map<unknown>>('edges');
+      return {
+        midParent: nodes.get('mid')?.get('parentId'),
+        midExtent: nodes.get('mid')?.get('extent'),
+        semanticWarnings: inspectDiagramSemantics(nodes, edges),
+      };
+    });
+    expect(state.midParent).toBe('g1');
+    expect(state.midExtent).toBe('parent');
+    expect(state.semanticWarnings.some((w) => w.includes('越界'))).toBe(false);
+
+    await expect(
+      executeApplyOps(ctx, {
+        diagramId: diagram.id,
+        atomic: true,
+        ops: [{ op: 'insert_between', source: 'a1', target: 'mid', node: { id: 'bad-missing-grp', title: '非法目标组', groupId: 'no-such-group' } }],
+      }),
+    ).rejects.toThrow(/不存在/);
+
+    await writer.mutate(diagram.id, 'setup-cross-insert', (doc) => {
+      const nodes = doc.getMap<Y.Map<unknown>>('nodes');
+      const free = new Y.Map<unknown>();
+      free.set('id', 'free-src');
+      free.set('type', 'process');
+      free.set('position', { x: 0, y: 0 });
+      free.set('width', 160);
+      free.set('height', 48);
+      free.set('data', { label: '游离入口', title: '游离入口', type: 'process' });
+      nodes.set('free-src', free);
+      const g1 = nodes.get('g1')!;
+      g1.set('position', { x: 500, y: 500 });
+      const a1 = nodes.get('a1')!;
+      a1.set('position', { x: 28, y: 60 });
+      const e = new Y.Map<unknown>();
+      e.set('id', 'e-free-a1');
+      e.set('source', 'free-src');
+      e.set('target', 'a1');
+      e.set('type', 'orthogonal');
+      e.set('data', { kind: 'next' });
+      doc.getMap<Y.Map<unknown>>('edges').set('e-free-a1', e);
+    });
+    const crossRes = await executeApplyOps(ctx, {
+      diagramId: diagram.id,
+      atomic: true,
+      ops: [{ op: 'insert_between', source: 'free-src', target: 'a1', direction: 'DOWN', node: { id: 'clamped-mid', title: '入组前置', groupId: 'g1' } }],
+    });
+    expect(crossRes.appliedCount).toBe(1);
+    const crossState = await writer.readDocument(diagram.id, (doc) => {
+      const nodes = doc.getMap<Y.Map<unknown>>('nodes');
+      const midPos = nodes.get('clamped-mid')!.get('position') as { x: number; y: number };
+      const a1Pos = nodes.get('a1')!.get('position') as { x: number; y: number };
+      return { midPos, a1Pos };
+    });
+    expect(crossState.a1Pos.y).toBeGreaterThan(crossState.midPos.y + 40);
   });
 });

@@ -130,6 +130,7 @@ export const mcpOpSchema = z.discriminatedUnion('op', [
       sourceLocation: z.string().max(1000).optional(),
       implLocation: z.string().max(1000).optional(),
       laneId: z.string().min(1).optional(),
+      groupId: z.string().min(1).optional(),
       style: styleSchema.optional(),
     }),
     edgeLabel: z.string().optional(),

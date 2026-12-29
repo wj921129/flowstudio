@@ -1059,8 +1059,11 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
             }
 
             case 'insert_between': {
-              if (op.node.type === 'pool' || op.node.type === 'lane') {
+              if (op.node.type === 'pool' || op.node.type === 'lane' || op.node.type === 'group') {
                 throw new Error(`insert_between 不支持插入容器节点 "${op.node.type}"`);
+              }
+              if (op.node.laneId && op.node.groupId) {
+                throw new Error('insert_between 不允许同时指定 laneId 与 groupId');
               }
               const sourceMap = nodesMap.get(op.source);
               const targetMap = nodesMap.get(op.target);
@@ -1103,12 +1106,27 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               const sourceWorld = getWorldPosition(sourceMap);
               const targetWorld = getWorldPosition(targetMap);
 
-              let laneId = op.node.laneId ?? (sourceMap.get('parentId') as string | undefined);
-              if (typeof laneId === 'string') {
-                const laneMap = nodesMap.get(laneId);
+              let laneId: string | undefined;
+              let groupId: string | undefined;
+              if (op.node.laneId) {
+                const laneMap = nodesMap.get(op.node.laneId);
                 if (!laneMap || laneMap.get('type') !== 'lane') {
-                  warnings.push(`目标泳道 ${laneId} 不存在，节点按浮动坐标创建`);
-                  laneId = undefined;
+                  warnings.push(`目标泳道 ${op.node.laneId} 不存在，节点按浮动坐标创建`);
+                } else {
+                  laneId = op.node.laneId;
+                }
+              } else if (op.node.groupId) {
+                const groupMap = nodesMap.get(op.node.groupId);
+                if (!groupMap || groupMap.get('type') !== 'group') {
+                  throw new Error(`目标分组 "${op.node.groupId}" 不存在或不是 group 容器`);
+                }
+                groupId = op.node.groupId;
+              } else {
+                const sourceParentId = sourceMap.get('parentId');
+                if (typeof sourceParentId === 'string') {
+                  const parentType = nodesMap.get(sourceParentId)?.get('type');
+                  if (parentType === 'lane') laneId = sourceParentId;
+                  else if (parentType === 'group') groupId = sourceParentId;
                 }
               }
 
@@ -1121,18 +1139,21 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 if (dx > dy + 10) return 'RIGHT';
                 return resolveFlowDirection();
               })();
-              const laneOrigin = typeof laneId === 'string'
-                ? getWorldPosition(nodesMap.get(laneId)!)
+              const containerId = groupId ?? laneId;
+              const containerOrigin = containerId
+                ? getWorldPosition(nodesMap.get(containerId)!)
                 : { x: 0, y: 0 };
+              const minLocalX = groupId ? GROUP_PADDING_X : LAYOUT_PADDING;
+              const minLocalY = groupId ? GROUP_HEADER_HEIGHT + GROUP_PADDING_TOP : LAYOUT_PADDING;
 
               const newNodeWorld: LayoutPoint =
                 direction === 'DOWN'
                   ? { x: sourceWorld.x, y: sourceWorld.y + DEFAULT_NODE_HEIGHT + INSERT_GAP }
                   : { x: sourceWorld.x + DEFAULT_NODE_WIDTH + INSERT_GAP, y: sourceWorld.y };
-              const newNodePos: LayoutPoint = typeof laneId === 'string'
+              const newNodePos: LayoutPoint = containerId
                 ? {
-                    x: Math.max(LAYOUT_PADDING, newNodeWorld.x - laneOrigin.x),
-                    y: Math.max(LAYOUT_PADDING, newNodeWorld.y - laneOrigin.y),
+                    x: Math.max(minLocalX, newNodeWorld.x - containerOrigin.x),
+                    y: Math.max(minLocalY, newNodeWorld.y - containerOrigin.y),
                   }
                 : newNodeWorld;
 
@@ -1150,6 +1171,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 implLocation: op.node.implLocation,
                 position: newNodePos,
                 laneId,
+                groupId,
                 style: op.node.style,
               });
 
@@ -1202,10 +1224,13 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                 return false;
               };
 
+              const actualNewNodeWorld: LayoutPoint = containerId
+                ? { x: containerOrigin.x + newNodePos.x, y: containerOrigin.y + newNodePos.y }
+                : newNodeWorld;
               const minTargetMain =
                 direction === 'DOWN'
-                  ? newNodeWorld.y + DEFAULT_NODE_HEIGHT + INSERT_GAP
-                  : newNodeWorld.x + DEFAULT_NODE_WIDTH + INSERT_GAP;
+                  ? actualNewNodeWorld.y + DEFAULT_NODE_HEIGHT + INSERT_GAP
+                  : actualNewNodeWorld.x + DEFAULT_NODE_WIDTH + INSERT_GAP;
               const currentMain = direction === 'DOWN' ? targetWorld.y : targetWorld.x;
               const shift = minTargetMain - currentMain;
 
@@ -1214,7 +1239,7 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
                   const nodeMap = nodesMap.get(downstreamId);
                   if (!nodeMap) continue;
                   const type = nodeMap.get('type');
-                  if (type === 'pool' || type === 'lane') continue;
+                  if (type === 'pool' || type === 'lane' || type === 'group') continue;
                   if (
                     getNodeLockMode(nodeMap) !== 'none'
                     || lockedRelated.has(downstreamId)
@@ -1239,13 +1264,34 @@ export async function executeApplyOps(ctx: OpExecutorContext, input: ApplyOpsInp
               }
 
               const affectedLaneIds = new Set<string>();
+              const affectedGroupIds = new Set<string>();
               for (const affectedId of [nodeId, op.target, ...downstream]) {
                 const parentId = nodesMap.get(affectedId)?.get('parentId');
-                if (typeof parentId === 'string' && nodesMap.get(parentId)?.get('type') === 'lane') {
-                  affectedLaneIds.add(parentId);
-                }
+                if (typeof parentId !== 'string') continue;
+                const parentType = nodesMap.get(parentId)?.get('type');
+                if (parentType === 'lane') affectedLaneIds.add(parentId);
+                else if (parentType === 'group') affectedGroupIds.add(parentId);
               }
               expandLanesAndPools(affectedLaneIds);
+              for (const gid of affectedGroupIds) {
+                const groupMap = nodesMap.get(gid);
+                if (!groupMap || isBlocked(groupMap, 'modify')) continue;
+                const beforeGroup = snapshotMap(groupMap);
+                const groupSize = getMapDimensions(groupMap);
+                let nextW = groupSize.width;
+                let nextH = groupSize.height;
+                nodesMap.forEach((childMap) => {
+                  if (childMap.get('parentId') !== gid) return;
+                  const childPos = (childMap.get('position') as LayoutPoint | undefined) ?? { x: 0, y: 0 };
+                  const childDim = getMapDimensions(childMap);
+                  nextW = Math.max(nextW, childPos.x + childDim.width + GROUP_PADDING_X);
+                  nextH = Math.max(nextH, childPos.y + childDim.height + GROUP_PADDING_BOTTOM);
+                });
+                if (nextW !== groupSize.width || nextH !== groupSize.height) {
+                  bumpSize(groupMap, nextW, nextH);
+                  recordUpdate('node', gid, beforeGroup, snapshotMap(groupMap));
+                }
+              }
 
               const originalEdgeIds: string[] = [];
               edgesMap.forEach((edgeMap, edgeId) => {

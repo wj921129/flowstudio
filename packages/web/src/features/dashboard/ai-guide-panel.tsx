@@ -36,12 +36,12 @@ export interface McpGuideTool {
 export const MCP_GUIDE_TOOLS: readonly McpGuideTool[] = [
   { name: 'get_drawing_template', stage: '画图首调', description: '单次确定图类型（flowchart / swimlane / tree / topology / timeline）与连线方式（折线 / 直线 / 弧线），直接返回精简模板与规范' },
   { name: 'create_diagram', stage: '新建图', description: '仅在确定新建图表时调用一次，返回 diagramId 与浏览器直连访问 URL' },
-  { name: 'get_diagram', stage: '全图读取', description: '已知 diagramId 且需修改或排查全图结构时读取全部节点（含 title/content/keyRules/detailItems/techDetail/sourceLocation/implLocation）、连线与泳道' },
-  { name: 'search_nodes', stage: '局部检索', description: '按关键词、泳道或节点类型局部检索节点及其直接关联连线，避免大图全量读取' },
+  { name: 'get_diagram', stage: '全图读取', description: '已知 diagramId 且需修改或排查全图结构时读取全部节点（含 title/content/keyRules/detailItems/techDetail/sourceLocation/implLocation/laneId/groupId）、连线与泳道/分组（lanes/groups，含 lockMode）' },
+  { name: 'search_nodes', stage: '局部检索', description: '按关键词、泳道、分组（groupId）或节点类型局部检索节点及其直接关联连线，避免大图全量读取' },
   { name: 'get_selection', stage: '选区感知', description: '仅在用户提及当前选中节点或同事选区时读取 Awareness 实时选区' },
-  { name: 'scaffold_diagram', stage: '整图生成', description: '依据 DiagramSpec 规范生成或重渲染整图（支持五范式与节点四层分层详情：业务总述 + keyRules 关键状态直出 + detailItems 多业务拆分与专属代码定位 + 默认折叠 techDetail）' },
+  { name: 'scaffold_diagram', stage: '整图生成', description: '依据 DiagramSpec 规范生成或重渲染整图（支持五范式、四层分层详情与克制使用单层 groups 原则：主干外露、collapsed 默认展开，附带几何/语义与分组健康度软体检）' },
   { name: 'apply_ops', stage: '局部增改', description: '原子事务执行批量增量操作（add/update/delete/connect/move_to_lane/insert_between），含软体检警告' },
-  { name: 'auto_layout', stage: '智能排版', description: '触发服务端 circuit / layered / tree 自动排版并刷新未手调连线端口分布' },
+  { name: 'auto_layout', stage: '智能排版', description: '触发服务端 circuit（含单层 groups 三阶段分组排版与锁保护）/ layered / tree 自动排版并刷新未手调连线端口分布' },
   { name: 'undo_ai_batch', stage: '防冲突撤回', description: '撤回指定或最近一条活跃 AI 批次，字段级跳过并保留人类二次修改' },
 ];
 

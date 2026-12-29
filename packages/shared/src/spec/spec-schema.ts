@@ -66,7 +66,7 @@ export const diagramSpecSchema = z.object({
   edgeRouting: z.enum(['orthogonal', 'straight', 'brace']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线 / brace 弧线'),
   title: z.string().optional(),
   lanes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional().describe('swimlane 泳道有序定义列表'),
-  groups: z.array(specGroupSchema).optional().describe('可选，circuit-flow 单层平级分组容器定义列表（仅建议全图 ≥25 业务节点且含高内聚复杂子通道/独立子域时按需使用，每组宜 4~15 节点；中小图与线性阶段直接平铺，严禁全图装箱或单组套壳）'),
+  groups: z.array(specGroupSchema).optional().describe('可选，circuit-flow 单层平级分组容器定义列表（仅建议全图 ≥20 业务节点且含高内聚复杂子通道/独立子域时按需使用，每组宜 4~15 节点；中小图与线性阶段直接平铺，严禁全图装箱或单组套壳）'),
   nodes: z.array(specNodeSchema).describe('节点集合'),
   edges: z.array(specEdgeSchema).describe('连线集合'),
 }).refine((s) => s.paradigm !== 'swimlane' || Boolean(s.lanes && s.lanes.length > 0), {

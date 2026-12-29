@@ -23,4 +23,5 @@ export * from './render/constants.js';
 export * from './render/topology.js';
 export * from './render/tree-layout.js';
 export * from './render/circuit-flow-layout.js';
+export * from './render/circuit-flow-grouped.js';
 export * from './render/index.js';

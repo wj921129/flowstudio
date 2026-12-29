@@ -7,14 +7,9 @@ import {
   distributeEdgePorts,
   type FlowEdge,
   type FlowNode,
-  GROUP_HEADER_HEIGHT,
-  GROUP_MIN_HEIGHT,
-  GROUP_MIN_WIDTH,
-  GROUP_PADDING_BOTTOM,
-  GROUP_PADDING_TOP,
-  GROUP_PADDING_X,
   isAutoManagedPort,
   layoutCircuitFlowGraph,
+  layoutGroupedCircuitFlow,
   layoutTreeGraph,
   resolveNodeTitle,
   resolveNodeWorldBoxes,
@@ -188,7 +183,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
         return { paradigm, orientation, metaEdgeRouting, children, pools, lanes, groups, elkEdges };
       });
 
-      const hasGroups = graph.pools.length === 0 && graph.groups.length > 0;
+      const hasGroups = graph.pools.length === 0 && graph.lanes.length === 0 && graph.groups.length > 0;
       const defaultMode =
         graph.pools.length === 0
           ? hasGroups
@@ -314,26 +309,6 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           globalPositions.set(id, { x: box.x, y: box.y });
         }
       } else if (hasGroups) {
-        const membersByGroup = new Map<string, typeof graph.children>();
-        const freeChildren: typeof graph.children = [];
-        const nodeGroupOf = new Map<string, string | undefined>();
-        for (const child of graph.children) {
-          if (child.parentId && groupById.has(child.parentId)) {
-            nodeGroupOf.set(child.id, child.parentId);
-            const list = membersByGroup.get(child.parentId) ?? [];
-            list.push(child);
-            membersByGroup.set(child.parentId, list);
-          } else {
-            nodeGroupOf.set(child.id, undefined);
-            freeChildren.push(child);
-          }
-        }
-        const groupPacks = new Map<string, {
-          width: number;
-          height: number;
-          localPositions: Map<string, LayoutPoint>;
-          edgePlans: Map<string, CircuitEdgePlan>;
-        }>();
         for (const g of graph.groups) {
           if (g.locked || groupHasLockedChild.has(g.id)) {
             groupFrozenWarnings.push(
@@ -341,31 +316,20 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
                 ? `分组 ${g.id} 已锁定，排版保持原位`
                 : `分组 ${g.id} 含锁定子节点，排版保持原位`,
             );
-            continue;
           }
-          const members = membersByGroup.get(g.id) ?? [];
-          if (members.length === 0) {
-            groupPacks.set(g.id, {
-              width: Math.max(GROUP_MIN_WIDTH, g.width),
-              height: Math.max(GROUP_MIN_HEIGHT, g.height),
-              localPositions: new Map(),
-              edgePlans: new Map(),
-            });
-            continue;
-          }
-          const memberIds = new Set(members.map((m) => m.id));
-          const innerEdges = graph.elkEdges
-            .filter((e) => memberIds.has(e.sources[0]) && memberIds.has(e.targets[0]))
-            .map((e) => ({ from: e.sources[0], to: e.targets[0], kind: e.kind, label: e.label }));
-          const externalExitIds = new Set<string>();
-          for (const e of graph.elkEdges) {
-            if (memberIds.has(e.sources[0]) && !memberIds.has(e.targets[0])) {
-              const src = members.find((m) => m.id === e.sources[0]);
-              if (src && src.earlyExit !== true) externalExitIds.add(src.id);
-            }
-          }
-          const innerLayout = layoutCircuitFlowGraph(
-            members.map((c) => ({
+        }
+        const groupedRes = layoutGroupedCircuitFlow(
+          {
+            groups: graph.groups.map((g) => ({
+              id: g.id,
+              label: g.label,
+              width: g.width,
+              height: g.height,
+              ...((g.locked || groupHasLockedChild.has(g.id))
+                ? { fixed: { position: g.position, width: g.width, height: g.height } }
+                : {}),
+            })),
+            nodes: graph.children.map((c) => ({
               id: c.id,
               width: c.width,
               height: c.height,
@@ -374,134 +338,30 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
               role: c.role,
               attachTo: c.attachTo,
               earlyExit: c.earlyExit,
+              groupId: c.parentId,
+              fixed: c.locked ? { position: c.position, width: c.width, height: c.height } : undefined,
             })),
-            innerEdges,
-            { direction: effectiveDirection, edgeRouting: effectiveEdgeRouting, origin: { x: 0, y: 0 }, externalExitIds },
-          );
-          modeWarnings.push(...innerLayout.warnings);
-          let minX = Infinity;
-          let minY = Infinity;
-          let maxX = -Infinity;
-          let maxY = -Infinity;
-          for (const box of innerLayout.positions.values()) {
-            minX = Math.min(minX, box.x);
-            minY = Math.min(minY, box.y);
-            maxX = Math.max(maxX, box.x + box.width);
-            maxY = Math.max(maxY, box.y + box.height);
-          }
-          for (const plan of innerLayout.edgePlans.values()) {
-            for (const pt of plan.waypoints ?? []) {
-              minX = Math.min(minX, pt.x);
-              minY = Math.min(minY, pt.y);
-              maxX = Math.max(maxX, pt.x);
-              maxY = Math.max(maxY, pt.y);
-            }
-          }
-          if (!Number.isFinite(minX)) {
-            minX = 0;
-            minY = 0;
-            maxX = 0;
-            maxY = 0;
-          }
-          const offsetX = GROUP_PADDING_X - minX;
-          const offsetY = GROUP_HEADER_HEIGHT + GROUP_PADDING_TOP - minY;
-          const localPositions = new Map<string, LayoutPoint>();
-          for (const [id, box] of innerLayout.positions) {
-            localPositions.set(id, { x: box.x + offsetX, y: box.y + offsetY });
-          }
-          const innerPlans = new Map<string, CircuitEdgePlan>();
-          for (const [key, plan] of innerLayout.edgePlans) {
-            innerPlans.set(key, {
-              ...plan,
-              ...(plan.waypoints ? { waypoints: plan.waypoints.map((pt) => ({ x: pt.x + offsetX, y: pt.y + offsetY })) } : {}),
-            });
-          }
-          groupPacks.set(g.id, {
-            width: Math.max(GROUP_MIN_WIDTH, maxX - minX + GROUP_PADDING_X * 2),
-            height: Math.max(GROUP_MIN_HEIGHT, GROUP_HEADER_HEIGHT + GROUP_PADDING_TOP + (maxY - minY) + GROUP_PADDING_BOTTOM),
-            localPositions,
-            edgePlans: innerPlans,
-          });
+            edges: graph.elkEdges.map((e) => ({ from: e.sources[0], to: e.targets[0], kind: e.kind, label: e.label })),
+          },
+          {
+            direction: effectiveDirection,
+            edgeRouting: effectiveEdgeRouting,
+            origin: { x: 50, y: 50 },
+            preserveEmptyGroups: true,
+          },
+        );
+        modeWarnings.push(...groupedRes.warnings);
+        for (const [gid, box] of groupedRes.groupBoxes) {
+          groupUpdates.set(gid, { x: box.x, y: box.y, width: box.width, height: box.height });
         }
-        const superNodes = [
-          ...graph.groups.map((g) => {
-            const pack = groupPacks.get(g.id);
-            const isFrozen = g.locked || groupHasLockedChild.has(g.id);
-            return {
-              id: g.id,
-              width: pack?.width ?? g.width,
-              height: pack?.height ?? g.height,
-              type: 'group',
-              label: g.label,
-              role: 'main',
-              ...(isFrozen ? { fixed: { position: g.position, width: g.width, height: g.height } } : {}),
-            };
-          }),
-          ...freeChildren.map((c) => ({
-            id: c.id,
-            width: c.width,
-            height: c.height,
-            type: c.type,
-            label: c.label,
-            role: c.role,
-            attachTo: c.attachTo,
-            earlyExit: c.earlyExit,
-            fixed: c.locked ? { position: c.position, width: c.width, height: c.height } : undefined,
-          })),
-        ];
-        const superEdgeMap = new Map<string, { from: string; to: string; kind?: string; label?: string }>();
-        for (const e of graph.elkEdges) {
-          const sf = nodeGroupOf.get(e.sources[0]) ?? e.sources[0];
-          const st = nodeGroupOf.get(e.targets[0]) ?? e.targets[0];
-          if (sf === st) continue;
-          const key = `${sf}|${st}|${e.kind ?? 'next'}`;
-          if (!superEdgeMap.has(key)) superEdgeMap.set(key, { from: sf, to: st, kind: e.kind, label: e.label });
+        for (const [id, local] of groupedRes.memberLocalPositions) {
+          groupLocalChildPositions.set(id, { x: local.x, y: local.y });
         }
-        const outerLayout = layoutCircuitFlowGraph(superNodes, [...superEdgeMap.values()], {
-          direction: effectiveDirection,
-          edgeRouting: effectiveEdgeRouting,
-          origin: { x: 50, y: 50 },
-        });
-        modeWarnings.push(...outerLayout.warnings);
-        for (const g of graph.groups) {
-          const pack = groupPacks.get(g.id);
-          const pos = outerLayout.positions.get(g.id);
-          if (!pack || !pos) continue;
-          groupUpdates.set(g.id, { x: pos.x, y: pos.y, width: pack.width, height: pack.height });
-          for (const [id, local] of pack.localPositions) groupLocalChildPositions.set(id, local);
+        for (const [id, box] of groupedRes.freePositions) {
+          globalPositions.set(id, { x: box.x, y: box.y });
         }
-        for (const c of freeChildren) {
-          const pos = outerLayout.positions.get(c.id);
-          if (pos) globalPositions.set(c.id, { x: pos.x, y: pos.y });
-        }
-        for (const e of graph.elkEdges) {
-          const source = e.sources[0];
-          const target = e.targets[0];
-          const kind = e.kind ?? 'next';
-          const edgeKey = `${source}|${target}|${kind}`;
-          const fg = nodeGroupOf.get(source);
-          const tg = nodeGroupOf.get(target);
-          if (fg && fg === tg) {
-            const pack = groupPacks.get(fg);
-            const groupWorld = outerLayout.positions.get(fg);
-            const plan = pack?.edgePlans.get(edgeKey);
-            if (!plan || !groupWorld) continue;
-            circuitEdgePlans.set(edgeKey, {
-              ...plan,
-              ...(plan.waypoints ? { waypoints: plan.waypoints.map((pt) => ({ x: pt.x + groupWorld.x, y: pt.y + groupWorld.y })) } : {}),
-            });
-          } else {
-            const sf = fg ?? source;
-            const st = tg ?? target;
-            const plan = outerLayout.edgePlans.get(`${sf}|${st}|${kind}`);
-            if (!plan) continue;
-            circuitEdgePlans.set(edgeKey, {
-              sourceHandle: plan.sourceHandle,
-              targetHandle: plan.targetHandle,
-              routingType: plan.routingType,
-            });
-          }
-        }
+        for (const [key, plan] of groupedRes.innerEdgePlans) circuitEdgePlans.set(key, plan);
+        for (const [key, plan] of groupedRes.outerEdgePlans) circuitEdgePlans.set(key, plan);
       } else if (activeMode === 'circuit') {
         const circuitRes = layoutCircuitFlowGraph(
           graph.children.map((c) => ({

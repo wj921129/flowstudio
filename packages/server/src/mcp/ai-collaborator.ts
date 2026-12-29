@@ -134,6 +134,7 @@ export class AiCollaborator {
           position: pos,
           ...(typeof width === 'number' ? { width } : {}),
           ...(typeof height === 'number' ? { height } : {}),
+          lockMode: getNodeLockMode(nodeMap),
         });
       } else {
         nodes.push({

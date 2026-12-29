@@ -49,7 +49,7 @@ export function inspectDiagramSemantics(
     businessNodes.push({ id, type, label, parentId });
   });
 
-  if (businessNodes.length === 0) return warnings;
+  if (businessNodes.length === 0 && !flowNodes.some((n) => n.type === 'group')) return warnings;
 
   const connectedIds = new Set<string>();
   const outEdgesBySource = new Map<string, Array<{ label: string; kind?: string; target?: string }>>();
@@ -306,7 +306,7 @@ export function inspectDiagramSemantics(
       }
     }
     const hasCollapsedGroup = groupNodes.some((g) => g.isCollapsed);
-    if (businessNodes.length < 18) {
+    if (businessNodes.length < 20) {
       warnings.push(`当前图仅 ${businessNodes.length} 个业务节点却使用了 ${groupNodes.length} 个分组，中小规模流程建议直接平铺展示以保持全景直观，无需使用 groups 分组`);
     }
     if (businessNodes.length >= 10) {
@@ -333,8 +333,12 @@ export function inspectDiagramSemantics(
     const lowCohesionGroups: string[] = [];
     for (const g of groupNodes) {
       const members = membersByGroup.get(g.id) ?? [];
-      if (members.length >= 1 && members.length <= 2) {
-        tinyGroups.push(`${g.label}(${g.id})[${members.length}节点]`);
+      if (members.length <= 2) {
+        tinyGroups.push(
+          members.length === 0
+            ? `${g.label}(${g.id})[空分组]`
+            : `${g.label}(${g.id})[${members.length}节点]`,
+        );
       }
       if (members.length >= 2) {
         const memberSet = new Set(members.map((m) => m.id));
@@ -354,7 +358,7 @@ export function inspectDiagramSemantics(
       }
     }
     if (tinyGroups.length > 0) {
-      warnings.push(`检测到碎片化分组: ${tinyGroups.slice(0, 5).join('、')}${tinyGroups.length > 5 ? ` 等 ${tinyGroups.length} 个` : ''} 仅含 1~2 个业务节点，分组粒度过细，建议取消分组改为顶层节点`);
+      warnings.push(`检测到碎片化或空分组: ${tinyGroups.slice(0, 5).join('、')}${tinyGroups.length > 5 ? ` 等 ${tinyGroups.length} 个` : ''} 仅含 0~2 个业务节点，分组粒度过细或为空壳，建议取消分组改为顶层节点或清理空分组`);
     }
     if (lowCohesionGroups.length > 0) {
       warnings.push(`检测到低内聚分组: ${lowCohesionGroups.slice(0, 3).join('、')}${lowCohesionGroups.length > 3 ? ` 等 ${lowCohesionGroups.length} 个` : ''} 跨组连线多于组内连线，建议按独立子通道边界重新划分或取消分组`);

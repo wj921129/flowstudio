@@ -79,7 +79,7 @@ function buildRules(type: DrawingTemplateType, routing: SpecEdgeRouting, orienta
         dirRule,
         '唯一入口与出口共主轴；单边守卫/throw/return 节点标 earlyExit:true（主流程直下、早退与判断同行向左右直线延伸）。',
         '平级多路分叉标 kind:"branch" 自动居中对称横展并在汇合点回归主轴（同级支线 ≥ 4 条时自动拉长纵距并优先以 brace 弧线分流/汇合）；循环回退标 kind:"loop"；跨段跳过标 kind:"jump"（自动按目标相对方位选最短无障碍侧廊）；附注用 type:"comment" + attachTo + kind:"annotate"。',
-        '单层 groups 克制原则（四不原则）：仅在 ≥25 业务节点且含高内聚复杂支线/独立子域时按需声明 groups（id/title/summary/collapsed/headerColor，每组宜 4~15 节点、跨组边少）；① 中小图（<25 节点）直接平铺不用 groups；② 入口、主干核心步骤、顶层路由 decision、关键汇合与出口必须留在画布顶层（不填 groupId），严禁全图装箱或单组套壳；③ 纯线性阶段不切盒；④ collapsed 默认 false 展开分区，仅 ≥35 节点或含多个高密度并行子通道时按需设 collapsed:true 配合画中画展开。',
+        '单层 groups 克制原则（四不原则）：仅在 ≥20 业务节点且含高内聚复杂支线/独立子域时按需声明 groups（id/title/summary/collapsed/headerColor，每组宜 4~15 节点、跨组边少）；① 中小图（<20 节点）直接平铺不用 groups；② 入口、主干核心步骤、顶层路由 decision、关键汇合与出口必须留在画布顶层（不填 groupId），严禁全图装箱或单组套壳；③ 纯线性阶段不切盒；④ collapsed 默认 false 展开分区，仅 ≥35 节点或含多个高密度并行子通道时按需设 collapsed:true 配合画中画展开。',
         ...COMMON_RULES,
       ];
     case 'swimlane':

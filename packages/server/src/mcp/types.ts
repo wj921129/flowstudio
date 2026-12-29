@@ -28,6 +28,7 @@ export interface McpInsertNodeSpec {
   sourceLocation?: string;
   implLocation?: string;
   laneId?: string;
+  groupId?: string;
   style?: Record<string, unknown>;
 }
 
@@ -72,6 +73,7 @@ export interface CompactDiagram {
     position: { x: number; y: number };
     width?: number;
     height?: number;
+    lockMode?: 'none' | 'position' | 'full';
   }>;
   nodes: Array<{
     id: string;
