@@ -33,8 +33,8 @@ export const mcpOpSchema = z.discriminatedUnion('op', [
     keyRules: z.array(nodeKeyRuleSchema).max(12).optional().describe('可选关键状态/判断/阈值摘要（默认直接展示）'),
     detailItems: z.array(nodeDetailItemSchema).max(20).optional().describe('可选同一原子步骤内的同构校验/规则明细列表（每条可绑专属代码位置；改变走向或主体分流的判断须拆为独立 decision 节点）'),
     techDetail: z.string().max(10000).optional().describe('可选开发实现细节（方法名、字段条件、SQL、错误码等，浮窗默认折叠）'),
-    sourceLocation: z.string().max(1000).optional().describe('可选主源码位置，仅保留纯文件名:行号（支持“业务标签|文件名:行号”逗号分隔）'),
-    implLocation: z.string().max(1000).optional().describe('可选底层实现/XML 位置，纯文件名:行号（支持“业务标签|文件名:行号”逗号分隔）'),
+    sourceLocation: z.string().max(1000).optional().describe('可选主源码位置，仅保留纯文件名:行号（同类多处行号须逐条写全文件名:行号，支持“业务标签|文件名:行号”逗号分隔）'),
+    implLocation: z.string().max(1000).optional().describe('可选底层实现/XML 位置，纯文件名:行号（同类多处行号须逐条写全文件名:行号，支持“业务标签|文件名:行号”逗号分隔）'),
     id: z.string().min(1).optional(),
     laneId: z.string().min(1).optional(),
     groupId: z.string().min(1).optional(),
@@ -186,6 +186,7 @@ export const autoLayoutInputSchema = z.object({
   direction: z.enum(['RIGHT', 'DOWN']).optional().describe('排版方向：DOWN (纵向默认) 或 RIGHT (横向)'),
   mode: z.enum(['circuit', 'layered', 'tree']).optional().describe('排版模式：circuit (电路控制流) / layered (ELK分层) / tree (树状纯直线)'),
   edgeRouting: z.enum(EDGE_ROUTING_TYPES).optional().describe('可选覆盖连线路由：orthogonal 正交折线 / straight 纯直线 / brace 弧线；省略则自动保留原图路由'),
+  adaptiveEdgeLabels: z.boolean().optional().describe('是否启用长连线标签自适应换行与增距（默认沿用图表配置或 true）'),
   agentName: z.string().optional(),
 });
 

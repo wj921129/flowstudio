@@ -50,6 +50,7 @@ export interface DiagramSpec {
   paradigm: Paradigm;
   orientation?: SwimlaneOrientation;
   edgeRouting?: SpecEdgeRouting;
+  adaptiveEdgeLabels?: boolean;
   title?: string;
   lanes?: Array<{ id: string; label: string }>;
   groups?: SpecGroup[];

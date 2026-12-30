@@ -422,7 +422,7 @@ export function refreshPoolOrientationEdges(
   const lockedTargetEdgeIds = new Set<string>();
   const prepared = edges.map((edge) => {
     const touchesPool = memberIds.has(edge.source) || memberIds.has(edge.target);
-    if (!touchesPool) {
+    if (!touchesPool || edge.data?.manualRoute === true) {
       fixedEdgeIds.add(edge.id);
       return edge;
     }

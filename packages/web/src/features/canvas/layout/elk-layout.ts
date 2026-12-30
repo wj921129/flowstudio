@@ -86,7 +86,7 @@ function refreshLayoutEdgePorts(
   const planById = new Map<string, CircuitEdgePlan>();
   const targetRoutingById = new Map<string, SpecEdgeRouting>();
   const prepared = edges.map((edge) => {
-    if (nodeLocked.get(edge.source) || nodeLocked.get(edge.target)) {
+    if (nodeLocked.get(edge.source) || nodeLocked.get(edge.target) || edge.data?.manualRoute === true) {
       fixedEdgeIds.add(edge.id);
       return edge;
     }

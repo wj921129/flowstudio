@@ -444,4 +444,50 @@ describe('双层节点结构 (title + content) 与按需详情交互', () => {
     );
     expect(flowCanvasCode).toMatch(/<NodeContentPopover[\s\S]*?nodesOverride=\{displayNodes\}/);
   });
+
+  it('NodeContentPopover 对同类多行省略写法每一行均渲染完整类名并支持独立复制', () => {
+    const node = makeNode('dup-file', {
+      title: '订单校验',
+      content: '校验多处约束。',
+      sourceLocation: 'OrderService.java:10, 25-30',
+    });
+    const containerRef = { current: null };
+    useFlowStore.setState({ nodes: [node] });
+    useFlowStore.getState().openContentPopover('dup-file');
+    const html = renderToStaticMarkup(React.createElement(NodeContentPopover, { containerRef }));
+    expect(html).toContain('data-copy-text="OrderService.java:10"');
+    expect(html).toContain('data-copy-text="OrderService.java:25-30"');
+    expect(html.match(/>OrderService\.java</g)?.length).toBe(2);
+  });
+
+  it('PropertyPanel 选中已手动固定或带折点连线时展示「恢复自动走线」按钮', () => {
+    const n1 = makeNode('n1', { title: '节点1' });
+    const n2 = makeNode('n2', { title: '节点2' });
+    useFlowStore.setState({
+      nodes: [n1, n2],
+      edges: [{ id: 'e-auto', source: 'n1', target: 'n2', type: 'orthogonal', data: { routingType: 'orthogonal' } }],
+      selectedNodeIds: [],
+      selectedEdgeId: 'e-auto',
+      activeTool: 'select',
+      isSpacePanning: false,
+    });
+    const autoHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(autoHtml).not.toContain('aria-label="恢复自动走线"');
+
+    useFlowStore.setState({
+      edges: [
+        {
+          id: 'e-manual',
+          source: 'n1',
+          target: 'n2',
+          type: 'orthogonal',
+          data: { routingType: 'orthogonal', manualRoute: true, waypoints: [{ x: 100, y: 100 }] },
+        },
+      ],
+      selectedEdgeId: 'e-manual',
+    });
+    const manualHtml = renderToStaticMarkup(React.createElement(PropertyPanel));
+    expect(manualHtml).toContain('aria-label="恢复自动走线"');
+    expect(manualHtml).toContain('恢复自动走线');
+  });
 });

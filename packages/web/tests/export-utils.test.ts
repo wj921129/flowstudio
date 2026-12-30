@@ -328,4 +328,27 @@ describe('export-utils: Pure Vector SVG & High-Fidelity 9-Node Geometry', () => 
     expect(svg).toContain('<path d="M 160 130 L ');
     expect(svg).not.toContain('777');
   });
+
+  it('generateDiagramSvg 对多行 \\n 连线标签输出多个 tspan 并自适应背景框高度', () => {
+    const nodes: FlowNode[] = [
+      { id: 'a', type: 'process', position: { x: 40, y: 40 }, width: 140, height: 60, data: { label: '上游', type: 'process' } },
+      { id: 'b', type: 'process', position: { x: 40, y: 220 }, width: 140, height: 60, data: { label: '下游', type: 'process' } },
+    ];
+    const edges: FlowEdge[] = [
+      {
+        id: 'e-ml',
+        source: 'a',
+        target: 'b',
+        sourceHandle: 'bottom',
+        targetHandle: 'top',
+        type: 'orthogonal',
+        data: { label: '第一行条件\n第二行条件' },
+      },
+    ];
+    const svg = generateDiagramSvg(nodes, edges, '多行标签SVG');
+    expect(svg.match(/<tspan /g)?.length).toBe(2);
+    const rectMatch = svg.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="(\d+(?:\.\d+)?)" rx="4"/);
+    expect(rectMatch).not.toBeNull();
+    expect(Number(rectMatch![1])).toBeGreaterThanOrEqual(36);
+  });
 });

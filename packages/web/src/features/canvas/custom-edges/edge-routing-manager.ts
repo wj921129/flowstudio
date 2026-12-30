@@ -1,6 +1,15 @@
 import React from 'react';
-import type { FlowNode, XYPosition, Dimensions } from '@flowstudio/shared';
 import {
+  extractOrthoSegment,
+  hasParallelTrackConflict,
+  PARALLEL_TRACK_SPACING,
+  type FlowNode,
+  type OrthoSegment,
+  type XYPosition,
+  type Dimensions,
+} from '@flowstudio/shared';
+import {
+  checkPathCollidesWithObstacles,
   findObstacleAvoidingPath,
   findSafeLabelPosition,
   type ObstacleBox,
@@ -30,6 +39,7 @@ export interface RouteEdgeParams {
   sourceNodeId?: string;
   targetNodeId?: string;
   manualWaypoints?: XYPosition[];
+  manualRoute?: boolean;
   label?: string;
   labelSize?: Dimensions;
 }
@@ -67,6 +77,7 @@ export class EdgeRoutingManager {
   private edgeCacheKeys = new Map<string, string>();
   private edgeCellKeys = new Map<string, string[]>();
   private cellToEdgeIds = new Map<string, Set<string>>();
+  private autoRoutedEdges = new Set<string>();
   private rafScheduled = false;
   private pendingCallbacks = new Set<() => void>();
 
@@ -124,6 +135,28 @@ export class EdgeRoutingManager {
       this.edgeCacheKeys.delete(edgeId);
     }
     this.removeEdgeFromCellIndex(edgeId);
+  }
+
+  private evictNeighborAutoCaches(edgeId: string, cellKeys?: readonly string[]): void {
+    const keys = cellKeys ?? this.edgeCellKeys.get(edgeId);
+    if (!keys || keys.length === 0) return;
+    const dirtyCells = new Set<string>();
+    this.markDirtyCells([...keys], dirtyCells);
+    const affected = new Set<string>();
+    for (const cKey of dirtyCells) {
+      const set = this.cellToEdgeIds.get(cKey);
+      if (!set) continue;
+      for (const otherId of set) {
+        if (otherId !== edgeId && this.autoRoutedEdges.has(otherId)) affected.add(otherId);
+      }
+    }
+    for (const otherId of affected) {
+      const k = this.edgeCacheKeys.get(otherId);
+      if (k !== undefined) {
+        this.routeCache.delete(k);
+        this.edgeCacheKeys.delete(otherId);
+      }
+    }
   }
 
   private registerEdgeCellIndex(edgeId: string, source: XYPosition, target: XYPosition, waypoints: XYPosition[]): void {
@@ -397,18 +430,28 @@ export class EdgeRoutingManager {
     const sig = segments
       .map((s) => `${Math.round(s.start.x * 10)},${Math.round(s.start.y * 10)}->${Math.round(s.end.x * 10)},${Math.round(s.end.y * 10)}`)
       .join('|');
-    if (this.edgeSegmentSignatures.get(edgeId) === sig) return;
+    const prevSig = this.edgeSegmentSignatures.get(edgeId);
+    if (prevSig === sig) return;
     this.edgeSegmentSignatures.set(edgeId, sig);
     this.edgeSegmentsMap.set(edgeId, segments);
+    if (prevSig !== undefined) {
+      this.evictNeighborAutoCaches(edgeId);
+    }
     this.invalidateOverlaps();
   }
 
   unregisterEdge(edgeId: string): void {
+    const oldCells = this.edgeCellKeys.get(edgeId) ? [...this.edgeCellKeys.get(edgeId)!] : undefined;
+    const hadSegments = this.edgeSegmentsMap.has(edgeId);
     this.removeEdgeHorizontalBuckets(edgeId);
     this.edgeHorizontalSegments.delete(edgeId);
     this.evictEdgeRouteCache(edgeId);
+    this.autoRoutedEdges.delete(edgeId);
     this.lastEdgeOverlapSig.delete(edgeId);
-    if (this.edgeSegmentsMap.has(edgeId)) {
+    if (oldCells && hadSegments) {
+      this.evictNeighborAutoCaches(edgeId, oldCells);
+    }
+    if (hadSegments) {
       this.edgeSegmentsMap.delete(edgeId);
       this.edgeSegmentSignatures.delete(edgeId);
       this.invalidateOverlaps();
@@ -504,6 +547,89 @@ export class EdgeRoutingManager {
     }
   }
 
+  private nudgeAutoParallelWaypoints(
+    edgeId: string,
+    source: XYPosition,
+    target: XYPosition,
+    waypoints: XYPosition[],
+    candidateObstacles: ObstacleBox[],
+    sourceNodeId?: string,
+    targetNodeId?: string,
+  ): XYPosition[] {
+    if (waypoints.length < 2) return waypoints;
+    const workWps = waypoints.map((p) => ({ x: p.x, y: p.y }));
+    const pts = [source, ...workWps, target];
+    const pad = PARALLEL_TRACK_SPACING * 4;
+    let minX = pts[0].x;
+    let maxX = pts[0].x;
+    let minY = pts[0].y;
+    let maxY = pts[0].y;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const neighborIds = new Set<string>();
+    const cellKeys = this.getCellKeysForBox(minX - pad, minY - pad, maxX - minX + pad * 2, maxY - minY + pad * 2);
+    for (const key of cellKeys) {
+      const set = this.cellToEdgeIds.get(key);
+      if (!set) continue;
+      for (const otherId of set) {
+        if (otherId !== edgeId) neighborIds.add(otherId);
+      }
+    }
+    const otherSegs: OrthoSegment[] = [];
+    for (const otherId of neighborIds) {
+      const segs = this.edgeSegmentsMap.get(otherId);
+      if (!segs) continue;
+      for (const s of segs) {
+        const os = extractOrthoSegment(s.start, s.end, 2);
+        if (os) otherSegs.push(os);
+      }
+    }
+    if (otherSegs.length === 0) return waypoints;
+
+    const minSpacing = Math.max(12, PARALLEL_TRACK_SPACING - 2);
+    const solidOthers = candidateObstacles.filter(
+      (o) => !o.isLane && o.id !== sourceNodeId && o.id !== targetNodeId,
+    );
+    const offsets = [
+      PARALLEL_TRACK_SPACING,
+      -PARALLEL_TRACK_SPACING,
+      PARALLEL_TRACK_SPACING * 2,
+      -PARALLEL_TRACK_SPACING * 2,
+      PARALLEL_TRACK_SPACING * 3,
+      -PARALLEL_TRACK_SPACING * 3,
+    ];
+    let changed = false;
+    for (let segIdx = 1; segIdx <= workWps.length - 1; segIdx++) {
+      const seg = extractOrthoSegment(pts[segIdx], pts[segIdx + 1], 2);
+      if (!seg || !hasParallelTrackConflict(seg, otherSegs, minSpacing, 4)) continue;
+      for (const off of offsets) {
+        const candCoord = Math.round(seg.coord + off);
+        if (hasParallelTrackConflict({ ...seg, coord: candCoord }, otherSegs, minSpacing, 4)) continue;
+        const candWps = workWps.map((p) => ({ x: p.x, y: p.y }));
+        if (seg.axis === 'h') {
+          candWps[segIdx - 1].y = candCoord;
+          candWps[segIdx].y = candCoord;
+        } else {
+          candWps[segIdx - 1].x = candCoord;
+          candWps[segIdx].x = candCoord;
+        }
+        if (!checkPathCollidesWithObstacles([source, ...candWps, target], solidOthers, 4)) {
+          workWps[segIdx - 1] = candWps[segIdx - 1];
+          workWps[segIdx] = candWps[segIdx];
+          pts[segIdx] = workWps[segIdx - 1];
+          pts[segIdx + 1] = workWps[segIdx];
+          changed = true;
+          break;
+        }
+      }
+    }
+    return changed ? workWps : waypoints;
+  }
+
   routeEdge(params: RouteEdgeParams): ComputedEdgeRoute {
     const {
       id,
@@ -514,12 +640,13 @@ export class EdgeRoutingManager {
       sourceNodeId,
       targetNodeId,
       manualWaypoints,
+      manualRoute,
       label,
       labelSize,
     } = params;
 
     const manualKey = manualWaypoints ? JSON.stringify(manualWaypoints) : '';
-    const cacheKey = `${id}:${source.x},${source.y}:${target.x},${target.y}:${sourcePosition}:${targetPosition}:${manualKey}:${label ?? ''}`;
+    const cacheKey = `${id}:${source.x},${source.y}:${target.x},${target.y}:${sourcePosition}:${targetPosition}:${manualRoute ? '1' : '0'}:${manualKey}:${label ?? ''}:${labelSize ? `${labelSize.width}x${labelSize.height}` : ''}`;
 
     const cached = this.routeCache.get(cacheKey);
     if (cached) return cached;
@@ -551,10 +678,37 @@ export class EdgeRoutingManager {
     const candidateObstacles = this.getCandidateObstacles(source, target, 240, extraIds);
 
     let waypoints: XYPosition[];
-    if (manualWaypoints && manualWaypoints.length > 0) {
+    let isAutoNudged = false;
+    if (manualRoute) {
+      this.autoRoutedEdges.delete(id);
+      if (manualWaypoints && manualWaypoints.length > 0) {
+        waypoints = ensureOrthogonalWaypoints(source, target, manualWaypoints, sourcePosition, targetPosition);
+      } else if (Math.abs(source.x - target.x) < 1 || Math.abs(source.y - target.y) < 1) {
+        waypoints = [];
+      } else {
+        const sHoriz = sourcePosition === 'left' || sourcePosition === 'right';
+        const tHoriz = targetPosition === 'left' || targetPosition === 'right';
+        if (sHoriz && tHoriz) {
+          const midX = Math.round((source.x + target.x) / 2);
+          waypoints = [
+            { x: midX, y: source.y },
+            { x: midX, y: target.y },
+          ];
+        } else if (!sHoriz && !tHoriz) {
+          const midY = Math.round((source.y + target.y) / 2);
+          waypoints = [
+            { x: source.x, y: midY },
+            { x: target.x, y: midY },
+          ];
+        } else {
+          waypoints = sHoriz ? [{ x: target.x, y: source.y }] : [{ x: source.x, y: target.y }];
+        }
+      }
+    } else if (manualWaypoints && manualWaypoints.length > 0) {
+      this.autoRoutedEdges.delete(id);
       waypoints = ensureOrthogonalWaypoints(source, target, manualWaypoints, sourcePosition, targetPosition);
     } else {
-      waypoints = findObstacleAvoidingPath(
+      const rawAutoWaypoints = findObstacleAvoidingPath(
         source,
         target,
         sourcePosition,
@@ -562,6 +716,18 @@ export class EdgeRoutingManager {
         candidateObstacles,
         { sourceNodeId, targetNodeId, selfContainerIds, padding: 14 }
       );
+      waypoints = this.nudgeAutoParallelWaypoints(
+        id,
+        source,
+        target,
+        rawAutoWaypoints,
+        candidateObstacles,
+        sourceNodeId,
+        targetNodeId,
+      );
+      isAutoNudged = waypoints !== rawAutoWaypoints;
+      if (isAutoNudged) this.autoRoutedEdges.add(id);
+      else this.autoRoutedEdges.delete(id);
     }
 
     const { segments, labelPosition: defaultLabelPos } = buildWaypointPath(source, target, waypoints);
@@ -627,6 +793,7 @@ export class EdgeRoutingManager {
     this.edgeCacheKeys.clear();
     this.edgeCellKeys.clear();
     this.cellToEdgeIds.clear();
+    this.autoRoutedEdges.clear();
     this.pendingCallbacks.clear();
     this.rafScheduled = false;
     this.obstaclesVersion = 0;

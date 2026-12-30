@@ -1022,6 +1022,22 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ className = '' }) 
                 </div>
               </div>
 
+              {(selectedEdge.data?.manualRoute || (selectedEdge.data?.waypoints?.length ?? 0) > 0) && (
+                <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[var(--fs-bg)] border border-[var(--fs-border)]">
+                  <span className="text-[11px] text-[var(--fs-text-muted)]">
+                    {selectedEdge.data?.manualRoute ? '已固定手动路线' : '含自定义折点'}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="恢复自动走线"
+                    onClick={() => updateEdgeData(selectedEdge.id, { waypoints: undefined, manualRoute: undefined })}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-medium text-[var(--fs-primary)] hover:bg-[var(--fs-surface)] border border-[var(--fs-primary)]/30 transition-colors cursor-pointer shrink-0"
+                  >
+                    恢复自动走线
+                  </button>
+                </div>
+              )}
+
               <PaletteColorPicker
                 label="线条颜色"
                 currentValue={selectedEdge.data?.style?.strokeColor}

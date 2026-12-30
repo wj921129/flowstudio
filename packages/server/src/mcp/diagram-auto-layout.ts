@@ -3,7 +3,10 @@ import type ELK from 'elkjs/lib/elk.bundled.js';
 import {
   type AiBatchEntityDiff,
   alignWaypointsToAnchors,
+  assignParallelEdgeTracks,
   type CircuitEdgePlan,
+  computeCorridorBudget,
+  computeEdgeLabelGapRequirement,
   distributeEdgePorts,
   type FlowEdge,
   type FlowNode,
@@ -11,6 +14,7 @@ import {
   layoutCircuitFlowGraph,
   layoutGroupedCircuitFlow,
   layoutTreeGraph,
+  PARALLEL_TRACK_SPACING,
   resolveNodeTitle,
   resolveNodeWorldBoxes,
   type SpecEdgeRouting,
@@ -48,6 +52,7 @@ export interface AutoLayoutInput {
   direction?: 'RIGHT' | 'DOWN';
   mode?: 'circuit' | 'layered' | 'tree';
   edgeRouting?: 'orthogonal' | 'straight' | 'brace';
+  adaptiveEdgeLabels?: boolean;
   agentName?: string;
 }
 
@@ -71,6 +76,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
         const paradigm = metaMap.get('paradigm') as string | undefined;
         const orientation = metaMap.get('orientation') as string | undefined;
         const metaEdgeRouting = metaMap.get('edgeRouting') as 'orthogonal' | 'straight' | 'brace' | undefined;
+        const metaAdaptiveEdgeLabels = metaMap.get('adaptiveEdgeLabels') as boolean | undefined;
         const children: Array<{
           id: string;
           type: string;
@@ -180,9 +186,10 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
             });
           }
         });
-        return { paradigm, orientation, metaEdgeRouting, children, pools, lanes, groups, elkEdges };
+        return { paradigm, orientation, metaEdgeRouting, metaAdaptiveEdgeLabels, children, pools, lanes, groups, elkEdges };
       });
 
+      const adaptiveEdgeLabels = input.adaptiveEdgeLabels ?? (graph.metaAdaptiveEdgeLabels === false ? false : true);
       const hasGroups = graph.pools.length === 0 && graph.lanes.length === 0 && graph.groups.length > 0;
       const defaultMode =
         graph.pools.length === 0
@@ -286,6 +293,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
       const globalPositions = new Map<string, LayoutPoint>();
       let treeBackEdgeKeys = new Set<string>();
       let circuitEdgePlans = new Map<string, CircuitEdgePlan>();
+      let formattedLabels = new Map<string, string>();
       const groupUpdates = new Map<string, { x: number; y: number; width: number; height: number }>();
       const groupLocalChildPositions = new Map<string, LayoutPoint>();
       const groupFrozenWarnings: string[] = [];
@@ -300,8 +308,8 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
             attachTo: c.attachTo,
             fixed: c.locked ? { position: c.position, width: c.width, height: c.height } : undefined,
           })),
-          graph.elkEdges.map((e) => ({ from: e.sources[0], to: e.targets[0], kind: e.kind })),
-          { origin: { x: 50, y: 50 }, direction: effectiveDirection },
+          graph.elkEdges.map((e) => ({ from: e.sources[0], to: e.targets[0], kind: e.kind, label: e.label })),
+          { origin: { x: 50, y: 50 }, direction: effectiveDirection, adaptiveEdgeLabels },
         );
         modeWarnings.push(...treeRes.warnings);
         treeBackEdgeKeys = treeRes.backEdgeKeys;
@@ -346,6 +354,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           {
             direction: effectiveDirection,
             edgeRouting: effectiveEdgeRouting,
+            adaptiveEdgeLabels,
             origin: { x: 50, y: 50 },
             preserveEmptyGroups: true,
           },
@@ -362,6 +371,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
         }
         for (const [key, plan] of groupedRes.innerEdgePlans) circuitEdgePlans.set(key, plan);
         for (const [key, plan] of groupedRes.outerEdgePlans) circuitEdgePlans.set(key, plan);
+        formattedLabels = groupedRes.formattedLabels;
       } else if (activeMode === 'circuit') {
         const circuitRes = layoutCircuitFlowGraph(
           graph.children.map((c) => ({
@@ -379,23 +389,45 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           {
             direction: effectiveDirection,
             edgeRouting: effectiveEdgeRouting,
+            adaptiveEdgeLabels,
             origin: { x: 50, y: 50 },
           },
         );
         modeWarnings.push(...circuitRes.warnings);
         circuitEdgePlans = circuitRes.edgePlans;
+        formattedLabels = circuitRes.formattedLabels;
         for (const [id, box] of circuitRes.positions) {
           globalPositions.set(id, { x: box.x, y: box.y });
         }
       } else {
         const layoutEdges = graph.elkEdges.filter((e) => e.kind !== 'loop' && e.kind !== 'annotate');
+        const mainAxis: 'vertical' | 'horizontal' = effectiveDirection === 'RIGHT' ? 'horizontal' : 'vertical';
+        let maxEdgeLabelSpan = 0;
+        const outDegMap = new Map<string, number>();
+        const inDegMap = new Map<string, number>();
+        for (const e of layoutEdges) {
+          const s = e.sources[0];
+          const t = e.targets[0];
+          outDegMap.set(s, (outDegMap.get(s) ?? 0) + 1);
+          inDegMap.set(t, (inDegMap.get(t) ?? 0) + 1);
+          if (adaptiveEdgeLabels && e.label) {
+            const req = computeEdgeLabelGapRequirement(e.label, mainAxis);
+            formattedLabels.set(`${s}|${t}|${e.kind ?? 'next'}`, req.text);
+            maxEdgeLabelSpan = Math.max(maxEdgeLabelSpan, req.requiredSpan);
+          }
+        }
+        const maxFan = Math.max(1, ...outDegMap.values(), ...inDegMap.values());
+        const layerSpacing = computeCorridorBudget(maxFan, maxEdgeLabelSpan, 80, PARALLEL_TRACK_SPACING);
+        const nodeSpacing = Math.max(60, Math.min(140, 60 + Math.max(0, maxFan - 2) * 14));
         const layoutRes = await ctx.elkInstance.layout({
           id: 'root',
           layoutOptions: {
             'elk.algorithm': 'layered',
             'elk.direction': effectiveDirection,
-            'elk.spacing.nodeNode': '60',
-            'elk.layered.spacing.nodeNodeBetweenLayers': '80',
+            'elk.spacing.nodeNode': String(nodeSpacing),
+            'elk.layered.spacing.nodeNodeBetweenLayers': String(layerSpacing),
+            'elk.spacing.edgeEdge': '16',
+            'elk.spacing.edgeNode': '20',
             'elk.edgeRouting': 'ORTHOGONAL',
             'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
             'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
@@ -701,7 +733,7 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           const rawData = (m.get('data') as Record<string, unknown> | undefined) ?? {};
           const sourceHandle = m.get('sourceHandle') as string | undefined;
           const targetHandle = m.get('targetHandle') as string | undefined;
-          const edgeLocked = isNodeLockedLive(source) || isNodeLockedLive(target);
+          const edgeLocked = isNodeLockedLive(source) || isNodeLockedLive(target) || rawData.manualRoute === true;
           if (edgeLocked) {
             fixedEdgeIds.add(id);
             liveEdges.push({
@@ -779,36 +811,47 @@ export async function executeAutoLayout(ctx: AutoLayoutContext, input: AutoLayou
           flowDirection: effectiveDirection,
         });
         const liveBoxes = resolveNodeWorldBoxes(liveNodes);
+        const preparedForTracks = distributed.map((nextEdge) => {
+          if (fixedEdgeIds.has(nextEdge.id)) return nextEdge;
+          const nextData = { ...(nextEdge.data ?? {}) } as Record<string, unknown>;
+          const plan = circuitPlanByEdgeId.get(nextEdge.id);
+          const targetRouting = targetRoutingByEdgeId.get(nextEdge.id) ?? 'orthogonal';
+          const edgeKey = `${nextEdge.source}|${nextEdge.target}|${typeof nextData.kind === 'string' ? nextData.kind : 'next'}`;
+          const fLabel = formattedLabels.get(edgeKey);
+          if (adaptiveEdgeLabels && fLabel) nextData.label = fLabel;
+          if (targetRouting === 'straight' || targetRouting === 'brace') {
+            nextData.routingType = targetRouting;
+            delete nextData.waypoints;
+            return { ...nextEdge, type: targetRouting, data: nextData as FlowEdge['data'] };
+          }
+          nextData.routingType = 'orthogonal';
+          if (activeMode === 'circuit' && plan?.waypoints && bothAutoEdgeIds.has(nextEdge.id)) {
+            const sBox = liveBoxes.get(nextEdge.source);
+            const tBox = liveBoxes.get(nextEdge.target);
+            nextData.waypoints =
+              sBox && tBox
+                ? alignWaypointsToAnchors(plan.waypoints, sBox, nextEdge.sourceHandle, tBox, nextEdge.targetHandle)
+                : plan.waypoints;
+          } else if (bothAutoEdgeIds.has(nextEdge.id) && 'waypoints' in nextData) {
+            delete nextData.waypoints;
+          }
+          return { ...nextEdge, type: 'orthogonal', data: nextData as FlowEdge['data'] };
+        });
 
-        for (const nextEdge of distributed) {
+        const trackedEdges = assignParallelEdgeTracks(liveNodes, preparedForTracks, {
+          fixedEdgeIds,
+          flowDirection: effectiveDirection,
+        });
+
+        for (const nextEdge of trackedEdges) {
           if (fixedEdgeIds.has(nextEdge.id)) continue;
           const edgeMap = edgesMap.get(nextEdge.id);
           if (!edgeMap) continue;
           const before = snapshotMap(edgeMap);
           if (nextEdge.sourceHandle) edgeMap.set('sourceHandle', nextEdge.sourceHandle);
           if (nextEdge.targetHandle) edgeMap.set('targetHandle', nextEdge.targetHandle);
-          const nextData = { ...(nextEdge.data ?? {}) } as Record<string, unknown>;
-          const plan = circuitPlanByEdgeId.get(nextEdge.id);
-          const targetRouting = targetRoutingByEdgeId.get(nextEdge.id) ?? 'orthogonal';
-          if (targetRouting === 'straight' || targetRouting === 'brace') {
-            edgeMap.set('type', targetRouting);
-            nextData.routingType = targetRouting;
-            delete nextData.waypoints;
-          } else {
-            edgeMap.set('type', 'orthogonal');
-            nextData.routingType = 'orthogonal';
-            if (activeMode === 'circuit' && plan?.waypoints && bothAutoEdgeIds.has(nextEdge.id)) {
-              const sBox = liveBoxes.get(nextEdge.source);
-              const tBox = liveBoxes.get(nextEdge.target);
-              nextData.waypoints =
-                sBox && tBox
-                  ? alignWaypointsToAnchors(plan.waypoints, sBox, nextEdge.sourceHandle, tBox, nextEdge.targetHandle)
-                  : plan.waypoints;
-            } else if (bothAutoEdgeIds.has(nextEdge.id) && 'waypoints' in nextData) {
-              delete nextData.waypoints;
-            }
-          }
-          edgeMap.set('data', nextData);
+          edgeMap.set('type', nextEdge.type ?? 'orthogonal');
+          edgeMap.set('data', { ...(nextEdge.data ?? {}) });
           const after = snapshotMap(edgeMap);
           if (!deepEqual(before, after)) {
             diffs.push({

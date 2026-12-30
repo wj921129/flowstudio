@@ -57,10 +57,13 @@ const LABEL_PREFIX_RE = new RegExp(`^(${LABEL_PREFIX})\\s*[:：]\\s*(.+)$`, 'i')
 const IMPL_LABEL_RE = /(实现|XML|底层|impl)/i;
 const HAS_FILE_OR_LINE_RE = new RegExp(`\\.(?:${CODE_EXT})(?::\\d|$)`, 'i');
 const SINGLE_LOC_SRC = `[^\\s()（）,，、;；:：|]+?\\.(?:${CODE_EXT}):\\d+(?:\\s*[-–—]\\s*\\d+)?`;
+const LINE_ONLY_TOKEN_SRC = `(?:[Ll]:?|:)?\\d+(?:\\s*[-–—]\\s*\\d+)?`;
 const ENTRY_SRC = `(?:(?:${LABEL_PREFIX})[ \\t]*[:：][ \\t]*)?(?:[^|()（）,，、;；:：\\r\\n]{1,24}\\|[ \\t]*)?${SINGLE_LOC_SRC}`;
-const PAREN_LOC_RE = new RegExp(`[ \\t]*[（(]\\s*(${ENTRY_SRC}(?:(?:\\s*[,，、;；]\\s*|\\s+)${ENTRY_SRC})*)\\s*[）)]`, 'gi');
-const LINE_LOC_RE = new RegExp(`^[ \\t]*(${LABEL_PREFIX})[ \\t]*[:：][ \\t]*(${ENTRY_SRC}(?:(?:[ \\t]*[,，、;；][ \\t]*|[ \\t]+)${ENTRY_SRC})*)[ \\t]*$`, 'gim');
-const ENTRY_SPLIT_RE = new RegExp(ENTRY_SRC, 'gi');
+const ENTRY_OR_LINE_SRC = `(?:${ENTRY_SRC}|(?:[^|()（）,，、;；:：\\r\\n]{1,24}\\|[ \\t]*)?${LINE_ONLY_TOKEN_SRC})`;
+const PAREN_LOC_RE = new RegExp(`[ \\t]*[（(]\\s*(${ENTRY_SRC}(?:(?:\\s*[,，、;；]\\s*)${ENTRY_OR_LINE_SRC}|\\s+${ENTRY_SRC})*)\\s*[）)]`, 'gi');
+const LINE_LOC_RE = new RegExp(`^[ \\t]*(${LABEL_PREFIX})[ \\t]*[:：][ \\t]*(${ENTRY_SRC}(?:(?:[ \\t]*[,，、;；][ \\t]*)${ENTRY_OR_LINE_SRC}|[ \\t]+${ENTRY_SRC})*)[ \\t]*$`, 'gim');
+const ENTRY_SPLIT_RE = new RegExp(ENTRY_OR_LINE_SRC, 'gi');
+const LINE_ONLY_REF_RE = /^(?:[Ll]:?|:)?(\d+(?:\s*[-–—]\s*\d+)?)$/;
 const LIST_LINE_RE = /^\s*(?:(?:\d+\s*[.、)）])|[-•*]|【([^】]{1,20})】)\s*(.+)$/;
 const SHORT_TITLE_RE = /^([^\s:：。！？；;()（）]{1,16})\s*[:：]\s*(.+)$/;
 const PIPE_TAG_RE = /^([^|\r\n]{1,24}?)\s*\|\s*(.+)$/;
@@ -85,7 +88,13 @@ function isValidBizLabel(label: string): boolean {
   return true;
 }
 
-function parseCodeLocation(raw?: string | null): { loc: string; bizLabel?: string; unverified?: boolean } | null {
+function extractValidFilePart(loc: string): string | undefined {
+  if (!HAS_FILE_OR_LINE_RE.test(loc)) return undefined;
+  const { filePart } = splitFileAndLine(loc);
+  return filePart && HAS_FILE_OR_LINE_RE.test(filePart) ? filePart : undefined;
+}
+
+function parseCodeLocation(raw?: string | null, fallbackFile?: string): { loc: string; bizLabel?: string; unverified?: boolean } | null {
   if (typeof raw !== 'string') return null;
   let text = raw.trim();
   if (!text) return null;
@@ -124,23 +133,43 @@ function parseCodeLocation(raw?: string | null): { loc: string; bizLabel?: strin
     }
   }
 
+  const lineOnlyMatch = text.match(LINE_ONLY_REF_RE);
+  if (lineOnlyMatch && fallbackFile) {
+    const normalized = normalizeRange(`:${lineOnlyMatch[1]}`);
+    return bizLabel ? { loc: `${fallbackFile}${normalized}`, bizLabel } : { loc: `${fallbackFile}${normalized}` };
+  }
+
   const parts = text.split(/[/\\]/);
   const loc = normalizeRange(parts[parts.length - 1].trim());
   if (!loc) return null;
   return bizLabel ? { loc, bizLabel } : { loc };
 }
 
-export function formatCodeLocation(raw?: string | null): string {
-  const parsed = parseCodeLocation(raw);
-  if (!parsed) return '';
+function formatParsedLocation(parsed: { loc: string; bizLabel?: string; unverified?: boolean }): string {
   if (parsed.unverified) return parsed.loc;
   return parsed.bizLabel ? `${parsed.bizLabel}|${parsed.loc}` : parsed.loc;
 }
 
-export function splitCodeLocations(raw?: string | null): string[] {
+function advanceLastFile(parts: readonly string[], current?: string): string | undefined {
+  let last = current;
+  for (const s of parts) {
+    const parsed = parseCodeLocation(s);
+    const nextFile = parsed && !parsed.unverified ? extractValidFilePart(parsed.loc) : undefined;
+    if (nextFile) last = nextFile;
+  }
+  return last;
+}
+
+export function formatCodeLocation(raw?: string | null, fallbackFile?: string): string {
+  const parsed = parseCodeLocation(raw, fallbackFile);
+  return parsed ? formatParsedLocation(parsed) : '';
+}
+
+export function splitCodeLocations(raw?: string | null, fallbackFile?: string): string[] {
   if (typeof raw !== 'string') return [];
   const seen = new Set<string>();
   const list: string[] = [];
+  let lastFile = fallbackFile;
   for (const line of raw.split(/[\r\n]+/)) {
     const trimmedLine = line.trim();
     if (!trimmedLine) continue;
@@ -152,7 +181,13 @@ export function splitCodeLocations(raw?: string | null): string[] {
       continue;
     }
     for (const part of trimmedLine.split(/[,，、;；]+/)) {
-      const cleaned = formatCodeLocation(part);
+      const parsed = parseCodeLocation(part, lastFile);
+      if (!parsed) continue;
+      if (!parsed.unverified) {
+        const nextFile = extractValidFilePart(parsed.loc);
+        if (nextFile) lastFile = nextFile;
+      }
+      const cleaned = formatParsedLocation(parsed);
       if (!cleaned || seen.has(cleaned)) continue;
       seen.add(cleaned);
       list.push(cleaned);
@@ -161,8 +196,8 @@ export function splitCodeLocations(raw?: string | null): string[] {
   return list;
 }
 
-export function normalizeCodeLocationField(raw?: string | null): string {
-  const list = splitCodeLocations(raw);
+export function normalizeCodeLocationField(raw?: string | null, fallbackFile?: string): string {
+  const list = splitCodeLocations(raw, fallbackFile);
   return list.length > 0 ? list.join(', ') : '';
 }
 
@@ -184,9 +219,15 @@ export function normalizeKeyRules(raw?: unknown): NodeKeyRule[] {
   return result;
 }
 
-export function normalizeDetailItems(raw?: unknown): NodeDetailItem[] {
+export function normalizeDetailItems(
+  raw?: unknown,
+  fallbackSourceFile?: string,
+  fallbackImplFile?: string,
+): NodeDetailItem[] {
   if (!Array.isArray(raw)) return [];
   const result: NodeDetailItem[] = [];
+  let lastSourceFile = fallbackSourceFile;
+  let lastImplFile = fallbackImplFile;
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
@@ -194,8 +235,14 @@ export function normalizeDetailItems(raw?: unknown): NodeDetailItem[] {
     if (!summary) continue;
     const title = typeof rec.title === 'string' ? rec.title.trim() : '';
     const condition = typeof rec.condition === 'string' ? rec.condition.trim() : '';
-    const sourceLocation = normalizeCodeLocationField(typeof rec.sourceLocation === 'string' ? rec.sourceLocation : undefined);
-    const implLocation = normalizeCodeLocationField(typeof rec.implLocation === 'string' ? rec.implLocation : undefined);
+    const rawSrc = typeof rec.sourceLocation === 'string' ? rec.sourceLocation : undefined;
+    const rawImpl = typeof rec.implLocation === 'string' ? rec.implLocation : undefined;
+    const srcParts = splitCodeLocations(rawSrc, fallbackSourceFile ?? lastSourceFile);
+    const implParts = splitCodeLocations(rawImpl, fallbackImplFile ?? lastImplFile);
+    if (!fallbackSourceFile) lastSourceFile = advanceLastFile(srcParts, lastSourceFile);
+    if (!fallbackImplFile) lastImplFile = advanceLastFile(implParts, lastImplFile);
+    const sourceLocation = srcParts.length > 0 ? srcParts.join(', ') : '';
+    const implLocation = implParts.length > 0 ? implParts.join(', ') : '';
     result.push({
       ...(title ? { title } : {}),
       ...(condition ? { condition } : {}),
@@ -228,11 +275,18 @@ export function resolveNodeImplLocation(data?: { implLocation?: string } | null)
   return normalizeCodeLocationField(data?.implLocation);
 }
 
-function pushCodeRef(refs: NodeCodeRef[], seen: Set<string>, kind: NodeCodeRefKind, raw: string): void {
-  const parsed = parseCodeLocation(raw);
-  if (!parsed) return;
+function pushCodeRef(
+  refs: NodeCodeRef[],
+  seen: Set<string>,
+  kind: NodeCodeRefKind,
+  raw: string,
+  fallbackFile?: string,
+): string | undefined {
+  const parsed = parseCodeLocation(raw, fallbackFile);
+  if (!parsed) return fallbackFile;
+  const nextFile = parsed.unverified ? undefined : extractValidFilePart(parsed.loc);
   const dedupeKey = `${kind}:${parsed.bizLabel ?? ''}:${parsed.loc}`;
-  if (seen.has(dedupeKey)) return;
+  if (seen.has(dedupeKey)) return nextFile ?? fallbackFile;
   seen.add(dedupeKey);
   const { filePart, linePart } = splitFileAndLine(parsed.loc);
   refs.push({
@@ -244,14 +298,16 @@ function pushCodeRef(refs: NodeCodeRef[], seen: Set<string>, kind: NodeCodeRefKi
     filePart,
     linePart,
   });
+  return nextFile ?? fallbackFile;
 }
 
 function collectEntries(chunk: string, defaultKind: NodeCodeRefKind, refs: NodeCodeRef[], seen: Set<string>): void {
   const matches = chunk.match(ENTRY_SPLIT_RE) ?? [];
+  let lastFile: string | undefined;
   for (const item of matches) {
     const labelMatch = item.match(LABEL_PREFIX_RE);
     const kind: NodeCodeRefKind = labelMatch ? (IMPL_LABEL_RE.test(labelMatch[1]) ? 'impl' : 'source') : defaultKind;
-    pushCodeRef(refs, seen, kind, item);
+    lastFile = pushCodeRef(refs, seen, kind, item, lastFile);
   }
 }
 
@@ -383,7 +439,6 @@ export function resolveNodeDetail(data?: NodeDetailLike | null): ResolvedNodeDet
         ? data.description
         : '';
   const keyRules = normalizeKeyRules(data?.keyRules);
-  const rawDetailItems = normalizeDetailItems(data?.detailItems);
   const techDetail = resolveNodeTechDetail(data);
   const srcList = splitCodeLocations(data?.sourceLocation);
   const implList = splitCodeLocations(data?.implLocation);
@@ -391,18 +446,33 @@ export function resolveNodeDetail(data?: NodeDetailLike | null): ResolvedNodeDet
   const nodeCodeRefs: NodeCodeRef[] = [];
   const nodeSeen = new Set<string>();
 
-  for (const loc of srcList) pushCodeRef(nodeCodeRefs, nodeSeen, 'source', loc);
-  for (const loc of implList) pushCodeRef(nodeCodeRefs, nodeSeen, 'impl', loc);
+  let nodeFallbackSourceFile: string | undefined;
+  let nodeFallbackImplFile: string | undefined;
+  for (const loc of srcList) nodeFallbackSourceFile = pushCodeRef(nodeCodeRefs, nodeSeen, 'source', loc, nodeFallbackSourceFile);
+  for (const loc of implList) nodeFallbackImplFile = pushCodeRef(nodeCodeRefs, nodeSeen, 'impl', loc, nodeFallbackImplFile);
+  const rawDetailItems = normalizeDetailItems(data?.detailItems, nodeFallbackSourceFile, nodeFallbackImplFile);
 
   let businessText = '';
   let detailItems: ResolvedDetailItem[] = [];
 
   if (rawDetailItems.length > 0) {
+    let lastItemSourceFile = nodeFallbackSourceFile;
+    let lastItemImplFile = nodeFallbackImplFile;
     detailItems = rawDetailItems.map((item) => {
       const itemRefs: NodeCodeRef[] = [];
       const itemSeen = new Set<string>();
-      for (const loc of splitCodeLocations(item.sourceLocation)) pushCodeRef(itemRefs, itemSeen, 'source', loc);
-      for (const loc of splitCodeLocations(item.implLocation)) pushCodeRef(itemRefs, itemSeen, 'impl', loc);
+      const itemSrcFallback = nodeFallbackSourceFile ?? lastItemSourceFile;
+      const itemImplFallback = nodeFallbackImplFile ?? lastItemImplFile;
+      let curSrcFile = itemSrcFallback;
+      let curImplFile = itemImplFallback;
+      for (const loc of splitCodeLocations(item.sourceLocation, itemSrcFallback)) {
+        curSrcFile = pushCodeRef(itemRefs, itemSeen, 'source', loc, curSrcFile);
+      }
+      for (const loc of splitCodeLocations(item.implLocation, itemImplFallback)) {
+        curImplFile = pushCodeRef(itemRefs, itemSeen, 'impl', loc, curImplFile);
+      }
+      if (!nodeFallbackSourceFile) lastItemSourceFile = curSrcFile;
+      if (!nodeFallbackImplFile) lastItemImplFile = curImplFile;
       return {
         ...(item.title ? { title: item.title } : {}),
         ...(item.condition ? { condition: item.condition } : {}),

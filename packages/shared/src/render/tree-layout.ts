@@ -1,4 +1,6 @@
-import { ANNOT_GAP, TREE_GAP, TREE_VGAP } from './constants.js';
+import { ANNOT_GAP, PARALLEL_TRACK_SPACING, TREE_GAP, TREE_VGAP } from './constants.js';
+import { computeEdgeLabelGapRequirement } from '../edge-label-layout.js';
+import { computeCorridorBudget } from './parallel-track-router.js';
 import { analyzeGraphTopology } from './topology.js';
 import type { RenderFixed } from './types.js';
 import type { XYPosition } from '../types.js';
@@ -16,6 +18,7 @@ export interface TreeLayoutInputEdge {
   from: string;
   to: string;
   kind?: string;
+  label?: string;
 }
 
 export interface TreeLayoutBox {
@@ -35,7 +38,7 @@ export interface TreeLayoutResult {
 export function layoutTreeGraph(
   nodes: readonly TreeLayoutInputNode[],
   edges: readonly TreeLayoutInputEdge[],
-  opts?: { origin?: XYPosition; direction?: 'DOWN' | 'RIGHT'; hGap?: number; vGap?: number; annotGap?: number },
+  opts?: { origin?: XYPosition; direction?: 'DOWN' | 'RIGHT'; hGap?: number; vGap?: number; annotGap?: number; adaptiveEdgeLabels?: boolean },
 ): TreeLayoutResult {
   if (opts?.direction === 'RIGHT') {
     const rawOrigin = opts.origin ?? { x: 50, y: 50 };
@@ -47,17 +50,31 @@ export function layoutTreeGraph(
         ? { position: { x: n.fixed.position.y, y: n.fixed.position.x }, width: n.fixed.height, height: n.fixed.width }
         : undefined,
     }));
-    const res = layoutTreeGraph(swappedNodes, edges, {
-      ...opts,
-      direction: 'DOWN',
-      origin: { x: rawOrigin.y, y: rawOrigin.x },
-    });
+    const res = layoutTreeGraphDown(
+      swappedNodes,
+      edges,
+      {
+        ...opts,
+        direction: 'DOWN',
+        origin: { x: rawOrigin.y, y: rawOrigin.x },
+      },
+      'horizontal',
+    );
     const finalPositions = new Map<string, TreeLayoutBox>();
     for (const [id, b] of res.positions) {
       finalPositions.set(id, { x: b.y, y: b.x, width: b.height, height: b.width });
     }
     return { ...res, positions: finalPositions };
   }
+  return layoutTreeGraphDown(nodes, edges, opts, 'vertical');
+}
+
+function layoutTreeGraphDown(
+  nodes: readonly TreeLayoutInputNode[],
+  edges: readonly TreeLayoutInputEdge[],
+  opts: { origin?: XYPosition; direction?: 'DOWN' | 'RIGHT'; hGap?: number; vGap?: number; annotGap?: number; adaptiveEdgeLabels?: boolean } | undefined,
+  labelAxis: 'vertical' | 'horizontal',
+): TreeLayoutResult {
   const origin = opts?.origin ?? { x: 50, y: 50 };
   const hGap = opts?.hGap ?? TREE_GAP;
   const vGap = opts?.vGap ?? TREE_VGAP;
@@ -182,10 +199,32 @@ export function layoutTreeGraph(
     if (b) rowH.set(d, Math.max(rowH.get(d) ?? 0, b.height));
   }
   const rowY = new Map<number, number>();
+  const adaptiveEdgeLabels = opts?.adaptiveEdgeLabels !== false;
+  const layerGapCount = new Map<number, number>();
+  const layerGapLabel = new Map<number, number>();
+  for (const e of edges) {
+    if (e.kind === 'annotate' || e.kind === 'loop') continue;
+    const sd = depths.get(e.from);
+    const td = depths.get(e.to);
+    if (sd === undefined || td === undefined || td <= sd) continue;
+    const span = e.label && adaptiveEdgeLabels ? computeEdgeLabelGapRequirement(e.label, labelAxis).requiredSpan : 0;
+    for (let l = sd; l < td; l++) {
+      layerGapCount.set(l, (layerGapCount.get(l) ?? 0) + 1);
+      if (span > 0) layerGapLabel.set(l, Math.max(layerGapLabel.get(l) ?? 0, span));
+    }
+  }
   let cursor = origin.y;
   for (let d = 0; d <= maxDepth; d++) {
     rowY.set(d, cursor);
-    cursor += (rowH.get(d) ?? 0) + vGap;
+    const labelReq = layerGapLabel.get(d) ?? 0;
+    const edgeCount = layerGapCount.get(d) ?? 1;
+    const nextGap =
+      labelReq > vGap
+        ? labelReq
+        : edgeCount >= 4
+        ? computeCorridorBudget(edgeCount, labelReq, vGap, PARALLEL_TRACK_SPACING)
+        : vGap;
+    cursor += (rowH.get(d) ?? 0) + nextGap;
   }
   for (const n of bizNodes) {
     if (n.fixed) continue;

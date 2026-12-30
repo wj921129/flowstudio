@@ -9,6 +9,8 @@ import {
   type CircuitLayoutInputEdge,
   type CircuitLayoutInputNode,
 } from './circuit-flow-layout.js';
+import { computeEdgeLabelGapRequirement, formatAdaptiveEdgeLabel } from '../edge-label-layout.js';
+import { computeCorridorBudget } from './parallel-track-router.js';
 import {
   GROUP_HEADER_HEIGHT,
   GROUP_MIN_HEIGHT,
@@ -16,6 +18,8 @@ import {
   GROUP_PADDING_BOTTOM,
   GROUP_PADDING_TOP,
   GROUP_PADDING_X,
+  MAIN_GAP,
+  PARALLEL_TRACK_SPACING,
 } from './constants.js';
 import type { RenderContext, RenderFixed, RenderResult } from './types.js';
 
@@ -40,6 +44,7 @@ export interface GroupedCircuitLayoutInput {
 export interface GroupedCircuitLayoutOptions {
   direction: 'DOWN' | 'RIGHT';
   edgeRouting?: SpecEdgeRouting;
+  adaptiveEdgeLabels?: boolean;
   origin?: { x: number; y: number };
   preserveEmptyGroups?: boolean;
 }
@@ -50,6 +55,7 @@ export interface GroupedCircuitLayoutResult {
   freePositions: Map<string, CircuitLayoutBox>;
   innerEdgePlans: Map<string, CircuitEdgePlan>;
   outerEdgePlans: Map<string, CircuitEdgePlan>;
+  formattedLabels: Map<string, string>;
   warnings: string[];
 }
 
@@ -58,6 +64,7 @@ interface GroupLayoutPack {
   height: number;
   localPositions: Map<string, CircuitLayoutBox>;
   edgePlans: Map<string, CircuitEdgePlan>;
+  formattedLabels: Map<string, string>;
 }
 
 export function layoutGroupedCircuitFlow(
@@ -83,6 +90,9 @@ export function layoutGroupedCircuitFlow(
   }
 
   const groupPacks = new Map<string, GroupLayoutPack>();
+  const adaptiveEdgeLabels = opts.adaptiveEdgeLabels !== false;
+  const formattedLabels = new Map<string, string>();
+  const mainAxis: 'vertical' | 'horizontal' = opts.direction === 'RIGHT' ? 'horizontal' : 'vertical';
   for (const g of input.groups) {
     if (g.fixed) continue;
     const members = membersByGroup.get(g.id) ?? [];
@@ -93,6 +103,7 @@ export function layoutGroupedCircuitFlow(
           height: Math.max(GROUP_MIN_HEIGHT, g.height ?? 0),
           localPositions: new Map(),
           edgePlans: new Map(),
+          formattedLabels: new Map(),
         });
       }
       continue;
@@ -109,6 +120,7 @@ export function layoutGroupedCircuitFlow(
     const innerLayout = layoutCircuitFlowGraph(members, innerEdges, {
       direction: opts.direction,
       edgeRouting: opts.edgeRouting,
+      adaptiveEdgeLabels,
       origin: { x: 0, y: 0 },
       externalExitIds,
     });
@@ -164,6 +176,7 @@ export function layoutGroupedCircuitFlow(
       height: Math.max(GROUP_MIN_HEIGHT, GROUP_HEADER_HEIGHT + GROUP_PADDING_TOP + (maxY - minY) + GROUP_PADDING_BOTTOM),
       localPositions,
       edgePlans,
+      formattedLabels: innerLayout.formattedLabels,
     });
   }
 
@@ -197,20 +210,42 @@ export function layoutGroupedCircuitFlow(
   }
 
   const superEdgeMap = new Map<string, CircuitLayoutInputEdge>();
+  const crossCountBySuperPair = new Map<string, number>();
+  const crossLabelSpanBySuperPair = new Map<string, number>();
   for (const e of input.edges) {
     const sf = nodeGroupOf.get(e.from) ?? e.from;
     const st = nodeGroupOf.get(e.to) ?? e.to;
     if (sf === st) continue;
     const kind = e.kind ?? 'next';
+    const edgeKey = `${e.from}|${e.to}|${kind}`;
+    const superPair = `${sf}->${st}`;
+    crossCountBySuperPair.set(superPair, (crossCountBySuperPair.get(superPair) ?? 0) + 1);
+    if (e.label) {
+      if (adaptiveEdgeLabels) {
+        const req = computeEdgeLabelGapRequirement(e.label, mainAxis);
+        formattedLabels.set(edgeKey, req.text);
+        crossLabelSpanBySuperPair.set(superPair, Math.max(crossLabelSpanBySuperPair.get(superPair) ?? 0, req.requiredSpan));
+      } else {
+        formattedLabels.set(edgeKey, e.label);
+      }
+    }
     const pairKey = `${sf}|${st}|${kind}`;
     if (!superEdgeMap.has(pairKey)) {
       superEdgeMap.set(pairKey, { from: sf, to: st, kind: e.kind, label: e.label });
     }
   }
 
+  let outerMainGap = MAIN_GAP;
+  for (const [sp, count] of crossCountBySuperPair) {
+    const labelSpan = crossLabelSpanBySuperPair.get(sp) ?? 0;
+    outerMainGap = Math.max(outerMainGap, computeCorridorBudget(count, labelSpan, MAIN_GAP, PARALLEL_TRACK_SPACING));
+  }
+
   const outerLayout = layoutCircuitFlowGraph(superNodes, [...superEdgeMap.values()], {
     direction: opts.direction,
     edgeRouting: opts.edgeRouting,
+    adaptiveEdgeLabels,
+    mainGap: outerMainGap,
     origin: opts.origin,
   });
   warnings.push(...outerLayout.warnings);
@@ -244,6 +279,8 @@ export function layoutGroupedCircuitFlow(
       const pack = groupPacks.get(fg);
       const groupWorld = outerLayout.positions.get(fg);
       const plan = pack?.edgePlans.get(edgeKey);
+      const fLabel = pack?.formattedLabels.get(edgeKey);
+      if (fLabel) formattedLabels.set(edgeKey, fLabel);
       if (!plan || !groupWorld) continue;
       innerEdgePlans.set(edgeKey, {
         ...plan,
@@ -255,6 +292,9 @@ export function layoutGroupedCircuitFlow(
       const sf = fg ?? e.from;
       const st = tg ?? e.to;
       const plan = outerLayout.edgePlans.get(`${sf}|${st}|${kind}`);
+      if (e.label && !formattedLabels.has(edgeKey)) {
+        formattedLabels.set(edgeKey, adaptiveEdgeLabels ? formatAdaptiveEdgeLabel(e.label, { axis: mainAxis }).text : e.label);
+      }
       if (!plan) continue;
       outerEdgePlans.set(edgeKey, {
         sourceHandle: plan.sourceHandle,
@@ -264,7 +304,7 @@ export function layoutGroupedCircuitFlow(
     }
   }
 
-  return { groupBoxes, memberLocalPositions, freePositions, innerEdgePlans, outerEdgePlans, warnings };
+  return { groupBoxes, memberLocalPositions, freePositions, innerEdgePlans, outerEdgePlans, formattedLabels, warnings };
 }
 
 export function renderGroupedCircuitFlow(n: NormalizedSpec, ctx: RenderContext): RenderResult {
@@ -293,7 +333,7 @@ export function renderGroupedCircuitFlow(n: NormalizedSpec, ctx: RenderContext):
       }),
       edges: n.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind, label: e.label })),
     },
-    { direction, edgeRouting: n.edgeRouting, origin: ctx.origin },
+    { direction, edgeRouting: n.edgeRouting, adaptiveEdgeLabels: n.adaptiveEdgeLabels, origin: ctx.origin },
   );
   const warnings = [...n.warnings, ...layout.warnings];
 
@@ -385,6 +425,7 @@ export function renderGroupedCircuitFlow(n: NormalizedSpec, ctx: RenderContext):
     const inSameGroup = Boolean(fg && fg === tg);
     const key = `${e.from}|${e.to}|${e.kind}`;
     const plan = inSameGroup ? layout.innerEdgePlans.get(key) : layout.outerEdgePlans.get(key);
+    const formattedLabel = layout.formattedLabels.get(key) ?? e.label;
     const routing = e.routingType ?? plan?.routingType ?? n.edgeRouting ?? 'orthogonal';
     edges.push({
       id: `${ctx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
@@ -396,7 +437,7 @@ export function renderGroupedCircuitFlow(n: NormalizedSpec, ctx: RenderContext):
       data: {
         kind: e.kind,
         routingType: routing,
-        ...(e.label ? { label: e.label } : {}),
+        ...(formattedLabel ? { label: formattedLabel } : {}),
         ...(inSameGroup && routing === 'orthogonal' && plan?.waypoints ? { waypoints: plan.waypoints } : {}),
       },
     });

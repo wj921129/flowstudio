@@ -319,4 +319,48 @@ describe('circuit-flow single-layer groups', () => {
       }
     }
   });
+
+  it('expands gap and assigns parallel tracks for multiple long-labeled cross-group edges', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      groups: [
+        { id: 'g1', title: '上游组' },
+        { id: 'g2', title: '下游组' },
+      ],
+      nodes: [
+        { id: 'a0', title: '上游入口', groupId: 'g1' },
+        { id: 'a1', title: '上游1', groupId: 'g1' },
+        { id: 'a2', title: '上游2', groupId: 'g1' },
+        { id: 'b1', title: '下游1', groupId: 'g2' },
+        { id: 'b2', title: '下游2', groupId: 'g2' },
+        { id: 'b3', title: '下游出口', groupId: 'g2' },
+      ],
+      edges: [
+        { from: 'a0', to: 'a1', kind: 'branch' },
+        { from: 'a0', to: 'a2', kind: 'branch' },
+        { from: 'b1', to: 'b3' },
+        { from: 'b2', to: 'b3' },
+        { from: 'a1', to: 'b1', label: '通道A满足状态=01/06且金额>=50000触发同步' },
+        { from: 'a1', to: 'b2', label: '通道B回退主企业重新备案并通知' },
+        { from: 'a2', to: 'b1', label: '通道C异步归档审计流水记录' },
+      ],
+    };
+    const res = renderSpec(spec);
+    const g1 = res.nodes.find((n) => n.id === 'g1')!;
+    const g2 = res.nodes.find((n) => n.id === 'g2')!;
+    const gap = g2.position.y - (g1.position.y + g1.height!);
+    expect(gap).toBeGreaterThanOrEqual(90);
+    const crossEdges = res.edges.filter((e) => (e.source === 'a1' || e.source === 'a2') && (e.target === 'b1' || e.target === 'b2'));
+    expect(crossEdges).toHaveLength(3);
+    expect(crossEdges.some((e) => (e.data?.label ?? '').includes('\n'))).toBe(true);
+    expect(crossEdges.every((e) => (e.type ?? 'orthogonal') === 'orthogonal')).toBe(true);
+    const midYs = crossEdges
+      .map((e) => e.data?.waypoints?.[0]?.y)
+      .filter((y): y is number => typeof y === 'number')
+      .sort((a, b) => a - b);
+    expect(midYs.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < midYs.length; i++) {
+      expect(midYs[i] - midYs[i - 1]).toBeGreaterThanOrEqual(12);
+    }
+  });
 });

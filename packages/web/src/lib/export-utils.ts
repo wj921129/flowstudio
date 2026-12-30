@@ -4,8 +4,8 @@
  */
 
 import type { FlowNode, FlowEdge, XYPosition } from '@flowstudio/shared';
-import { flowNodeSchema, flowEdgeSchema, getBorderAnchorWorldPoint, getEdgeDashArray, parseBorderAnchorHandle, resolveNodeTitle } from '@flowstudio/shared';
-import { resolveStaticEdgePoints } from '../features/canvas/custom-edges/waypoint-path-utils.js';
+import { EDGE_LABEL_LINE_HEIGHT, flowNodeSchema, flowEdgeSchema, getBorderAnchorWorldPoint, getEdgeDashArray, measureEdgeLabelBox, parseBorderAnchorHandle, resolveNodeTitle } from '@flowstudio/shared';
+import { getPointAtPolylineRatio, resolveStaticEdgePoints } from '../features/canvas/custom-edges/waypoint-path-utils.js';
 import { getNodeDimensions } from '../features/canvas/utils/group-calculator.js';
 import { getNodeWorldPosition } from '../features/canvas/utils/split-insert-manager.js';
 import { sanitizeNodes, sanitizeEdges } from './storage.js';
@@ -466,11 +466,21 @@ export function generateDiagramSvg(nodes: FlowNode[], edges: FlowEdge[], title: 
 
     if (edge.data?.label) {
       const label = String(edge.data.label);
-      const lx = (start.x + end.x) / 2;
-      const ly = (start.y + end.y) / 2 - 8;
-      const badgeW = Math.max(24, label.length * 12 + 12);
-      svg += `    <rect x="${lx - badgeW / 2}" y="${ly - 10}" width="${badgeW}" height="18" rx="4" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />\n`;
-      svg += `    <text x="${lx}" y="${ly + 3}" text-anchor="middle" font-size="11" font-family="-apple-system, sans-serif" fill="#475569" font-weight="500">${escapeXml(label)}</text>\n`;
+      const box = measureEdgeLabelBox(label);
+      if (box.lines.length > 0) {
+        const labelPos = getPointAtPolylineRatio(pts, typeof edge.data?.labelRatio === 'number' ? edge.data.labelRatio : 0.5);
+        const lx = labelPos.x;
+        const ly = labelPos.y;
+        const badgeW = Math.max(24, box.width);
+        const badgeH = Math.max(20, box.height);
+        const firstLineY = ly - ((box.lines.length - 1) * EDGE_LABEL_LINE_HEIGHT) / 2 + 4;
+        svg += `    <rect x="${lx - badgeW / 2}" y="${ly - badgeH / 2}" width="${badgeW}" height="${badgeH}" rx="4" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />\n`;
+        svg += `    <text x="${lx}" y="${firstLineY}" text-anchor="middle" font-size="11" font-family="-apple-system, sans-serif" fill="#475569" font-weight="500">`;
+        box.lines.forEach((line, i) => {
+          svg += `<tspan x="${lx}" dy="${i === 0 ? 0 : EDGE_LABEL_LINE_HEIGHT}">${escapeXml(line)}</tspan>`;
+        });
+        svg += `</text>\n`;
+      }
     }
   }
 

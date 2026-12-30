@@ -72,7 +72,7 @@
 
 | 范式名称 | 适用场景 | 核心排版特性 |
 | :--- | :--- | :--- |
-| **`circuit-flow`** | 业务与代码控制流（首选） | 入口出口共轴、同级分支居中横展、单边守卫 `earlyExit` 左右纯直线外延、支线 ≥ 4 条自动拉长纵距并优先以 `brace` 弧线分流/汇合、跨段 `jump` 就近无障碍侧廊绕行、`loop` 回环弧线，以及**单层平级 `groups` 分组容器**（仅大图按需封装局部高内聚复杂子域，主干与顶层路由外露、`collapsed` 默认展开按需折叠，支持纯本地折叠紧凑全景与 `__proxy__` 代理边、独立 **画中画 PiP** 子画板图层、上下游桥接跳转与编辑态拖拽自动扩容父框实时同步）。 |
+| **`circuit-flow`** | 业务与代码控制流（首选） | 入口出口共轴、同级分支居中横展、单边守卫 `earlyExit` 左右纯直线外延、2~5 条支线动态扩距并走独立平行正交轨道（`14px` 间距零重合）、支线 ≥ 6 条自动升级 `brace` 弧线分流/汇合、长标签按业务语义换行与动态增距、跨段 `jump` 就近无障碍侧廊绕行、`loop` 回环弧线，以及**单层平级 `groups` 分组容器**（仅大图按需封装局部高内聚复杂子域，主干与顶层路由外露、`collapsed` 默认展开按需折叠，支持纯本地折叠紧凑全景与 `__proxy__` 代理边、独立 **画中画 PiP** 子画板图层、上下游桥接跳转与编辑态拖拽自动扩容父框实时同步）。 |
 | **`swimlane`** | 跨角色 / 跨端泳道图 | 毛玻璃 `pool → lane → node` 层级（支持横/竖双方向），主干严格居中共轴、门禁早退与结束边左右旁路直连、附注自动居中并列。 |
 | **`tree`** | 接口调用链 / 组织架构 | 默认纯直线展开，支持多父共享汇聚节点以及单边正交回环覆盖。 |
 | **`tiered-dag`** | 分层系统与部署拓扑 | 纯 DAG 居中分层，规整呈现网关、服务集群、消息队列、缓存与数据库层级。 |
@@ -183,8 +183,9 @@ scripts\dev-all.bat
 flowstudio/
 ├── packages/
 │   ├── shared/
+│   │   ├── src/edge-label-layout.ts # 长连线标签业务语义换行与间距估算
 │   │   ├── src/schemas/          # 统一 Zod 4 契约（图表、文件夹、操作、快照）
-│   │   ├── src/render/           # 5 大确定性渲染器 + 单层分组打包(circuit-flow-grouped) + 正交转置 + tree/circuit 布局引擎
+│   │   ├── src/render/           # 5 大确定性渲染器 + 平行轨道路由(parallel-track-router) + 单层分组打包(circuit-flow-grouped) + 正交转置 + tree/circuit 布局引擎
 │   │   ├── src/spec/             # DiagramSpec 归一化与 13 套内置预设模板
 │   │   ├── src/interop/          # Draw.io / BPMN 2.0 XML 互通与安全熔断阈值
 │   │   └── tests/                # 共享层契约、路由、端口分摊与渲染单测
@@ -278,9 +279,9 @@ FlowStudio 原生暴露 **`/mcp`** 端点（JSON-RPC 2.0 / Streamable HTTP），
 | `get_diagram` | 已知 ID 且需改全图 | 读取指定图表的全部节点（含 `title` / `content` / `keyRules` / `detailItems` / `techDetail` / `sourceLocation` / `implLocation` / `laneId` / `groupId`）、连线与泳道/分组结构（`lanes` / `groups`，局部查找优先用 `search_nodes`）。 |
 | `search_nodes` | 局部检索 | 按关键词（同步匹配 `title` / `label` / `content` / `keyRules` / `detailItems` / `techDetail` / `sourceLocation` / `implLocation`）、`laneId`、`groupId` 或 `type` 局部检索节点及直接关联连线，节省上下文。 |
 | `get_selection` | 仅用户提及选区时 | 经 Awareness 实时获取某位或全体在线同事当前选中的节点，禁止作为前置探测。 |
-| `scaffold_diagram` | 整图生成 / 重渲染 | 依据 `DiagramSpec` 语义规范生成整图（支持 5 大范式、四层分层详情结构与 `业务标签|文件名:行号`（`detailItems` 严守原子边界，改变走向或主体分流的判断须拆为画布 `decision` 节点；`circuit-flow` 单层 `groups` 遵循主干外露、局部子域按需分组与 `collapsed` 默认展开原则）、`earlyExit` 纯直线外延、多支线自动拉长间距并优先用 `brace` 弧线分流/汇合，附带几何/语义、单节点过载折叠及分组结构健康度软体检 `warnings`）。 |
+| `scaffold_diagram` | 整图生成 / 重渲染 | 依据 `DiagramSpec` 语义规范生成整图（支持 5 大范式、四层分层详情结构与 `业务标签|文件名:行号`（`detailItems` 严守原子边界，改变走向或主体分流的判断须拆为画布 `decision` 节点；`circuit-flow` 单层 `groups` 遵循主干外露、局部子域按需分组与 `collapsed` 默认展开原则）、`earlyExit` 纯直线外延、自适应长标签换行与增距（`adaptiveEdgeLabels` 默认 `true`）、2~5 条平行正交轨道与 ≥ 6 条 `brace` 弧线分流/汇合，附带几何/语义、单节点过载折叠及分组结构健康度软体检 `warnings`）。 |
 | `apply_ops` | 局部增量编辑 | 原子事务执行批量增量操作（`add_node` / `update_node` / `delete_node` / `connect` / `disconnect` / `move_node` / `move_to_lane` / `update_edge` / `add_lane` / `insert_between`），含自动端口避让与软体检告警。 |
-| `auto_layout` | 结构大改后收拢 | 触发服务端 `circuit`（含单层 `groups` 三阶段分组排版与锁保护）/ `layered` / `tree` 自动排版（省略 `edgeRouting` 时保留原图折线/直线/弧线不误洗），并刷新未人工手调的端口分布。 |
+| `auto_layout` | 结构大改后收拢 | 触发服务端 `circuit`（含单层 `groups` 三阶段分组排版与锁保护）/ `layered` / `tree` 自动排版（省略 `edgeRouting` 时保留原图折线/直线/弧线不误洗），保留 `manualRoute: true` 人工固定连线，支持 `adaptiveEdgeLabels` 控制长标签换行增距并按平行轨道刷新未手调连线与端口分布。 |
 | `undo_ai_batch` | 防冲突撤回 | 撤回指定或最近一条活跃 AI 批次，**字段级跳过**并保留人类同事的二次修改。 |
 
 ---

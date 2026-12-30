@@ -42,8 +42,8 @@ export const specNodeSchema = z.object({
   keyRules: z.array(nodeKeyRuleSchema).max(12).optional().describe('可选关键状态/判断/阈值摘要（默认直接展示，不需展开开发细节）'),
   detailItems: z.array(nodeDetailItemSchema).max(20).optional().describe('可选同一原子步骤内的同构校验/规则明细列表（每条可含 title、condition、summary 及专属 sourceLocation/implLocation）；改变流程走向、路由到不同主体或产生独立早退的判断必须拆为画布独立 decision 与分支节点，勿折叠进单节点'),
   techDetail: z.string().max(10000).optional().describe('可选开发实现细节（方法名、字段条件、SQL、错误码等，画布浮窗默认折叠）'),
-  sourceLocation: z.string().max(1000).optional().describe('可选主源码位置，仅保留纯文件名与行号（支持“业务标签|文件名:行号”逗号分隔），画布右下角一键复制'),
-  implLocation: z.string().max(1000).optional().describe('可选底层实现/XML/被调位置，纯文件名与行号（支持“业务标签|文件名:行号”逗号分隔），画布右下角一键复制'),
+  sourceLocation: z.string().max(1000).optional().describe('可选主源码位置，仅保留纯文件名与行号（同类多处行号须逐条写全文件名:行号，支持“业务标签|文件名:行号”逗号分隔），画布右下角一键复制'),
+  implLocation: z.string().max(1000).optional().describe('可选底层实现/XML/被调位置，纯文件名与行号（同类多处行号须逐条写全文件名:行号，支持“业务标签|文件名:行号”逗号分隔），画布右下角一键复制'),
   earlyExit: z.boolean().optional().describe('是否中途 throw/return 提前结束（不汇入主流程）'),
 }).refine((n) => Boolean(n.title?.trim() || n.label?.trim()), {
   message: '节点必须提供非空 title 或 label',
@@ -64,6 +64,7 @@ export const diagramSpecSchema = z.object({
   paradigm: z.enum(['circuit-flow', 'timeline-annotated', 'swimlane', 'tiered-dag', 'tree']).describe('范式：circuit-flow 电路控制流(首选) / tree 树状直线调用图 / swimlane 跨角色泳道 / tiered-dag 分层拓扑 / timeline-annotated 纵向时间线'),
   orientation: z.enum(['horizontal', 'vertical']).optional().describe('主方向：默认 vertical(纵向)，显式指定 horizontal 可切换横向同步排版'),
   edgeRouting: z.enum(['orthogonal', 'straight', 'brace']).optional().describe('默认连线路由：orthogonal 正交折线(默认) / straight 纯直线 / brace 弧线'),
+  adaptiveEdgeLabels: z.boolean().optional().describe('是否自适应按业务语义换行长连线标签并动态拉长连线避遮盖（默认 true）'),
   title: z.string().optional(),
   lanes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional().describe('swimlane 泳道有序定义列表'),
   groups: z.array(specGroupSchema).optional().describe('可选，circuit-flow 单层平级分组容器定义列表（仅建议全图 ≥20 业务节点且含高内聚复杂子通道/独立子域时按需使用，每组宜 4~15 节点；中小图与线性阶段直接平铺，严禁全图装箱或单组套壳）'),

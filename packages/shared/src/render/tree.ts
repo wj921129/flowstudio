@@ -22,8 +22,8 @@ export function renderTree(n: NormalizedSpec, ctx: RenderContext): RenderResult 
         fixed: f,
       };
     }),
-    n.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind })),
-    { origin: ctx.origin, direction: isHoriz ? 'RIGHT' : 'DOWN' },
+    n.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind, label: e.label })),
+    { origin: ctx.origin, direction: isHoriz ? 'RIGHT' : 'DOWN', adaptiveEdgeLabels: n.adaptiveEdgeLabels },
   );
 
   const warnings = [...n.warnings, ...layout.warnings];

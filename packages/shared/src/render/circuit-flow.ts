@@ -30,6 +30,7 @@ export function renderCircuitFlow(n: NormalizedSpec, ctx: RenderContext): Render
     {
       direction,
       edgeRouting: n.edgeRouting,
+      adaptiveEdgeLabels: n.adaptiveEdgeLabels,
       origin: ctx.origin,
     },
   );
@@ -67,6 +68,7 @@ export function renderCircuitFlow(n: NormalizedSpec, ctx: RenderContext): Render
     }
     const key = `${e.from}|${e.to}|${e.kind}`;
     const plan = layout.edgePlans.get(key);
+    const formattedLabel = layout.formattedLabels.get(key) ?? e.label;
     const routing = e.routingType ?? plan?.routingType ?? n.edgeRouting ?? 'orthogonal';
     edges.push({
       id: `${ctx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
@@ -78,7 +80,7 @@ export function renderCircuitFlow(n: NormalizedSpec, ctx: RenderContext): Render
       data: {
         kind: e.kind,
         routingType: routing,
-        ...(e.label ? { label: e.label } : {}),
+        ...(formattedLabel ? { label: formattedLabel } : {}),
         ...(routing === 'orthogonal' && plan?.waypoints ? { waypoints: plan.waypoints } : {}),
       },
     });

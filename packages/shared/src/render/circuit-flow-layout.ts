@@ -1,4 +1,6 @@
-import { ANNOT_GAP, BRANCH_GAP, LOOP_SIDE, MAIN_GAP, REG_LANE_STEP } from './constants.js';
+import { ANNOT_GAP, BRANCH_GAP, LOOP_SIDE, MAIN_GAP, PARALLEL_TRACK_SPACING, REG_LANE_STEP, WIDE_FAN_BRACE_THRESHOLD } from './constants.js';
+import { computeEdgeLabelGapRequirement } from '../edge-label-layout.js';
+import { computeCorridorBudget } from './parallel-track-router.js';
 import { analyzeGraphTopology } from './topology.js';
 import type { RenderFixed } from './types.js';
 import type { XYPosition } from '../types.js';
@@ -40,6 +42,7 @@ export interface CircuitLayoutResult {
   positions: Map<string, CircuitLayoutBox>;
   edgePlans: Map<string, CircuitEdgePlan>;
   backEdgeKeys: Set<string>;
+  formattedLabels: Map<string, string>;
   warnings: string[];
 }
 
@@ -53,13 +56,13 @@ interface LayoutBox {
 const NORMAL_EXIT_RE = /成功|完成|归档|结束|通过|放行|提交|ok|success|done|complete|finish|pass/i;
 const EARLY_EXIT_RE = /失败|异常|驳回|报错|拒绝|拦截|超时|非法|跳过|缺口|终止|熔断|降级|限额|退出|不通过|未授权|不足|throw|error|fail|reject|abort|denied|invalid/i;
 const V_EXIT = '__V_EXIT__';
-const WIDE_FAN_THRESHOLD = 4;
 
-function computeFanGap(branchCount: number, spanWidth: number, baseGap: number): number {
-  if (branchCount < WIDE_FAN_THRESHOLD) return baseGap;
-  const countGap = baseGap + 24 + (branchCount - WIDE_FAN_THRESHOLD) * 16;
+function computeFanGap(branchCount: number, spanWidth: number, baseGap: number, maxLabelSpan = 0): number {
+  const corridor = computeCorridorBudget(branchCount, maxLabelSpan, baseGap, PARALLEL_TRACK_SPACING);
+  if (branchCount < WIDE_FAN_BRACE_THRESHOLD) return corridor;
+  const countGap = baseGap + 24 + (branchCount - WIDE_FAN_BRACE_THRESHOLD) * 16;
   const spanGap = baseGap + Math.round(Math.max(0, spanWidth - 560) * 0.06);
-  return Math.min(200, Math.max(countGap, spanGap));
+  return Math.min(240, Math.max(corridor, countGap, spanGap));
 }
 
 function flipSide(side: 'top' | 'right' | 'bottom' | 'left'): 'top' | 'right' | 'bottom' | 'left' {
@@ -67,6 +70,13 @@ function flipSide(side: 'top' | 'right' | 'bottom' | 'left'): 'top' | 'right' | 
   if (side === 'bottom') return 'right';
   if (side === 'left') return 'top';
   return 'bottom';
+}
+
+function computeFanBusY(idx: number, total: number, aBottom: number, bTop: number): number {
+  const bandGap = Math.max(20, bTop - aBottom);
+  const step = total > 1 ? Math.min(PARALLEL_TRACK_SPACING, Math.max(10, (bandGap - 20) / (total - 1))) : 0;
+  const startY = aBottom + (bandGap - step * (total - 1)) / 2;
+  return Math.round(startY + idx * step);
 }
 
 function boxesOverlap(a: CircuitLayoutBox, b: CircuitLayoutBox, gap = 0): boolean {
@@ -215,6 +225,7 @@ export function layoutCircuitFlowGraph(
   opts?: {
     direction?: 'DOWN' | 'RIGHT';
     edgeRouting?: 'orthogonal' | 'straight' | 'brace';
+    adaptiveEdgeLabels?: boolean;
     origin?: XYPosition;
     mainGap?: number;
     sideGap?: number;
@@ -224,11 +235,73 @@ export function layoutCircuitFlowGraph(
 ): CircuitLayoutResult {
   const isRight = opts?.direction === 'RIGHT';
   const routingMode = opts?.edgeRouting ?? 'orthogonal';
+  const adaptiveEdgeLabels = opts?.adaptiveEdgeLabels !== false;
   const rawOrigin = opts?.origin ?? { x: 50, y: 50 };
   const origin = isRight ? { x: rawOrigin.y, y: rawOrigin.x } : rawOrigin;
   const mainGap = opts?.mainGap ?? MAIN_GAP;
   const sideGap = opts?.sideGap ?? Math.max(56, BRANCH_GAP - 20);
   const annotGap = opts?.annotGap ?? BRANCH_GAP;
+
+  const formattedLabels = new Map<string, string>();
+  const crossFormattedLabels = new Map<string, string>();
+  const mainLabelGapByPair = new Map<string, number>();
+  const crossLabelGapByPair = new Map<string, number>();
+  const pairEdgeCount = new Map<string, number>();
+  const undirectedPairCount = new Map<string, number>();
+  const mainAxis: 'vertical' | 'horizontal' = isRight ? 'horizontal' : 'vertical';
+  const crossAxis: 'vertical' | 'horizontal' = isRight ? 'vertical' : 'horizontal';
+
+  for (const e of edges) {
+    const kind = e.kind ?? 'next';
+    const key = `${e.from}|${e.to}|${kind}`;
+    const pair = `${e.from}->${e.to}`;
+    const uPair = e.from < e.to ? `${e.from}<->${e.to}` : `${e.to}<->${e.from}`;
+    if (kind !== 'annotate') {
+      pairEdgeCount.set(pair, (pairEdgeCount.get(pair) ?? 0) + 1);
+      undirectedPairCount.set(uPair, (undirectedPairCount.get(uPair) ?? 0) + 1);
+    }
+    if (!e.label) continue;
+    if (adaptiveEdgeLabels) {
+      const mReq = computeEdgeLabelGapRequirement(e.label, mainAxis);
+      const cReq = computeEdgeLabelGapRequirement(e.label, crossAxis);
+      formattedLabels.set(key, mReq.text);
+      crossFormattedLabels.set(key, cReq.text);
+      mainLabelGapByPair.set(pair, Math.max(mainLabelGapByPair.get(pair) ?? 0, mReq.requiredSpan));
+      crossLabelGapByPair.set(pair, Math.max(crossLabelGapByPair.get(pair) ?? 0, cReq.requiredSpan));
+    } else {
+      formattedLabels.set(key, e.label);
+    }
+  }
+
+  const getMainEdgeGap = (from: string, to: string, countOverride?: number): number => {
+    const pair = `${from}->${to}`;
+    const uPair = from < to ? `${from}<->${to}` : `${to}<->${from}`;
+    const count = countOverride ?? Math.max(pairEdgeCount.get(pair) ?? 1, undirectedPairCount.get(uPair) ?? 1);
+    const labelSpan = mainLabelGapByPair.get(pair) ?? 0;
+    return computeCorridorBudget(count, labelSpan, mainGap, PARALLEL_TRACK_SPACING);
+  };
+
+  const getSideEdgeGap = (from: string, to: string): number => {
+    const pair = `${from}->${to}`;
+    const labelSpan = crossLabelGapByPair.get(pair) ?? 0;
+    return Math.max(sideGap, labelSpan);
+  };
+
+  const getMaxGroupLabelSpan = (from: string, targets: readonly string[]): number => {
+    let maxSpan = 0;
+    for (const t of targets) {
+      maxSpan = Math.max(maxSpan, mainLabelGapByPair.get(`${from}->${t}`) ?? 0);
+    }
+    return maxSpan;
+  };
+
+  const getMaxInLabelSpan = (sources: readonly string[], to: string): number => {
+    let maxSpan = 0;
+    for (const s of sources) {
+      maxSpan = Math.max(maxSpan, mainLabelGapByPair.get(`${s}->${to}`) ?? 0);
+    }
+    return maxSpan;
+  };
 
   const logicalNodes: CircuitLayoutInputNode[] = nodes.map((n) => ({
     ...n,
@@ -456,6 +529,7 @@ export function layoutCircuitFlowGraph(
       };
 
       const placeSideWings = (
+        hostId: string,
         uBox: CircuitLayoutBox,
         sideTargets: string[],
         bounds: { minRightX: number; maxLeftX: number; contMinX?: number; contMaxX?: number; branchStartY: number },
@@ -474,11 +548,13 @@ export function layoutCircuitFlowGraph(
           const headCy = headBox ? headBox.y + headBox.height / 2 : sb.height / 2;
           const dy = uCenterY - headCy;
           const invadesContBand = dy + sb.height + mainGap > bounds.branchStartY;
+          const wingGap = getSideEdgeGap(hostId, st);
           const useLeft = idx === 1;
           let sx: number;
           if (useLeft) {
+            const baseMaxLeft = uBox.x - wingGap;
             const baseMaxRight =
-              invadesContBand && bounds.contMinX !== undefined ? Math.min(bounds.maxLeftX, bounds.contMinX - sideGap) : bounds.maxLeftX;
+              invadesContBand && bounds.contMinX !== undefined ? Math.min(baseMaxLeft, bounds.contMinX - sideGap) : baseMaxLeft;
             sx = baseMaxRight - sb.width;
             let guard = 0;
             while (guard++ < 100) {
@@ -489,8 +565,9 @@ export function layoutCircuitFlowGraph(
             leftBottom = Math.max(leftBottom, dy + sb.height);
             minLeft = Math.min(minLeft, sx);
           } else {
+            const baseMinRight = uBox.x + uBox.width + wingGap;
             const baseMinX =
-              invadesContBand && bounds.contMaxX !== undefined ? Math.max(bounds.minRightX, bounds.contMaxX + sideGap) : bounds.minRightX;
+              invadesContBand && bounds.contMaxX !== undefined ? Math.max(baseMinRight, bounds.contMaxX + sideGap) : baseMinRight;
             sx = baseMinX;
             let guard = 0;
             while (guard++ < 100) {
@@ -535,7 +612,7 @@ export function layoutCircuitFlowGraph(
           if (next === stopId) break;
           const nextParents = (cfParents.get(next) ?? []).filter((p) => !globalPlaced.has(p));
           if (nextParents.length > 0) break;
-          curY = uBox.y + uBox.height + mainGap;
+          curY = uBox.y + uBox.height + getMainEdgeGap(curKey, next);
           curId = next;
           continue;
         }
@@ -554,12 +631,15 @@ export function layoutCircuitFlowGraph(
         const directToMerge: string[] = succs.filter((t) => t === mergeId);
         const sideTargets: string[] = succs.filter((t) => t !== mergeId && uReachesExit && !reachesExit.has(t));
         const mainTargets: string[] = succs.filter((t) => t !== mergeId && !(uReachesExit && !reachesExit.has(t)));
-        const branchStartY = uBox.y + uBox.height + mainGap;
+        const branchStartY =
+          uBox.y + uBox.height + (mainTargets.length + directToMerge.length >= 1
+            ? getMainEdgeGap(curKey, mainTargets[0] ?? directToMerge[0])
+            : mainGap);
 
         if (mainTargets.length + directToMerge.length === 1 && sideTargets.length >= 1) {
           const continuation: string = mainTargets[0] ?? directToMerge[0];
           if (continuation === stopId && directToMerge.length === 1) {
-            placeSideWings(uBox, sideTargets, {
+            placeSideWings(curKey, uBox, sideTargets, {
               minRightX: uBox.x + uBox.width + sideGap,
               maxLeftX: uBox.x - sideGap,
               branchStartY,
@@ -569,7 +649,7 @@ export function layoutCircuitFlowGraph(
           if (directToMerge.length === 1 || !mergeId || mergeId === stopId || (cfAdj.get(continuation)?.length ?? 0) === 0) {
             const contNode = nodeById.get(continuation);
             const contHalf = (contNode?.width ?? uBox.width) / 2;
-            placeSideWings(uBox, sideTargets, {
+            placeSideWings(curKey, uBox, sideTargets, {
               minRightX: uBox.x + uBox.width + sideGap,
               maxLeftX: uBox.x - sideGap,
               contMinX: axis - contHalf,
@@ -589,7 +669,7 @@ export function layoutCircuitFlowGraph(
           mergeBoxPlacements(placements, mb, mbShift, branchStartY);
           pushWingsClearOfMain(mbLeft, mbRight, branchStartY, branchStartY + mb.height);
           const maxContBottom = Math.max(uBox.y + uBox.height, branchStartY + mb.height);
-          const wings = placeSideWings(uBox, sideTargets, {
+          const wings = placeSideWings(curKey, uBox, sideTargets, {
             minRightX: uBox.x + uBox.width + sideGap,
             maxLeftX: uBox.x - sideGap,
             contMinX: mbLeft,
@@ -603,7 +683,13 @@ export function layoutCircuitFlowGraph(
             const rightInvades = wings.maxRight > uBox.x + uBox.width && mergeRight > Math.max(uBox.x + uBox.width, mbRight) + sideGap - 4;
             const leftInvades = wings.minLeft < uBox.x && mergeLeft < Math.min(uBox.x, mbLeft) - sideGap + 4;
             const wingBottom = Math.max(rightInvades ? wings.rightBottom : 0, leftInvades ? wings.leftBottom : 0);
-            curY = Math.max(maxContBottom, wingBottom) + mainGap;
+            const mergeGap = computeFanGap(
+              (cfParents.get(mergeId) ?? []).length,
+              mb.width,
+              mainGap,
+              getMaxInLabelSpan(cfParents.get(mergeId) ?? [], mergeId),
+            );
+            curY = Math.max(maxContBottom, wingBottom) + mergeGap;
             curId = mergeId;
             continue;
           }
@@ -694,7 +780,8 @@ export function layoutCircuitFlowGraph(
 
         const totalMainW =
           orderedItems.reduce((s, it) => s + it.box.width, 0) + sideGap * Math.max(0, orderedItems.length - 1);
-        const fanOutGap = computeFanGap(orderedItems.length, totalMainW, mainGap);
+        const fanOutLabelSpan = getMaxGroupLabelSpan(curKey, mainTargets);
+        const fanOutGap = computeFanGap(orderedItems.length, totalMainW, mainGap, fanOutLabelSpan);
         const fanBranchStartY = uBox.y + uBox.height + fanOutGap;
         const maxHeadCy = orderedItems.length > 0 ? Math.max(...orderedItems.map((it) => entryCyOf(it.box, it.entryIds))) : 0;
         let bx = axis - totalMainW / 2;
@@ -714,7 +801,7 @@ export function layoutCircuitFlowGraph(
 
         const wings =
           sideTargets.length > 0
-            ? placeSideWings(uBox, sideTargets, {
+            ? placeSideWings(curKey, uBox, sideTargets, {
                 minRightX: Math.max(uBox.x + uBox.width, maxMovedMainRight) + sideGap,
                 maxLeftX: Math.min(uBox.x, minMovedMainLeft) - sideGap,
                 contMinX: minMovedMainLeft,
@@ -730,9 +817,10 @@ export function layoutCircuitFlowGraph(
           const rightInvades = sideTargets.length > 0 && maxMovedMainRight + sideGap < mergeRight;
           const leftInvades = sideTargets.length > 0 && mergeLeft < minMovedMainLeft - sideGap;
           const wingBottom = Math.max(rightInvades ? wings.rightBottom : 0, leftInvades ? wings.leftBottom : 0);
+          const mergeParents = cfParents.get(mergeId) ?? [];
           const mergeInCount =
-            orderedItems.length >= 2 ? Math.max(orderedItems.length, (cfParents.get(mergeId) ?? []).length) : 1;
-          const fanInGap = computeFanGap(mergeInCount, totalMainW, mainGap);
+            orderedItems.length >= 2 ? Math.max(orderedItems.length, mergeParents.length) : 1;
+          const fanInGap = computeFanGap(mergeInCount, totalMainW, mainGap, getMaxInLabelSpan(mergeParents, mergeId));
           curY = Math.max(maxMainBottom, wingBottom) + fanInGap;
           curId = mergeId;
           continue;
@@ -913,6 +1001,9 @@ export function layoutCircuitFlowGraph(
     fanInCount.set(e.to, (fanInCount.get(e.to) ?? 0) + 1);
   }
 
+  const outTrackCounter = new Map<string, number>();
+  const inTrackCounter = new Map<string, number>();
+
   for (const e of edges) {
     const kind = e.kind ?? 'next';
     const key = `${e.from}|${e.to}|${kind}`;
@@ -1058,6 +1149,8 @@ export function layoutCircuitFlowGraph(
         }
       }
     } else if (sameHorizRow) {
+      const sideLabel = crossFormattedLabels.get(key);
+      if (sideLabel !== undefined) formattedLabels.set(key, sideLabel);
       const toRight = b.x >= a.x + a.width - 1;
       if (hasHorizObstacleBetween(a, b, e.from, e.to)) {
         const riseY = Math.min(a.y, b.y) - Math.round(mainGap * 0.45);
@@ -1089,7 +1182,7 @@ export function layoutCircuitFlowGraph(
       const inDeg = (cfParents.get(e.to) ?? []).length;
       const isWideFan =
         b.y >= a.y + a.height &&
-        ((fanOutCount.get(e.from) ?? 0) >= WIDE_FAN_THRESHOLD || (fanInCount.get(e.to) ?? 0) >= WIDE_FAN_THRESHOLD);
+        ((fanOutCount.get(e.from) ?? 0) >= WIDE_FAN_BRACE_THRESHOLD || (fanInCount.get(e.to) ?? 0) >= WIDE_FAN_BRACE_THRESHOLD);
       const axisBlocked = Math.abs(scx - tcx) <= 2 && hasObstacleBetween(a, b, e.from, e.to);
       if (isWideFan && !axisBlocked) {
         plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: 'brace' };
@@ -1109,7 +1202,9 @@ export function layoutCircuitFlowGraph(
           plan = { sourceHandle: 'bottom', targetHandle: 'top', routingType: 'orthogonal' };
         }
       } else if (outDeg >= 2 && b.y >= a.y + a.height) {
-        const busY = Math.round(a.y + a.height + mainGap * 0.45);
+        const idx = outTrackCounter.get(e.from) ?? 0;
+        outTrackCounter.set(e.from, idx + 1);
+        const busY = computeFanBusY(idx, Math.max(1, fanOutCount.get(e.from) ?? outDeg), a.y + a.height, b.y);
         plan = {
           sourceHandle: 'bottom',
           targetHandle: 'top',
@@ -1120,7 +1215,9 @@ export function layoutCircuitFlowGraph(
           ],
         };
       } else if (inDeg >= 2 && b.y >= a.y + a.height) {
-        const busY = Math.round(b.y - mainGap * 0.45);
+        const idx = inTrackCounter.get(e.to) ?? 0;
+        inTrackCounter.set(e.to, idx + 1);
+        const busY = computeFanBusY(idx, Math.max(1, fanInCount.get(e.to) ?? inDeg), a.y + a.height, b.y);
         plan = {
           sourceHandle: 'bottom',
           targetHandle: 'top',
@@ -1139,7 +1236,7 @@ export function layoutCircuitFlowGraph(
   }
 
   if (!isRight) {
-    return { positions, edgePlans, backEdgeKeys: topo.backEdgeKeys, warnings };
+    return { positions, edgePlans, backEdgeKeys: topo.backEdgeKeys, formattedLabels, warnings };
   }
 
   const finalPositions = new Map<string, CircuitLayoutBox>();
@@ -1156,5 +1253,5 @@ export function layoutCircuitFlowGraph(
     });
   }
 
-  return { positions: finalPositions, edgePlans: finalPlans, backEdgeKeys: topo.backEdgeKeys, warnings };
+  return { positions: finalPositions, edgePlans: finalPlans, backEdgeKeys: topo.backEdgeKeys, formattedLabels, warnings };
 }

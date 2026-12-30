@@ -240,6 +240,7 @@ export async function executeScaffoldDiagram(ctx: ScaffolderContext, input: Scaf
         metaMap.set('paradigm', input.spec.paradigm);
         metaMap.set('orientation', normalized.orientation);
         metaMap.set('edgeRouting', normalized.edgeRouting);
+        metaMap.set('adaptiveEdgeLabels', input.spec.adaptiveEdgeLabels !== false);
         metaMap.set('mainOrder', mainOrder);
         if (input.title) metaMap.set('title', input.title.trim());
         const semanticWarnings = inspectDiagramSemantics(nodesMap, edgesMap, metaMap);

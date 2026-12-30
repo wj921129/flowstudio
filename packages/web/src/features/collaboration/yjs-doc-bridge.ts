@@ -282,6 +282,7 @@ export class YjsDiagramBridge {
           merged.routingType === 'brace'
         ) {
           delete merged.waypoints;
+          delete merged.manualRoute;
         }
         this.setJsonField(edgeItem, 'data', merged);
       }
@@ -667,6 +668,7 @@ export class YjsDiagramBridge {
     ) {
       const cleanData = { ...edge.data } as Record<string, unknown>;
       delete cleanData.waypoints;
+      delete cleanData.manualRoute;
       this.setJsonField(item, 'data', cleanData);
       return;
     }
@@ -709,6 +711,7 @@ export class YjsDiagramBridge {
       if ((type === 'straight' || type === 'brace') && (data.routingType !== type || 'waypoints' in data)) {
         const cleanData = { ...data, routingType: type } as Record<string, unknown>;
         delete cleanData.waypoints;
+        delete cleanData.manualRoute;
         edge.data = cleanData as FlowEdge['data'];
       } else {
         edge.data = data;

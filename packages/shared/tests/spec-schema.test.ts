@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeSpec, SpecError } from '../src/spec/normalize.js';
-import { formatCodeLocation, hasNodeDetail, normalizeDetailItems, normalizeKeyRules, resolveNodeDetail } from '../src/node-detail.js';
+import { formatCodeLocation, hasNodeDetail, normalizeDetailItems, normalizeKeyRules, resolveNodeDetail, splitCodeLocations } from '../src/node-detail.js';
 import { toNodeTextFields } from '../src/node-registry.js';
 import type { DiagramSpec } from '../src/spec/types.js';
 import { diagramSpecSchema } from '../src/spec/spec-schema.js';
+import { flowEdgeDataSchema } from '../src/schemas/diagram-schema.js';
+import { computeEdgeLabelGapRequirement, formatAdaptiveEdgeLabel } from '../src/edge-label-layout.js';
 import { buildYeepaySpec } from './helpers/render-asserts.js';
 
 const retry: DiagramSpec = {
@@ -444,5 +446,139 @@ describe('DiagramSpec 语义校验与推断', () => {
     expect(specParsed.nodes[0].detailItems).toEqual([
       { title: '合利宝', summary: '聚合扫描', sourceLocation: 'Hlp.java:10-20' },
     ]);
+  });
+
+  it('同类代码位置省略写法自动补全类名（含中文标点、业务标签、跨明细与旧图括号）', () => {
+    expect(splitCodeLocations('OrderService.java:10-20, 35-40, :55, L70')).toEqual([
+      'OrderService.java:10-20',
+      'OrderService.java:35-40',
+      'OrderService.java:55',
+      'OrderService.java:70',
+    ]);
+    expect(splitCodeLocations('业务A|OrderService.java:10 - 20、业务B|:35-40, 55')).toEqual([
+      '业务A|OrderService.java:10-20',
+      '业务B|OrderService.java:35-40',
+      'OrderService.java:55',
+    ]);
+    const inherited = resolveNodeDetail({
+      sourceLocation: 'OrderService.java:10-200',
+      detailItems: [
+        { summary: '校验A', sourceLocation: ':40-50' },
+        { summary: '校验B', sourceLocation: '60, 75-80' },
+      ],
+    });
+    expect(inherited.detailItems[0].codeRefs).toEqual([
+      {
+        kind: 'source',
+        text: 'OrderService.java:40-50',
+        copyText: 'OrderService.java:40-50',
+        filePart: 'OrderService.java',
+        linePart: ':40-50',
+      },
+    ]);
+    expect(inherited.detailItems[1].codeRefs).toEqual([
+      {
+        kind: 'source',
+        text: 'OrderService.java:60',
+        copyText: 'OrderService.java:60',
+        filePart: 'OrderService.java',
+        linePart: ':60',
+      },
+      {
+        kind: 'source',
+        text: 'OrderService.java:75-80',
+        copyText: 'OrderService.java:75-80',
+        filePart: 'OrderService.java',
+        linePart: ':75-80',
+      },
+    ]);
+    const legacyMultiLine = resolveNodeDetail({
+      content: '校验入参（OrderService.java:12, 28-35）。',
+    });
+    expect(legacyMultiLine.businessText).toBe('校验入参。');
+    expect(legacyMultiLine.codeRefs).toEqual([
+      {
+        kind: 'source',
+        text: 'OrderService.java:12',
+        copyText: 'OrderService.java:12',
+        filePart: 'OrderService.java',
+        linePart: ':12',
+      },
+      {
+        kind: 'source',
+        text: 'OrderService.java:28-35',
+        copyText: 'OrderService.java:28-35',
+        filePart: 'OrderService.java',
+        linePart: ':28-35',
+      },
+    ]);
+    expect(resolveNodeDetail({ sourceLocation: '未验证：远端实现 12, 34' }).codeRefs).toEqual([
+      {
+        kind: 'source',
+        text: '未验证：远端实现 12, 34',
+        copyText: '未验证：远端实现 12, 34',
+        filePart: '未验证：远端实现 12, 34',
+        linePart: '',
+      },
+    ]);
+  });
+
+  it('manualRoute 与 adaptiveEdgeLabels 契约校验及连线标签业务语义换行估算', () => {
+    expect(flowEdgeDataSchema.safeParse({ manualRoute: true, waypoints: [] }).success).toBe(true);
+    expect(
+      diagramSpecSchema.safeParse({
+        paradigm: 'circuit-flow',
+        adaptiveEdgeLabels: true,
+        nodes: [{ id: 'a', title: 'A' }],
+        edges: [],
+      }).success,
+    ).toBe(true);
+
+    const shortLbl = formatAdaptiveEdgeLabel('校验通过');
+    expect(shortLbl.wrapped).toBe(false);
+    expect(shortLbl.lines).toEqual(['校验通过']);
+
+    const emptyLbl = formatAdaptiveEdgeLabel('   ');
+    expect(emptyLbl.width).toBe(0);
+    expect(emptyLbl.height).toBe(0);
+    expect(emptyLbl.lines).toEqual([]);
+
+    const explicitBreak = formatAdaptiveEdgeLabel('第一行\n第二行');
+    expect(explicitBreak.lines).toEqual(['第一行', '第二行']);
+
+    const longInput = '订单状态=01/06 && 金额>=50000（需二级复核）';
+    const longLbl = formatAdaptiveEdgeLabel(longInput);
+    expect(longLbl.wrapped).toBe(true);
+    expect(longLbl.lines.length).toBeGreaterThanOrEqual(2);
+    expect(longLbl.lines.some((line) => line.includes('01/06'))).toBe(true);
+    expect(longLbl.lines.some((line) => line.includes('50000'))).toBe(true);
+    expect(longLbl.lines.join('').replace(/\s+/g, '')).toBe(longInput.replace(/\s+/g, ''));
+
+    const vGap = computeEdgeLabelGapRequirement(longInput, 'vertical');
+    const hGap = computeEdgeLabelGapRequirement(longInput, 'horizontal');
+    expect(vGap.requiredSpan).toBe(vGap.height + 36);
+    expect(hGap.requiredSpan).toBe(hGap.width + 36);
+
+    const multiPara = '第一段条件满足订单状态=01/06 && 金额>=50000（需二级复核）\n第二段异步回写审计记录与风险日志并触发通知告警';
+    const capped = formatAdaptiveEdgeLabel(multiPara, { maxLines: 3 });
+    expect(capped.lines.length).toBeLessThanOrEqual(3);
+    expect(capped.lines.join('').replace(/\s+/g, '')).toBe(multiPara.replace(/\s+/g, ''));
+
+    const nodeDefaultWin = resolveNodeDetail({
+      sourceLocation: 'Foo.java:10',
+      detailItems: [
+        { summary: '步骤A', sourceLocation: 'Bar.java:20' },
+        { summary: '步骤B', sourceLocation: 'L35' },
+      ],
+    });
+    expect(nodeDefaultWin.detailItems[1].codeRefs[0].text).toBe('Foo.java:35');
+
+    const prevItemInherit = resolveNodeDetail({
+      detailItems: [
+        { summary: '步骤A', sourceLocation: 'Bar.java:20' },
+        { summary: '步骤B', sourceLocation: 'L35' },
+      ],
+    });
+    expect(prevItemInherit.detailItems[1].codeRefs[0].text).toBe('Bar.java:35');
   });
 });

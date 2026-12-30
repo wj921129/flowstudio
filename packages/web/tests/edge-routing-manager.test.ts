@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { moveOrthogonalSegment } from '../src/features/canvas/custom-edges/waypoint-path-utils';
 import {
   EdgeRoutingManager,
   computeEdgeOverlaps,
   computeOverlapStrokeWidth,
+  findSafeLabelPosition,
   pickOverlapRepresentative,
 } from '../src/features/canvas/custom-edges';
 import type { FlowNode } from '@flowstudio/shared';
@@ -517,5 +519,202 @@ describe('EdgeRoutingManager', () => {
       targetPosition: 'left',
     });
     expect(keepRouteAfter).toBe(keepRoute);
+  });
+
+  it('manualRoute=true 即使存在障碍节点且 waypoints 为空也固定保持 0 拐点直线，绝不自动绕障反弹', () => {
+    manager.updateNodes([
+      { id: 'n1', type: 'process', position: { x: 0, y: 100 }, width: 100, height: 60, data: { label: 'A', type: 'process' } },
+      { id: 'obs', type: 'process', position: { x: 150, y: 90 }, width: 80, height: 80, data: { label: '障碍', type: 'process' } },
+      { id: 'n2', type: 'process', position: { x: 300, y: 100 }, width: 100, height: 60, data: { label: 'B', type: 'process' } },
+    ]);
+
+    const autoRoute = manager.routeEdge({
+      id: 'm-edge',
+      source: { x: 100, y: 130 },
+      target: { x: 300, y: 130 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+      sourceNodeId: 'n1',
+      targetNodeId: 'n2',
+    });
+    expect(autoRoute.waypoints.length).toBeGreaterThan(0);
+
+    const manualStraight = manager.routeEdge({
+      id: 'm-edge',
+      source: { x: 100, y: 130 },
+      target: { x: 300, y: 130 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+      sourceNodeId: 'n1',
+      targetNodeId: 'n2',
+      manualWaypoints: [],
+      manualRoute: true,
+    });
+    expect(manualStraight.waypoints).toEqual([]);
+
+    const manualCustom = manager.routeEdge({
+      id: 'm-edge',
+      source: { x: 100, y: 130 },
+      target: { x: 300, y: 130 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+      sourceNodeId: 'n1',
+      targetNodeId: 'n2',
+      manualWaypoints: [
+        { x: 120, y: 130 },
+        { x: 120, y: 210 },
+        { x: 280, y: 210 },
+        { x: 280, y: 130 },
+      ],
+      manualRoute: true,
+    });
+    expect(manualCustom.waypoints).toEqual([
+      { x: 120, y: 130 },
+      { x: 120, y: 210 },
+      { x: 280, y: 210 },
+      { x: 280, y: 130 },
+    ]);
+
+    const restoredAuto = manager.routeEdge({
+      id: 'm-edge',
+      source: { x: 100, y: 130 },
+      target: { x: 300, y: 130 },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+      sourceNodeId: 'n1',
+      targetNodeId: 'n2',
+      manualRoute: false,
+    });
+    expect(restoredAuto.waypoints.length).toBeGreaterThan(0);
+  });
+
+  it('auto-routed parallel orthogonal edges separate onto parallel tracks while manualRoute stays fixed', () => {
+    manager.updateNodes([
+      { id: 's1', type: 'process', position: { x: 0, y: 0 }, width: 100, height: 60, data: { label: 'S1', type: 'process' } },
+      { id: 't1', type: 'process', position: { x: 0, y: 160 }, width: 100, height: 60, data: { label: 'T1', type: 'process' } },
+      { id: 't2', type: 'process', position: { x: 180, y: 160 }, width: 100, height: 60, data: { label: 'T2', type: 'process' } },
+    ]);
+
+    const r1 = manager.routeEdge({
+      id: 'auto-p1',
+      source: { x: 40, y: 60 },
+      target: { x: 220, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      sourceNodeId: 's1',
+      targetNodeId: 't2',
+    });
+    const r2 = manager.routeEdge({
+      id: 'auto-p2',
+      source: { x: 60, y: 60 },
+      target: { x: 240, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      sourceNodeId: 's1',
+      targetNodeId: 't2',
+    });
+    expect(r1.waypoints.length).toBeGreaterThanOrEqual(2);
+    expect(r2.waypoints.length).toBeGreaterThanOrEqual(2);
+    const y1 = r1.waypoints[0].y;
+    const y2 = r2.waypoints[0].y;
+    expect(Math.abs(y2 - y1)).toBeGreaterThanOrEqual(12);
+
+    const rManual = manager.routeEdge({
+      id: 'manual-p3',
+      source: { x: 50, y: 60 },
+      target: { x: 230, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      sourceNodeId: 's1',
+      targetNodeId: 't2',
+      manualRoute: true,
+      manualWaypoints: [
+        { x: 50, y: y1 },
+        { x: 230, y: y1 },
+      ],
+    });
+    expect(rManual.waypoints[0].y).toBe(y1);
+  });
+
+  it('findSafeLabelPosition checks label height on vertical segments instead of label width', () => {
+    const pos = findSafeLabelPosition(
+      [
+        { index: 0, start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, midpoint: { x: 50, y: 0 } },
+        { index: 1, start: { x: 100, y: 0 }, end: { x: 100, y: 70 }, midpoint: { x: 100, y: 35 } },
+      ],
+      [],
+      { width: 150, height: 24 },
+    );
+    expect(pos.x).toBe(100);
+    expect(pos.y).toBe(35);
+  });
+
+  it('moveOrthogonalSegment 拖动斜向 2 点边时按 dragCursor 定位且不叠加垂直轴 offset', () => {
+    const hDom = moveOrthogonalSegment({ x: 0, y: 0 }, { x: 200, y: 80 }, [], 0, 0, 0, { x: 140, y: 30 });
+    expect(hDom).toEqual([
+      { x: 140, y: 0 },
+      { x: 140, y: 80 },
+    ]);
+    const hDomWithOffset = moveOrthogonalSegment({ x: 0, y: 0 }, { x: 200, y: 80 }, [], 0, 30, 0, { x: 140, y: 30 });
+    expect(hDomWithOffset).toEqual([
+      { x: 140, y: 0 },
+      { x: 140, y: 80 },
+    ]);
+    const vDom = moveOrthogonalSegment({ x: 0, y: 0 }, { x: 80, y: 200 }, [], 0, 25, 0, { x: 25, y: 120 });
+    expect(vDom).toEqual([
+      { x: 0, y: 120 },
+      { x: 80, y: 120 },
+    ]);
+  });
+
+  it('manualRoute=true 且 waypoints 为空在端点错位时生成正交折点不画斜线，删邻边后自动边缓存失效恢复原轨', () => {
+    const skewed = manager.routeEdge({
+      id: 'manual-skew',
+      source: { x: 40, y: 60 },
+      target: { x: 220, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      manualRoute: true,
+      manualWaypoints: [],
+    });
+    expect(skewed.waypoints.length).toBeGreaterThanOrEqual(2);
+    expect(skewed.waypoints[0].x).toBe(40);
+    expect(skewed.waypoints[0].y).toBe(skewed.waypoints[1].y);
+
+    manager.clear();
+    manager.updateNodes([
+      { id: 's1', type: 'process', position: { x: 0, y: 0 }, width: 100, height: 60, data: { label: 'S1', type: 'process' } },
+      { id: 't2', type: 'process', position: { x: 180, y: 160 }, width: 100, height: 60, data: { label: 'T2', type: 'process' } },
+    ]);
+    const e1 = manager.routeEdge({
+      id: 'auto-keep',
+      source: { x: 40, y: 60 },
+      target: { x: 220, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      sourceNodeId: 's1',
+      targetNodeId: 't2',
+    });
+    const e2Before = manager.routeEdge({
+      id: 'auto-shift',
+      source: { x: 60, y: 60 },
+      target: { x: 240, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      sourceNodeId: 's1',
+      targetNodeId: 't2',
+    });
+    expect(Math.abs(e2Before.waypoints[0].y - e1.waypoints[0].y)).toBeGreaterThanOrEqual(12);
+    manager.unregisterEdge('auto-keep');
+    const e2After = manager.routeEdge({
+      id: 'auto-shift',
+      source: { x: 60, y: 60 },
+      target: { x: 240, y: 160 },
+      sourcePosition: 'bottom',
+      targetPosition: 'top',
+      sourceNodeId: 's1',
+      targetNodeId: 't2',
+    });
+    expect(e2After.waypoints[0].y).toBe(e1.waypoints[0].y);
   });
 });

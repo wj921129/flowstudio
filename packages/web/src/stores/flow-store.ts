@@ -24,7 +24,7 @@ import type {
   XYPosition,
   MermaidBridgeOp,
 } from '@flowstudio/shared';
-import { DEFAULT_EDGE_TYPE, isBraceEdge, isStraightEdge, normalizeCodeLocationField, normalizeDetailItems, normalizeKeyRules, parseBorderAnchorHandle, getBorderAnchorWorldPoint, type EdgeStrokeStyle } from '@flowstudio/shared';
+import { alignWaypointsToAnchors, DEFAULT_EDGE_TYPE, isBraceEdge, isStraightEdge, normalizeCodeLocationField, normalizeDetailItems, normalizeKeyRules, parseBorderAnchorHandle, getBorderAnchorWorldPoint, resolveNodeWorldBoxes, type EdgeStrokeStyle } from '@flowstudio/shared';
 import { createNodeFromType, generateEdgeId, generateUniqueId, type CreateNodeOptions } from '../lib/node-utils';
 import {
   resolveNodeSemanticRoleFromCounts,
@@ -955,10 +955,37 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     const { nodes, edges, historyPast } = get();
     const historyUpdate = pushHistorySnapshot(historyPast, nodes, edges);
 
+    const worldBoxes = resolveNodeWorldBoxes(nodes);
     const nextEdges = edges.map((e) => {
       if (e.id !== oldEdge.id) return e;
+      const sameEndpoints = e.source === newConnection.source && e.target === newConnection.target;
       const nextData = { ...(e.data || {}) };
-      delete nextData.waypoints;
+      if (sameEndpoints && nextData.manualRoute && Array.isArray(nextData.waypoints) && nextData.waypoints.length > 0) {
+        const sBox = worldBoxes.get(e.source);
+        const tBox = worldBoxes.get(e.target);
+        if (sBox && tBox) {
+          nextData.waypoints = alignWaypointsToAnchors(nextData.waypoints, sBox, nextSourceHandle, tBox, nextTargetHandle);
+        }
+        nextData.manualRoute = true;
+      } else if (sameEndpoints && nextData.manualRoute) {
+        const sBox = worldBoxes.get(e.source);
+        const tBox = worldBoxes.get(e.target);
+        if (sBox && tBox) {
+          const sPt = getBorderAnchorWorldPoint(sBox, nextSourceHandle, 'bottom', sBox.type);
+          const tPt = getBorderAnchorWorldPoint(tBox, nextTargetHandle, 'top', tBox.type);
+          if (Math.abs(sPt.x - tPt.x) >= 1 && Math.abs(sPt.y - tPt.y) >= 1) {
+            delete nextData.waypoints;
+            delete nextData.manualRoute;
+          } else {
+            nextData.manualRoute = true;
+          }
+        } else {
+          nextData.manualRoute = true;
+        }
+      } else {
+        delete nextData.waypoints;
+        delete nextData.manualRoute;
+      }
       return {
         ...e,
         source: newConnection.source!,
@@ -1520,6 +1547,13 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
           },
         };
         if (requestedRouting === 'straight' || requestedRouting === 'brace') {
+          delete mergedData.waypoints;
+          delete mergedData.manualRoute;
+        }
+        if ('manualRoute' in data && data.manualRoute === undefined) {
+          delete mergedData.manualRoute;
+        }
+        if ('waypoints' in data && data.waypoints === undefined) {
           delete mergedData.waypoints;
         }
         updatedEdge = {

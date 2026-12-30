@@ -24,7 +24,7 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 > **省 Token 最佳实践**：画图前直接调用一次工具 \`get_drawing_template\`（传入 \`diagramType\` 与 \`edgeRouting\`），即可一次性获取目标范式的精简模板与规范，**无需遍历 \`resources/list\` 逐个读取模板资源**。
 
 ## 1. 范式选型口诀
-- **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴（支线 ≥ 4 条时自动拉长纵距并优先用 \`brace\` 弧线分流/汇合）；\`while/for\` 回环标注 \`kind:"loop"\`；跨段 \`kind:"jump"\` 自动按目标方位就近无障碍绕行。支持 \`edgeRouting:"orthogonal" | "straight" | "brace"\`。
+- **circuit-flow（电路控制流 · 业务/代码全流程首选）**：唯一入口与出口严格共主轴（默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右）；单边守卫/throw/return 用 \`earlyExit:true\` 保主轴直下、早退与判断节点同行水平居中并在左右侧翼以纯直线连出（减少折线）；平级多路 \`if/else/switch\` 水平齐平居中横展，汇合点位于最深分支底部回归中轴（2~5 条支线动态拉长纵距并走独立平行正交轨道零重叠，支线 ≥ 6 条时自动升级为 \`brace\` 弧线分流/汇合；长连线标签默认按业务语义换行并动态拉长连线间距避免元素遮盖）；\`while/for\` 回环标注 \`kind:"loop"\`；跨段 \`kind:"jump"\` 自动按目标方位就近无障碍绕行。支持 \`edgeRouting:"orthogonal" | "straight" | "brace"\` 与 \`adaptiveEdgeLabels\`。
 - **tree（树状纯直线调用图）**：适用于接口调用链/架构树/组织架构，推荐 \`edgeRouting:"straight"\`，支持多父汇聚节点与单边 \`routingType:"orthogonal"\` 回环。
 - **swimlane（跨角色泳道图）**：按角色/系统分道（\`lanes\` 必填，默认 \`orientation:"vertical"\` 自上而下，可选 \`"horizontal"\` 自左向右同步转置；支持早退/结束边按左右旁路直连、主干严格居中共轴、附注居中并列）。
 - **tiered-dag（分层部署拓扑）**：纯 DAG 居中分层展示组件架构（默认 \`vertical\`，可选 \`horizontal\`）。
@@ -36,7 +36,7 @@ const AI_DRAWING_GUIDE_MD = `# FlowStudio AI 绘图标准指南 (5 范式)
 - **\`keyRules\`（关键状态/判断/阈值，默认直出）**：用 \`[{ label, value }]\` 提炼关键业务状态、判断条件与阈值（如 \`处理状态: 01/06\`、\`防重窗口: 6 分钟\`），不需展开开发细节即可一眼看清。
 - **\`detailItems\`（原子步骤同构明细，严禁折叠路由）**：仅用于同一原子步骤内**不改变后续走向**的同构字段校验清单、静态阈值表或参数映射，格式 \`[{ title, condition, summary, sourceLocation, implLocation }]\`；凡改变业务走向、路由到不同主体/通道或产生独立早退拦截的 \`if/else/switch\`，必须外化为画布独立 \`decision\` + 带标签分支节点。
 - **\`techDetail\`（开发细节，默认折叠）**：将方法名、字段枚举、条件表达式、SQL 或错误码写入 \`techDetail\`，避免打扰非技术角色阅读。
-- **\`sourceLocation\` / \`implLocation\`（节点级公共源码位置，右下角一键复制）**：仅保留纯 \`文件名:行号\`（禁带目录路径），多条逗号分隔，支持 \`业务标签|文件名:行号\` 写法标注归属；复制时仅复制纯 \`文件名:行号\`。
+- **\`sourceLocation\` / \`implLocation\`（节点级公共源码位置，右下角一键复制）**：仅保留纯 \`文件名:行号\`（禁带目录路径），多条逗号分隔，同类多处行号须逐条写全 \`文件名:行号\`（解析层亦自动补全继承类名），支持 \`业务标签|文件名:行号\` 写法标注归属；复制时仅复制纯 \`文件名:行号\`。
 
 ## 3. 初始化与协同铁律
 1. **整图初始化必须调 \`scaffold_diagram\`**，禁止用 \`apply_ops\` 逐点堆砌复杂整图。
@@ -230,7 +230,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'auto_layout',
     description:
-      '对指定图表执行服务端自动排版（circuit 电路控制流，含单层 groups 的电路图自动执行三阶段分组排版并保留父子归属自动扩容重排 / layered 分层正交 / tree 树状纯直线；省略 edgeRouting 时保留原图折线、直线或弧线状态不误洗，多支线分流自动拉长纵距并优先切换为弧线、跨段 jump 按就近无障碍侧廊绕行），并刷新未锁定、未人工手调的连线端口分布以消除同点重叠',
+      '对指定图表执行服务端自动排版（circuit 电路控制流，含单层 groups 的电路图自动执行三阶段分组排版并保留父子归属自动扩容重排 / layered 分层正交 / tree 树状纯直线；省略 edgeRouting 时保留原图折线、直线或弧线状态不误洗，长连线标签自适应按业务语义换行并拉长连线避遮盖，2~5 条多连线动态增距并走独立平行正交轨道避免重合，≥6 条支线自动升级为弧线、跨段 jump 按就近无障碍侧廊绕行），保留已人工固定路线（manualRoute:true）的连线并刷新其余连线端口分布',
     inputSchema: {
       type: 'object',
       properties: {
@@ -238,6 +238,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         direction: { type: 'string', enum: ['RIGHT', 'DOWN'], description: '排版方向：DOWN (纵向默认) 或 RIGHT (横向)' },
         mode: { type: 'string', enum: ['circuit', 'layered', 'tree'], description: '排版模式：circuit (电路控制流) / layered (ELK分层) / tree (树状纯直线)' },
         edgeRouting: { type: 'string', enum: ['orthogonal', 'straight', 'brace'], description: '可选覆盖连线路由：orthogonal / straight / brace' },
+        adaptiveEdgeLabels: { type: 'boolean', description: '是否启用长连线标签自适应换行与增距（默认沿用图表配置或 true）' },
         agentName: { type: 'string', description: '可选 AI 协作者名称' },
       },
       required: ['diagramId'],

@@ -818,4 +818,95 @@ describe('MCP Resources、circuit-flow auto_layout 与协同修复闭环', () =>
     const warnings = (scaf.data.warnings ?? []) as string[];
     expect(warnings.some((w) => w.includes('折叠过多条件分支') || w.includes('业务粒度过粗'))).toBe(false);
   });
+
+  it('scaffold_diagram 与 auto_layout 自适应换行长标签、多线平行错开，且保留 manualRoute 手调路线', async () => {
+    const id = (await callTool(server, 'create_diagram', { title: '自适应标签与平行轨道测试' })).data.id as string;
+    const scaf = await callTool(server, 'scaffold_diagram', {
+      diagramId: id,
+      spec: {
+        paradigm: 'circuit-flow',
+        nodes: [
+          { id: 'd', title: '规则分流', type: 'decision' },
+          { id: 'b1', title: '渠道1' },
+          { id: 'b2', title: '渠道2' },
+          { id: 'b3', title: '渠道3' },
+          { id: 'b4', title: '渠道4' },
+          { id: 'm', title: '汇合落库' },
+        ],
+        edges: [
+          { from: 'd', to: 'b1', kind: 'branch', label: '订单状态=01/06 && 金额>=50000（需二级复核）' },
+          { from: 'd', to: 'b2', kind: 'branch', label: '标准渠道' },
+          { from: 'd', to: 'b3', kind: 'branch', label: '快速渠道' },
+          { from: 'd', to: 'b4', kind: 'branch', label: '兜底渠道' },
+          { from: 'b1', to: 'm' },
+          { from: 'b2', to: 'm' },
+          { from: 'b3', to: 'm' },
+          { from: 'b4', to: 'm' },
+        ],
+      },
+    });
+    expect(scaf.isError, scaf.text).toBe(false);
+
+    const pinnedWaypoints = [{ x: 33, y: 44 }, { x: 55, y: 44 }];
+    await server.writer.mutate(id, 'human:drag', (doc) => {
+      const edgesMap = doc.getMap<any>('edges');
+      const e = edgesMap.get('e-b1-m-next');
+      if (e) {
+        const prevData = (e.get('data') as Record<string, unknown>) ?? {};
+        e.set('data', { ...prevData, waypoints: pinnedWaypoints, manualRoute: true });
+      }
+    });
+
+    const layoutRes = await callTool(server, 'auto_layout', { diagramId: id, mode: 'circuit', direction: 'DOWN' });
+    expect(layoutRes.isError, layoutRes.text).toBe(false);
+
+    const diag = await callTool(server, 'get_diagram', { diagramId: id });
+    const d = diag.data.nodes.find((n: any) => n.id === 'd');
+    const b1 = diag.data.nodes.find((n: any) => n.id === 'b1');
+    expect(b1.position.y - (d.position.y + 80)).toBeGreaterThanOrEqual(86);
+
+    const longEdge = diag.data.edges.find((e: any) => e.source === 'd' && e.target === 'b1');
+    expect(longEdge.label).toContain('\n');
+
+    const stored = await server.writer.readDocument(id, (doc) => {
+      const edgesMap = doc.getMap<any>('edges');
+      const out: any[] = [];
+      edgesMap.forEach((m) => out.push({ id: m.get('id'), source: m.get('source'), type: m.get('type'), data: m.get('data') }));
+      return out;
+    });
+    const outEdges = stored.filter((e) => e.source === 'd');
+    expect(outEdges.every((e) => e.type === 'orthogonal')).toBe(true);
+    const outYs = outEdges
+      .map((e) => e.data?.waypoints?.[0]?.y)
+      .filter((y: unknown): y is number => typeof y === 'number')
+      .sort((a: number, b: number) => a - b);
+    expect(outYs).toHaveLength(4);
+    for (let i = 1; i < outYs.length; i++) {
+      expect(outYs[i] - outYs[i - 1]).toBeGreaterThanOrEqual(12);
+    }
+
+    const manualEdge = stored.find((e) => e.id === 'e-b1-m-next');
+    expect(manualEdge?.data?.manualRoute).toBe(true);
+    expect(manualEdge?.data?.waypoints).toEqual(pinnedWaypoints);
+
+    const rawLong = '不换行长标签验证订单状态=01/06 && 金额>=50000（保持单行）';
+    await server.writer.mutate(id, 'human:label', (doc) => {
+      const edgesMap = doc.getMap<any>('edges');
+      const e = edgesMap.get('e-d-b2-branch');
+      if (e) {
+        const prevData = (e.get('data') as Record<string, unknown>) ?? {};
+        e.set('data', { ...prevData, label: rawLong });
+      }
+    });
+    const noWrapRes = await callTool(server, 'auto_layout', {
+      diagramId: id,
+      mode: 'circuit',
+      direction: 'DOWN',
+      adaptiveEdgeLabels: false,
+    });
+    expect(noWrapRes.isError, noWrapRes.text).toBe(false);
+    const diagNoWrap = await callTool(server, 'get_diagram', { diagramId: id });
+    const preserved = diagNoWrap.data.edges.find((e: any) => e.source === 'd' && e.target === 'b2');
+    expect(preserved.label).toBe(rawLong);
+  });
 });

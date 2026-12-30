@@ -540,7 +540,9 @@ export function findSafeLabelPosition(
 
     for (const cand of candidates) {
       let score = 0;
-      if (length < labelSize.width) score += 200;
+      const isHoriz = Math.abs(seg.start.y - seg.end.y) < 0.5;
+      const requiredLen = isHoriz ? labelSize.width : labelSize.height;
+      if (length < requiredLen) score += 200;
 
       const candBox: ObstacleBox = {
         id: 'label-cand',

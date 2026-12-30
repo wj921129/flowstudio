@@ -27,6 +27,7 @@ export interface NormalizedSpec {
   paradigm: Paradigm;
   orientation: SwimlaneOrientation;
   edgeRouting: SpecEdgeRouting;
+  adaptiveEdgeLabels: boolean;
   title?: string;
   lanes: Array<{ id: string; label: string }>;
   groups: NormalizedSpecGroup[];
@@ -64,6 +65,7 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
 
   const orientation: SwimlaneOrientation = s.orientation ?? 'vertical';
   const edgeRouting: SpecEdgeRouting = s.edgeRouting ?? 'orthogonal';
+  const adaptiveEdgeLabels = s.adaptiveEdgeLabels !== false;
   const rawGroups = s.groups ?? [];
   const hasNodeGroupId = s.nodes.some((n) => Boolean(n.groupId));
   if (s.paradigm !== 'circuit-flow' && (rawGroups.length > 0 || hasNodeGroupId)) {
@@ -165,6 +167,7 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
       paradigm: s.paradigm,
       orientation,
       edgeRouting,
+      adaptiveEdgeLabels,
       title: s.title,
       lanes: s.lanes ?? [],
       groups: nonEmptyGroups,
@@ -314,6 +317,7 @@ export function normalizeSpec(spec: DiagramSpec): NormalizedSpec {
     paradigm: s.paradigm,
     orientation,
     edgeRouting,
+    adaptiveEdgeLabels,
     title: s.title,
     lanes: s.lanes ?? [],
     groups: [],

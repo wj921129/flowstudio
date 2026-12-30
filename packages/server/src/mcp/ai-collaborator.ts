@@ -321,7 +321,7 @@ export class AiCollaborator {
     );
   }
 
-  async autoLayout(input: { diagramId: string; direction?: 'RIGHT' | 'DOWN'; mode?: 'circuit' | 'layered' | 'tree'; edgeRouting?: 'orthogonal' | 'straight' | 'brace'; agentName?: string }) {
+  async autoLayout(input: { diagramId: string; direction?: 'RIGHT' | 'DOWN'; mode?: 'circuit' | 'layered' | 'tree'; edgeRouting?: 'orthogonal' | 'straight' | 'brace'; adaptiveEdgeLabels?: boolean; agentName?: string }) {
     return executeAutoLayout(
       {
         repo: this.repo,

@@ -283,5 +283,20 @@ describe('tree 几何约定', () => {
     expect(rh.edges.find((e) => e.source === 'r' && e.target === 'x1')!.targetHandle).toBe('left');
     expect(rh.edges.find((e) => e.data?.kind === 'annotate')!.sourceHandle).toBe('bottom');
     expect(noOverlap(rh.nodes)).toBe(true);
+
+    const rhLong = renderTree(normalizeSpec({
+      paradigm: 'tree',
+      orientation: 'horizontal',
+      nodes: [
+        { id: 'r', title: '根', type: 'start-end' },
+        { id: 'x1', title: '下游节点1' },
+      ],
+      edges: [
+        { from: 'r', to: 'x1', label: '校验账户余额充足且商户资质正常通过审核' },
+      ],
+    }), ctx);
+    const rr = byId(rhLong, 'r');
+    const rx1 = byId(rhLong, 'x1');
+    expect(rx1.position.x - (rr.position.x + rr.width!)).toBeGreaterThan(120);
   });
 });

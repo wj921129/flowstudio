@@ -2,7 +2,9 @@ import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { SpecNode } from '../spec/types.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
-import { ANNOT_GAP, BRANCH_VGAP, GRID_COL_GAP, LANE_HEADER, LANE_PAD, MAIN_GAP } from './constants.js';
+import { ANNOT_GAP, BRANCH_VGAP, GRID_COL_GAP, LANE_HEADER, LANE_PAD, MAIN_GAP, PARALLEL_TRACK_SPACING } from './constants.js';
+import { computeEdgeLabelGapRequirement } from '../edge-label-layout.js';
+import { computeCorridorBudget } from './parallel-track-router.js';
 import { analyzeGraphTopology } from './topology.js';
 import { flipHandleId } from './transpose.js';
 import type { RenderContext, RenderResult } from './types.js';
@@ -403,10 +405,46 @@ function renderCrossLaneDirectional(n: NormalizedSpec, ctx: RenderContext): Rend
     }
   }
   const layerStart = new Map<number, number>();
+  const mainAxis: 'vertical' | 'horizontal' = isHoriz ? 'horizontal' : 'vertical';
+  const crossAxis: 'vertical' | 'horizontal' = isHoriz ? 'vertical' : 'horizontal';
+  const adaptiveEdgeLabels = n.adaptiveEdgeLabels !== false;
+  const formattedLabels = new Map<string, string>();
+  const layerGapCount = new Map<number, number>();
+  const layerGapLabel = new Map<number, number>();
+  const sideLabelGapByEdge = new Map<string, number>();
+
+  for (const e of n.edges) {
+    const key = `${e.from}|${e.to}|${e.kind}`;
+    const srcLayer = layerOf.get(e.from);
+    const dstLayer = layerOf.get(e.to);
+    const isSide = sideWingEdges.has(key) || e.kind === 'annotate';
+    if (e.label) {
+      if (adaptiveEdgeLabels) {
+        const req = computeEdgeLabelGapRequirement(e.label, isSide ? crossAxis : mainAxis);
+        formattedLabels.set(key, req.text);
+        if (isSide) {
+          sideLabelGapByEdge.set(key, req.requiredSpan);
+        } else if (srcLayer !== undefined && dstLayer !== undefined && dstLayer > srcLayer) {
+          for (let l = srcLayer; l < dstLayer; l++) {
+            layerGapLabel.set(l, Math.max(layerGapLabel.get(l) ?? 0, req.requiredSpan));
+          }
+        }
+      } else {
+        formattedLabels.set(key, e.label);
+      }
+    }
+    if (!isSide && e.kind !== 'loop' && !backEdges.has(key) && srcLayer !== undefined && dstLayer !== undefined && dstLayer > srcLayer) {
+      for (let l = srcLayer; l < dstLayer; l++) {
+        layerGapCount.set(l, (layerGapCount.get(l) ?? 0) + 1);
+      }
+    }
+  }
+
   let mainCursor = isHoriz ? HORIZ_MAIN_START : VERT_MAIN_START;
   for (let l = 0; l <= maxLayer; l++) {
     layerStart.set(l, mainCursor);
-    mainCursor += (layerMaxMain.get(l) ?? 0) + MAIN_GAP;
+    const gap = computeCorridorBudget(layerGapCount.get(l) ?? 1, layerGapLabel.get(l) ?? 0, MAIN_GAP, PARALLEL_TRACK_SPACING);
+    mainCursor += (layerMaxMain.get(l) ?? 0) + gap;
   }
 
   const pos = new Map<string, Box>();
@@ -488,11 +526,13 @@ function renderCrossLaneDirectional(n: NormalizedSpec, ctx: RenderContext): Rend
         const headSpanMain = mainSpanOf(wingItems[0].box);
         const headStartMain = Math.max(minMainBound, hostCenterMain - headSpanMain / 2);
 
+        const wingKey = `${u.id}|${wing.chain[0]}|${wing.edgeKind}`;
+        const wingCrossGap = Math.max(crossGap, sideLabelGapByEdge.get(wingKey) ?? 0);
         const buildChainCandidates = (sideDir: 1 | -1, stepExtra: number): RelBox[] => {
           const baseCross =
             sideDir > 0
-              ? hostRel.cross + hostRel.crossSpan + crossGap + stepExtra
-              : hostRel.cross - crossGap - maxWingCross - stepExtra;
+              ? hostRel.cross + hostRel.crossSpan + wingCrossGap + stepExtra
+              : hostRel.cross - wingCrossGap - maxWingCross - stepExtra;
           let m = headStartMain;
           return wingItems.map((it) => {
             const cSpan = crossSpanOf(it.box);
@@ -812,6 +852,7 @@ function renderCrossLaneDirectional(n: NormalizedSpec, ctx: RenderContext): Rend
     const sourceHandle = (isHoriz ? flipHandleId(vSource) : vSource)!;
     const targetHandle = (isHoriz ? flipHandleId(vTarget) : vTarget)!;
     const routing = e.routingType ?? (isSideWingEdge ? 'straight' : n.edgeRouting ?? 'orthogonal');
+    const finalLabel = formattedLabels.get(edgeKey) ?? e.label;
 
     edges.push({
       id: `${ctx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
@@ -823,7 +864,7 @@ function renderCrossLaneDirectional(n: NormalizedSpec, ctx: RenderContext): Rend
       data: {
         kind: e.kind,
         routingType: routing,
-        ...(e.label ? { label: e.label } : {}),
+        ...(finalLabel ? { label: finalLabel } : {}),
       },
     });
   }

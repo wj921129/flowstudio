@@ -2,7 +2,9 @@ import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { SpecNode } from '../spec/types.js';
 import type { FlowEdge, FlowNode, FlowNodeType, XYPosition } from '../types.js';
-import { ANNOT_COL_GAP, ANNOT_COL_SIZE, ANNOT_GAP, BRANCH_GAP, BRANCH_VGAP, LOOP_RISE, LOOP_SIDE, MAIN_GAP } from './constants.js';
+import { ANNOT_COL_GAP, ANNOT_COL_SIZE, ANNOT_GAP, BRANCH_GAP, BRANCH_VGAP, LOOP_RISE, LOOP_SIDE, MAIN_GAP, PARALLEL_TRACK_SPACING } from './constants.js';
+import { computeEdgeLabelGapRequirement } from '../edge-label-layout.js';
+import { computeCorridorBudget } from './parallel-track-router.js';
 import { transposeRenderContext, transposeRenderResult } from './transpose.js';
 import type { RenderContext, RenderResult } from './types.js';
 
@@ -46,6 +48,30 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
   const maxMainW = Math.max(0, ...mains.map((m) => sizeOf(m).width));
   const CX = activeCtx.origin.x + maxMainW / 2;
   const trunkRight = CX + maxMainW / 2;
+  const adaptiveEdgeLabels = n.adaptiveEdgeLabels !== false;
+  const mainAxis: 'vertical' | 'horizontal' = isHoriz ? 'horizontal' : 'vertical';
+  const mainGapByFrom = new Map<string, number>();
+  const formattedLabels = new Map<string, string>();
+  for (const e of n.edges) {
+    const key = `${e.from}|${e.to}|${e.kind}`;
+    if (e.label) {
+      if (adaptiveEdgeLabels) {
+        const req = computeEdgeLabelGapRequirement(e.label, mainAxis);
+        formattedLabels.set(key, req.text);
+        if (e.kind === 'next') {
+          mainGapByFrom.set(e.from, Math.max(mainGapByFrom.get(e.from) ?? 0, req.requiredSpan));
+        }
+      } else {
+        formattedLabels.set(key, e.label);
+      }
+    }
+  }
+  const mainEdgeCountByFrom = new Map<string, number>();
+  for (const e of n.edges) {
+    if (e.kind === 'next') {
+      mainEdgeCountByFrom.set(e.from, (mainEdgeCountByFrom.get(e.from) ?? 0) + 1);
+    }
+  }
   let cursor = activeCtx.origin.y;
   let annotRight = trunkRight - BRANCH_GAP;
   let annotCursor = activeCtx.origin.y;
@@ -63,13 +89,19 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
     const blockH = Math.max(0, ...colMetrics.map((c) => c.h));
     const f = fixedBox(m.id);
     const s = f ?? sizeOf(m);
+    const stepGap = computeCorridorBudget(
+      mainEdgeCountByFrom.get(m.id) ?? 1,
+      mainGapByFrom.get(m.id) ?? 0,
+      MAIN_GAP,
+      PARALLEL_TRACK_SPACING,
+    );
     let y: number;
     if (f) {
       y = f.y;
-      cursor = Math.max(cursor, f.y + f.height + MAIN_GAP);
+      cursor = Math.max(cursor, f.y + f.height + stepGap);
     } else {
       y = avoid(CX - s.width / 2, cursor, s.width, s.height);
-      cursor = y + s.height + MAIN_GAP;
+      cursor = y + s.height + stepGap;
     }
     pos.set(m.id, { x: f ? f.x : CX - s.width / 2, y, width: s.width, height: s.height });
     const blockTop = cols.length > 0 ? Math.max(annotCursor, y + s.height / 2 - blockH / 2) : 0;
@@ -239,6 +271,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
       sourceHandle = 'right';
       targetHandle = 'left';
     }
+    const finalLabel = formattedLabels.get(`${e.from}|${e.to}|${e.kind}`) ?? e.label;
     edges.push({
       id: `${activeCtx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
       source: eid(e.from),
@@ -246,7 +279,7 @@ export function renderVerticalFlow(n: NormalizedSpec, ctx: RenderContext): Rende
       type: 'orthogonal',
       sourceHandle,
       targetHandle,
-      data: { kind: e.kind, ...(e.label ? { label: e.label } : {}), ...(waypoints ? { waypoints } : {}) },
+      data: { kind: e.kind, ...(finalLabel ? { label: finalLabel } : {}), ...(waypoints ? { waypoints } : {}) },
     });
   }
   const res: RenderResult = { nodes, edges, warnings };

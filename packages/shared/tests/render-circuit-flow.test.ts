@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderSpec } from '../src/render/index.js';
+import { assignParallelEdgeTracks } from '../src/render/parallel-track-router.js';
 import { layoutCircuitFlowGraph } from '../src/render/circuit-flow-layout.js';
 import { layoutTreeGraph } from '../src/render/tree-layout.js';
 import type { DiagramSpec } from '../src/spec/types.js';
@@ -524,6 +525,251 @@ describe('circuit-flow 电路式控制流引擎与树状加固', () => {
     const b1 = byId(rj, 'b1');
     const b1Edge = rj.edges.find((e) => e.source === 'd1' && e.target === 'b1')!;
     expect(b1Edge.type).toBe('orthogonal');
-    expect(b1.position.y - (byId(rj, 'd1').position.y + byId(rj, 'd1').height!)).toBe(50);
+    expect(b1.position.y - (byId(rj, 'd1').position.y + byId(rj, 'd1').height!)).toBeGreaterThanOrEqual(50);
+  });
+
+  it('长标签按业务语义换行并动态拉长纵向/横向与侧翼连线间距避免遮挡元素', () => {
+    const longLabel = '订单状态=01/06 && 金额>=50000（需二级合规复核后放行）';
+    const sideLabel = '风控命中黑名单规则且连续失败>=3次自动熔断拦截';
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 'd1', title: '准入核验', type: 'decision' },
+        { id: 'err', title: '拦截拒单', type: 'start-end', earlyExit: true },
+        { id: 'ok', title: '核心处理' },
+      ],
+      edges: [
+        { from: 'd1', to: 'ok', label: longLabel },
+        { from: 'd1', to: 'err', kind: 'branch', label: sideLabel },
+      ],
+    };
+    const v = renderSpec(spec);
+    const vd1 = byId(v, 'd1');
+    const vok = byId(v, 'ok');
+    const verr = byId(v, 'err');
+    const vMainEdge = v.edges.find((e) => e.source === 'd1' && e.target === 'ok')!;
+    const vSideEdge = v.edges.find((e) => e.source === 'd1' && e.target === 'err')!;
+    expect(vMainEdge.data?.label).toContain('\n');
+    expect(vSideEdge.data?.label).toContain('\n');
+    const vMainGap = vok.position.y - (vd1.position.y + vd1.height!);
+    const vSideGap = verr.position.x - (vd1.position.x + vd1.width!);
+    expect(vMainGap).toBeGreaterThanOrEqual(70);
+    expect(vSideGap).toBeGreaterThanOrEqual(160);
+
+    const h = renderSpec({ ...spec, orientation: 'horizontal' });
+    const hd1 = byId(h, 'd1');
+    const hok = byId(h, 'ok');
+    expect(hok.position.x - (hd1.position.x + hd1.width!)).toBeGreaterThanOrEqual(150);
+  });
+
+  it('2~5 分支保持平行正交轨道不转弧线，且同通道中段彼此错开零重合', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 'd', title: '策略分流', type: 'decision' },
+        { id: 'b1', title: '分支1' },
+        { id: 'b2', title: '分支2' },
+        { id: 'b3', title: '分支3' },
+        { id: 'b4', title: '分支4' },
+        { id: 'm', title: '汇总节点' },
+      ],
+      edges: [
+        { from: 'd', to: 'b1', kind: 'branch' },
+        { from: 'd', to: 'b2', kind: 'branch' },
+        { from: 'd', to: 'b3', kind: 'branch' },
+        { from: 'd', to: 'b4', kind: 'branch' },
+        { from: 'b1', to: 'm' },
+        { from: 'b2', to: 'm' },
+        { from: 'b3', to: 'm' },
+        { from: 'b4', to: 'm' },
+      ],
+    };
+    const r = renderSpec(spec);
+    const d = byId(r, 'd');
+    const b1 = byId(r, 'b1');
+    const m = byId(r, 'm');
+    expect(b1.position.y - (d.position.y + d.height!)).toBeGreaterThanOrEqual(86);
+    expect(m.position.y - (b1.position.y + b1.height!)).toBeGreaterThanOrEqual(86);
+
+    const outEdges = r.edges.filter((e) => e.source === 'd');
+    expect(outEdges).toHaveLength(4);
+    expect(outEdges.every((e) => e.type === 'orthogonal')).toBe(true);
+    const outYs = outEdges
+      .map((e) => e.data?.waypoints?.[0]?.y)
+      .filter((y): y is number => typeof y === 'number')
+      .sort((a, b) => a - b);
+    expect(outYs).toHaveLength(4);
+    for (let i = 1; i < outYs.length; i++) {
+      expect(outYs[i] - outYs[i - 1]).toBeGreaterThanOrEqual(12);
+    }
+
+    const inEdges = r.edges.filter((e) => e.target === 'm');
+    expect(inEdges).toHaveLength(4);
+    expect(inEdges.every((e) => e.type === 'orthogonal')).toBe(true);
+    const inYs = inEdges
+      .map((e) => e.data?.waypoints?.[0]?.y)
+      .filter((y): y is number => typeof y === 'number')
+      .sort((a, b) => a - b);
+    expect(inYs).toHaveLength(4);
+    for (let i = 1; i < inYs.length; i++) {
+      expect(inYs[i] - inYs[i - 1]).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('同节点对多条连线（含双向边）自动增距并保持平行不重合', () => {
+    const spec: DiagramSpec = {
+      paradigm: 'circuit-flow',
+      nodes: [
+        { id: 'a', title: '服务A' },
+        { id: 'b', title: '服务B' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', kind: 'next', label: '下单请求' },
+        { from: 'a', to: 'b', kind: 'jump', label: '补偿同步' },
+        { from: 'b', to: 'a', kind: 'loop', label: '回调通知' },
+      ],
+    };
+    const r = renderSpec(spec);
+    const a = byId(r, 'a');
+    const b = byId(r, 'b');
+    expect(b.position.y - (a.position.y + a.height!)).toBeGreaterThanOrEqual(78);
+    const e1 = r.edges.find((e) => e.source === 'a' && e.target === 'b' && e.data?.kind === 'next')!;
+    const e2 = r.edges.find((e) => e.source === 'a' && e.target === 'b' && e.data?.kind === 'jump')!;
+    const e3 = r.edges.find((e) => e.source === 'b' && e.target === 'a' && e.data?.kind === 'loop')!;
+    expect(e1.sourceHandle).not.toBe(e2.sourceHandle);
+    expect(e1.targetHandle).not.toBe(e2.targetHandle);
+    const e1MidY = e1.data?.waypoints?.[0]?.y;
+    const e2MidY = e2.data?.waypoints?.[0]?.y;
+    const e3MidX = e3.data?.waypoints?.[0]?.x;
+    if (typeof e1MidY === 'number' && typeof e2MidY === 'number') {
+      expect(Math.abs(e1MidY - e2MidY)).toBeGreaterThanOrEqual(12);
+    }
+    expect(typeof e3MidX).toBe('number');
+  });
+
+  it('平行轨道支持多中段分离、避让固定轨不越界与同侧回边不穿入节点', () => {
+    const nodes = [
+      { id: 'n1', type: 'process' as const, position: { x: 0, y: 0 }, width: 120, height: 60, data: { label: 'N1', type: 'process' as const } },
+      { id: 'n2', type: 'process' as const, position: { x: 0, y: 260 }, width: 120, height: 60, data: { label: 'N2', type: 'process' as const } },
+    ];
+    const multiSeg = assignParallelEdgeTracks(nodes, [
+      {
+        id: 'm1',
+        source: 'n1',
+        target: 'n2',
+        sourceHandle: 'bottom',
+        targetHandle: 'top',
+        type: 'orthogonal',
+        data: { waypoints: [{ x: 60, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 180 }, { x: 60, y: 180 }] },
+      },
+      {
+        id: 'm2',
+        source: 'n1',
+        target: 'n2',
+        sourceHandle: 'bottom',
+        targetHandle: 'top',
+        type: 'orthogonal',
+        data: { waypoints: [{ x: 60, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 180 }, { x: 60, y: 180 }] },
+      },
+    ]);
+    const m1Seg2X = multiSeg[0].data!.waypoints![1].x;
+    const m2Seg2X = multiSeg[1].data!.waypoints![1].x;
+    expect(Math.abs(m1Seg2X - m2Seg2X)).toBeGreaterThanOrEqual(12);
+    expect(Math.abs(multiSeg[0].data!.waypoints![2].y - multiSeg[1].data!.waypoints![2].y)).toBeGreaterThanOrEqual(12);
+
+    const fixedAvoid = assignParallelEdgeTracks(
+      [
+        { id: 'a', type: 'process', position: { x: 0, y: 0 }, width: 120, height: 60, data: { label: 'A', type: 'process' } },
+        { id: 'b', type: 'process', position: { x: 200, y: 180 }, width: 120, height: 60, data: { label: 'B', type: 'process' } },
+      ],
+      [
+        {
+          id: 'fix',
+          source: 'a',
+          target: 'b',
+          sourceHandle: 'bottom',
+          targetHandle: 'top',
+          type: 'orthogonal',
+          data: { manualRoute: true, waypoints: [{ x: 60, y: 120 }, { x: 260, y: 120 }] },
+        },
+        {
+          id: 'auto1',
+          source: 'a',
+          target: 'b',
+          sourceHandle: 'bottom',
+          targetHandle: 'top',
+          type: 'orthogonal',
+          data: { waypoints: [{ x: 60, y: 120 }, { x: 260, y: 120 }] },
+        },
+        {
+          id: 'auto2',
+          source: 'a',
+          target: 'b',
+          sourceHandle: 'bottom',
+          targetHandle: 'top',
+          type: 'orthogonal',
+          data: { waypoints: [{ x: 60, y: 120 }, { x: 260, y: 120 }] },
+        },
+      ],
+    );
+    const ys = fixedAvoid.map((e) => e.data!.waypoints![0].y);
+    expect(ys[0]).toBe(120);
+    for (const y of ys) {
+      expect(y).toBeGreaterThanOrEqual(66);
+      expect(y).toBeLessThanOrEqual(174);
+    }
+    const sortedYs = [...ys].sort((a, b) => a - b);
+    expect(sortedYs[1] - sortedYs[0]).toBeGreaterThanOrEqual(12);
+    expect(sortedYs[2] - sortedYs[1]).toBeGreaterThanOrEqual(12);
+
+    const sameSideLoops = assignParallelEdgeTracks(nodes, [
+      {
+        id: 'loop1',
+        source: 'n2',
+        target: 'n1',
+        sourceHandle: 'right',
+        targetHandle: 'right',
+        type: 'orthogonal',
+        data: { kind: 'loop', waypoints: [{ x: 132, y: 290 }, { x: 132, y: 30 }] },
+      },
+      {
+        id: 'loop2',
+        source: 'n2',
+        target: 'n1',
+        sourceHandle: 'right',
+        targetHandle: 'right',
+        type: 'orthogonal',
+        data: { kind: 'loop', waypoints: [{ x: 132, y: 290 }, { x: 132, y: 30 }] },
+      },
+    ]);
+    const lx1 = sameSideLoops[0].data!.waypoints![0].x;
+    const lx2 = sameSideLoops[1].data!.waypoints![0].x;
+    expect(lx1).toBeGreaterThanOrEqual(120);
+    expect(lx2).toBeGreaterThanOrEqual(120);
+    expect(Math.abs(lx1 - lx2)).toBeGreaterThanOrEqual(12);
+  });
+
+  it('横向 circuit-flow 侧翼早退边按交叉轴同步折行并预留足够间距', () => {
+    const r = renderSpec({
+      paradigm: 'circuit-flow',
+      orientation: 'horizontal',
+      nodes: [
+        { id: 'entry', title: '入口', type: 'start-end' },
+        { id: 'd1', title: '风控校验', type: 'decision' },
+        { id: 'err', title: 'throw 拦截失败', type: 'start-end', earlyExit: true },
+        { id: 'ok', title: '继续处理', type: 'start-end' },
+      ],
+      edges: [
+        { from: 'entry', to: 'd1' },
+        { from: 'd1', to: 'err', kind: 'branch', label: '命中高风险规则且人工未放行需立刻拦截' },
+        { from: 'd1', to: 'ok', label: '通过' },
+      ],
+    });
+    const d1 = byId(r, 'd1');
+    const err = byId(r, 'err');
+    const sideEdge = r.edges.find((e) => e.source === 'd1' && e.target === 'err')!;
+    const vertGap = Math.abs(err.position.y - (d1.position.y + d1.height!));
+    expect(vertGap).toBeGreaterThanOrEqual(76);
+    expect(sideEdge.data?.label).toContain('\n');
   });
 });

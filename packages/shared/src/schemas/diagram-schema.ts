@@ -79,6 +79,7 @@ export const flowEdgeDataSchema = z.object({
   labelRatio: z.number().min(0).max(1).optional(),
   style: z.record(z.string(), z.unknown()).optional(),
   waypoints: z.array(xyPositionSchema).optional(),
+  manualRoute: z.boolean().optional(),
   routingType: z.enum(['orthogonal', 'bezier', 'straight', 'brace']).optional(),
   kind: z.enum(['next', 'branch', 'loop', 'jump', 'annotate', 'tree']).optional(),
   autoSourceHandle: z.string().optional(),

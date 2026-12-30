@@ -1213,4 +1213,71 @@ describe('画布交互体验与视觉改造回归测试', () => {
     expect(ACTIVE_GROUP_Z_INDEX).toBeLessThan(ACTIVE_GROUP_EDGE_Z_INDEX);
     expect(ACTIVE_GROUP_EDGE_Z_INDEX).toBeLessThan(ACTIVE_GROUP_CHILD_Z_INDEX + 1000);
   });
+
+  it('人工拖线彻底固定：同节点微调锚点保留 manualRoute、移动节点保留 manualRoute、拖拽防框选冲突且 straight 可拖段转折线', () => {
+    useFlowStore.setState({
+      nodes: [
+        { id: 'n1', type: 'process', position: { x: 0, y: 100 }, width: 120, height: 60, data: { label: 'A', type: 'process' } },
+        { id: 'n2', type: 'process', position: { x: 300, y: 200 }, width: 120, height: 60, data: { label: 'B', type: 'process' } },
+        { id: 'n3', type: 'process', position: { x: 300, y: 0 }, width: 120, height: 60, data: { label: 'C', type: 'process' } },
+      ],
+      edges: [
+        {
+          id: 'e1',
+          source: 'n1',
+          target: 'n2',
+          sourceHandle: 'right@0.5',
+          targetHandle: 'left@0.5',
+          type: 'orthogonal',
+          data: {
+            manualRoute: true,
+            waypoints: [
+              { x: 210, y: 130 },
+              { x: 210, y: 230 },
+            ],
+          },
+        },
+      ],
+      historyPast: [],
+      selectedEdgeId: 'e1',
+    });
+
+    // 同节点微调锚点保留 manualRoute 并对齐 waypoints
+    useFlowStore.getState().reconnectEdge(useFlowStore.getState().edges[0], {
+      source: 'n1',
+      target: 'n2',
+      sourceHandle: 'right@0.3',
+      targetHandle: 'left@0.7',
+    });
+    const afterSlide = useFlowStore.getState().edges[0];
+    expect(afterSlide.data?.manualRoute).toBe(true);
+    expect(afterSlide.data?.waypoints?.length).toBeGreaterThanOrEqual(2);
+
+    // 移动节点保留 manualRoute
+    useFlowStore.getState().onNodesChange([
+      { id: 'n1', type: 'position', position: { x: 20, y: 100 }, dragging: false } as any,
+    ]);
+    expect(useFlowStore.getState().edges[0].data?.manualRoute).toBe(true);
+
+    // 换连到不同节点时清理 manualRoute 与 waypoints
+    useFlowStore.getState().reconnectEdge(useFlowStore.getState().edges[0], {
+      source: 'n3',
+      target: 'n2',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    });
+    const afterRelink = useFlowStore.getState().edges[0];
+    expect(afterRelink.data?.manualRoute).toBeUndefined();
+    expect(afterRelink.data?.waypoints).toBeUndefined();
+
+    const edgeCode = fs.readFileSync(
+      path.resolve(__dirname, '../src/features/canvas/custom-edges/orthogonal-edge.tsx'),
+      'utf-8',
+    );
+    expect(edgeCode).toContain('manualRoute: true');
+    expect(edgeCode).toContain('e.preventDefault();');
+    expect(edgeCode).toContain('onMouseDown={(e) => e.stopPropagation()}');
+    expect(edgeCode).toContain('onClick={(e) => e.stopPropagation()}');
+    expect(edgeCode).toMatch(/StraightEdgeView[\s\S]*routingType:\s*'orthogonal',[\s\S]*manualRoute:\s*true/);
+  });
 });

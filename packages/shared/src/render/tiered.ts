@@ -1,7 +1,9 @@
 import { getDefaultNodeSize, toNodeTextFields } from '../node-registry.js';
 import type { NormalizedSpec } from '../spec/normalize.js';
 import type { FlowEdge, FlowNode, FlowNodeType } from '../types.js';
-import { TIER_GAP, TIER_VGAP } from './constants.js';
+import { PARALLEL_TRACK_SPACING, TIER_GAP, TIER_VGAP } from './constants.js';
+import { computeEdgeLabelGapRequirement } from '../edge-label-layout.js';
+import { computeCorridorBudget } from './parallel-track-router.js';
 import { transposeRenderContext, transposeRenderResult } from './transpose.js';
 import type { RenderContext, RenderResult } from './types.js';
 
@@ -51,6 +53,30 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
   const maxRowW = Math.max(0, ...[...rows.values()].map(rowWidth));
   const centerX = activeCtx.origin.x + maxRowW / 2;
   const pos = new Map<string, { x: number; y: number; width: number; height: number }>();
+  const adaptiveEdgeLabels = n.adaptiveEdgeLabels !== false;
+  const mainAxis: 'vertical' | 'horizontal' = isHoriz ? 'horizontal' : 'vertical';
+  const layerGapCount = new Map<number, number>();
+  const layerGapLabel = new Map<number, number>();
+  const formattedLabels = new Map<string, string>();
+  for (const e of n.edges) {
+    const key = `${e.from}|${e.to}|${e.kind}`;
+    const sl = memo.get(e.from) ?? 0;
+    const tl = memo.get(e.to) ?? 0;
+    if (e.label) {
+      if (adaptiveEdgeLabels) {
+        const req = computeEdgeLabelGapRequirement(e.label, mainAxis);
+        formattedLabels.set(key, req.text);
+        for (let l = sl; l < tl; l++) {
+          layerGapLabel.set(l, Math.max(layerGapLabel.get(l) ?? 0, req.requiredSpan));
+        }
+      } else {
+        formattedLabels.set(key, e.label);
+      }
+    }
+    for (let l = sl; l < tl; l++) {
+      layerGapCount.set(l, (layerGapCount.get(l) ?? 0) + 1);
+    }
+  }
   let cursor = activeCtx.origin.y;
   for (const l of [...rows.keys()].sort((a, b) => a - b)) {
     const ids = rows.get(l)!;
@@ -62,7 +88,15 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
       pos.set(id, f ? { x: f.position.x, y: f.position.y, width: f.width, height: f.height } : { x, y: cursor + (rowH - s.height) / 2, width: s.width, height: s.height });
       x += s.width + TIER_GAP;
     }
-    cursor += rowH + TIER_VGAP;
+    const labelReq = layerGapLabel.get(l) ?? 0;
+    const edgeCount = layerGapCount.get(l) ?? 1;
+    const nextGap =
+      labelReq > TIER_VGAP
+        ? labelReq
+        : edgeCount >= 4
+        ? computeCorridorBudget(edgeCount, labelReq, TIER_VGAP, PARALLEL_TRACK_SPACING)
+        : TIER_VGAP;
+    cursor += rowH + nextGap;
   }
   const nodes: FlowNode[] = [];
   for (const [id, p] of pos) {
@@ -70,15 +104,18 @@ export function renderTiered(n: NormalizedSpec, ctx: RenderContext): RenderResul
     const type: FlowNodeType = src.type ?? 'process';
     nodes.push({ id: eid(id), type, position: { x: p.x, y: p.y }, width: p.width, height: p.height, data: { ...toNodeTextFields(src), type, role: src.role } });
   }
-  const edges: FlowEdge[] = n.edges.map((e) => ({
-    id: `${activeCtx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
-    source: eid(e.from),
-    target: eid(e.to),
-    type: 'orthogonal',
-    sourceHandle: 'bottom',
-    targetHandle: 'top',
-    data: { kind: e.kind, ...(e.label ? { label: e.label } : {}) },
-  }));
+  const edges: FlowEdge[] = n.edges.map((e) => {
+    const finalLabel = formattedLabels.get(`${e.from}|${e.to}|${e.kind}`) ?? e.label;
+    return {
+      id: `${activeCtx.idPrefix}e-${e.from}-${e.to}-${e.kind}`,
+      source: eid(e.from),
+      target: eid(e.to),
+      type: 'orthogonal',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+      data: { kind: e.kind, ...(finalLabel ? { label: finalLabel } : {}) },
+    };
+  });
   const res: RenderResult = { nodes, edges, warnings };
   return isHoriz ? transposeRenderResult(res) : res;
 }

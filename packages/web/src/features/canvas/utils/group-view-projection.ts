@@ -4,10 +4,12 @@ import {
   distributeEdgePorts,
   hasExplicitBorderOffset,
   layoutCircuitFlowGraph,
+  resolveNodeWorldBoxes,
   type FlowEdge,
   type FlowNode,
   type XYPosition,
 } from '@flowstudio/shared';
+import { adjustWaypointsOnNodeMove } from '../custom-edges/waypoint-path-utils';
 
 export interface GroupStats {
   childCount: number;
@@ -157,8 +159,19 @@ export function syncCompactMovedEdgeWaypoints(
     const srcOwner = srcInGroup ? sp! : edge.source;
     const tgtOwner = tgtInGroup ? tp! : edge.target;
     if (movedTopLevelDeltas.has(srcOwner) || movedTopLevelDeltas.has(tgtOwner)) {
-      const { waypoints: _drop, ...restData } = edge.data;
-      putEdges.push({ ...edge, data: restData });
+      if (edge.data?.manualRoute === true) {
+        const sDelta = movedTopLevelDeltas.get(srcOwner) ?? { dx: 0, dy: 0 };
+        const tDelta = movedTopLevelDeltas.get(tgtOwner) ?? { dx: 0, dy: 0 };
+        const nextWps = adjustWaypointsOnNodeMove({
+          waypoints: edge.data.waypoints,
+          sourceDelta: { x: sDelta.dx, y: sDelta.dy },
+          targetDelta: { x: tDelta.dx, y: tDelta.dy },
+        });
+        putEdges.push({ ...edge, data: { ...edge.data, waypoints: nextWps, manualRoute: true } });
+      } else {
+        const { waypoints: _drop, ...restData } = edge.data;
+        putEdges.push({ ...edge, data: restData });
+      }
     }
   }
   return putEdges;
@@ -359,6 +372,8 @@ export function deriveGroupViewBaseProjection(
 
   const rawNodePosById = new Map(nodes.map((n) => [n.id, n.position]));
   const baseNodePosById = new Map(projectedNodes.map((n) => [n.id, n.position]));
+  const rawWorldBoxes = resolveNodeWorldBoxes(nodes);
+  const projWorldBoxes = resolveNodeWorldBoxes(projectedNodes);
 
   const proxyBuckets = new Map<
     string,
@@ -385,6 +400,22 @@ export function deriveGroupViewBaseProjection(
               waypoints: e.data.waypoints.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })),
             },
           });
+        } else {
+          nextEdges.push(e);
+        }
+      } else if (e.data?.manualRoute === true) {
+        if (e.data.waypoints && e.data.waypoints.length > 0) {
+          const rs = rawWorldBoxes.get(e.source);
+          const ps = projWorldBoxes.get(e.source);
+          const rt = rawWorldBoxes.get(e.target);
+          const pt = projWorldBoxes.get(e.target);
+          const sDelta = rs && ps ? { x: ps.x - rs.x, y: ps.y - rs.y } : { x: 0, y: 0 };
+          const tDelta = rt && pt ? { x: pt.x - rt.x, y: pt.y - rt.y } : { x: 0, y: 0 };
+          const nextWps =
+            sDelta.x === 0 && sDelta.y === 0 && tDelta.x === 0 && tDelta.y === 0
+              ? e.data.waypoints
+              : adjustWaypointsOnNodeMove({ waypoints: e.data.waypoints, sourceDelta: sDelta, targetDelta: tDelta });
+          nextEdges.push({ ...e, data: { ...e.data, waypoints: nextWps, manualRoute: true } });
         } else {
           nextEdges.push(e);
         }

@@ -1,4 +1,6 @@
 import { distributeEdgePorts, hasExplicitBorderOffset } from '../edge-port-allocator.js';
+import { formatAdaptiveEdgeLabel } from '../edge-label-layout.js';
+import { assignParallelEdgeTracks } from './parallel-track-router.js';
 import { normalizeSpec } from '../spec/normalize.js';
 import type { DiagramSpec, Paradigm, SpecEdgeKind, SpecEdgeRouting } from '../spec/types.js';
 import type { FlowEdge } from '../types.js';
@@ -84,6 +86,16 @@ export function renderSpec(spec: DiagramSpec, opts: RenderOptions = {}): RenderR
     const prevStyle = edge.data?.style;
     const nextStyle = strokeStyle ? { ...(prevStyle ?? {}), strokeStyle } : prevStyle;
     const baseData: Record<string, unknown> = { ...(edge.data ?? {}), routingType: routing };
+    if (
+      n.adaptiveEdgeLabels !== false &&
+      typeof baseData.label === 'string' &&
+      baseData.label.trim().length > 0 &&
+      !baseData.label.includes('\n')
+    ) {
+      baseData.label = formatAdaptiveEdgeLabel(baseData.label, {
+        axis: n.orientation === 'horizontal' ? 'horizontal' : 'vertical',
+      }).text;
+    }
     if (nextStyle) baseData.style = nextStyle;
     if (routing === 'straight' || routing === 'brace') delete baseData.waypoints;
 
@@ -110,8 +122,13 @@ export function renderSpec(spec: DiagramSpec, opts: RenderOptions = {}): RenderR
     flowDirection,
   });
 
+  const trackedEdges = assignParallelEdgeTracks(result.nodes, distributedEdges, {
+    fixedEdgeIds,
+    flowDirection,
+  });
+
   return {
     ...result,
-    edges: distributedEdges,
+    edges: trackedEdges,
   };
 }

@@ -670,4 +670,60 @@ describe('group view store, projection, and PiP', () => {
     expect(second.find((n) => n.id === 'entry')).toBe(entry);
     expect(second.find((n) => n.id === 'b1')).not.toBe(first.find((n) => n.id === 'b1'));
   });
+
+  it('preserves manualRoute waypoints on top-level/cross edges in compact overview', () => {
+    const manualCrossEdges: FlowEdge[] = [
+      ...sampleEdges,
+      {
+        id: 'e-manual-cross',
+        source: 'entry',
+        target: 'b1',
+        type: 'orthogonal',
+        data: {
+          kind: 'jump',
+          manualRoute: true,
+          waypoints: [
+            { x: 310, y: 200 },
+            { x: 310, y: 420 },
+          ],
+        },
+      },
+    ];
+    const compact = deriveGroupViewProjection(sampleNodes, manualCrossEdges, new Set(['grp-1']));
+    const manual = compact.edges.find((e) => e.id === 'e-manual-cross')!;
+    expect(manual.data?.manualRoute).toBe(true);
+    expect(Array.isArray(manual.data?.waypoints)).toBe(true);
+    expect(manual.data!.waypoints!.length).toBeGreaterThanOrEqual(2);
+
+    const movedNodes = sampleNodes.map((n) =>
+      n.id === 'entry' ? { ...n, width: 220, height: 80 } : n,
+    );
+    const compactMoved = deriveGroupViewProjection(movedNodes, manualCrossEdges, new Set(['grp-1']));
+    const manualMoved = compactMoved.edges.find((e) => e.id === 'e-manual-cross')!;
+    expect(manualMoved.data?.manualRoute).toBe(true);
+    expect(manualMoved.data!.waypoints!.length).toBeGreaterThanOrEqual(2);
+    const shiftedEntryEdges = sampleEdges.concat([
+      {
+        id: 'e-manual-top',
+        source: 'entry',
+        target: 'b1',
+        type: 'orthogonal',
+        data: {
+          manualRoute: true,
+          waypoints: [
+            { x: 310, y: 200 },
+            { x: 310, y: 420 },
+          ],
+        },
+      },
+    ]);
+    const shiftedBase = deriveGroupViewProjection(sampleNodes, shiftedEntryEdges, new Set(['grp-1']), 'vertical');
+    const shiftedMovedNodes = sampleNodes.map((n) =>
+      n.id === 'entry' ? { ...n, position: { x: 20, y: 10 } } : n,
+    );
+    const shiftedMoved = deriveGroupViewProjection(shiftedMovedNodes, shiftedEntryEdges, new Set(['grp-1']), 'vertical');
+    expect(shiftedMoved.edges.find((e) => e.id === 'e-manual-top')!.data!.waypoints!).not.toEqual(
+      shiftedBase.edges.find((e) => e.id === 'e-manual-top')!.data!.waypoints!,
+    );
+  });
 });

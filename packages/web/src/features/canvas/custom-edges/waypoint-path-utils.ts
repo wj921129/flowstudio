@@ -205,7 +205,11 @@ export function moveOrthogonalSegment(
 ): XYPosition[] {
   const pts = [source, ...waypoints, target].map((p) => ({ ...p }));
   const lastIndex = pts.length - 1;
-  if (segIndex < 0 || segIndex >= lastIndex || offset === 0) {
+  if (
+    segIndex < 0 ||
+    segIndex >= lastIndex ||
+    (offset === 0 && !(pts.length === 2 && dragCursor && !getSegmentAxis(source, target)))
+  ) {
     return waypoints.map((p) => ({ ...p }));
   }
 
@@ -243,13 +247,13 @@ export function moveOrthogonalSegment(
     }
     const horizontalDominant = Math.abs(target.x - source.x) >= Math.abs(target.y - source.y);
     if (horizontalDominant) {
-      const midX = (dragCursor?.x ?? (source.x + target.x) / 2) + offset;
+      const midX = dragCursor ? dragCursor.x : (source.x + target.x) / 2 + offset;
       return [
         { x: midX, y: source.y },
         { x: midX, y: target.y },
       ];
     }
-    const midY = (dragCursor?.y ?? (source.y + target.y) / 2) + offset;
+    const midY = dragCursor ? dragCursor.y : (source.y + target.y) / 2 + offset;
     return [
       { x: source.x, y: midY },
       { x: target.x, y: midY },
